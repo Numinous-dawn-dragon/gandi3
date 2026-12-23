@@ -20,6 +20,18 @@ precision highp usampler2D;
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in uvec4 a_cell;
 layout(location = 2) in uint a_tile;
+// One [from, to, signed period, wave + phase] per enabled property.
+layout(location = 3) in vec4 a_angle;
+layout(location = 4) in vec4 a_offsetX;
+layout(location = 5) in vec4 a_offsetY;
+layout(location = 6) in vec4 a_pivotX;
+layout(location = 7) in vec4 a_pivotY;
+layout(location = 8) in vec4 a_scaleX;
+layout(location = 9) in vec4 a_scaleY;
+layout(location = 10) in vec4 a_transparency;
+layout(location = 11) in vec4 a_tint;
+uniform int u_motionProps;
+uniform float u_motionTime;
 
 uniform usampler2D u_table;
 uniform mat4 u_projectionMatrix;
@@ -43,6 +55,7 @@ uniform vec4 u_palette[128];
 uniform vec2 u_sheetSize;
 
 out vec2 v_uv;
+flat out vec4 v_texelBounds;
 out vec4 v_cellTint;
 // 这一点在图块集原图上的位置（0–1），和这一格的翻转：法线的方向要跟着翻
 out vec2 v_sheetUv;
@@ -63,6 +76,24 @@ float cellPhase(ivec2 cell) {
     h *= 0x2C1B3C6Du;
     h ^= h >> 12u;
     return float(h >> 8u) / 16777216.0;
+}
+
+float progress(vec4 rule, float phase) {
+    if (rule.z == 0.0) return 0.0;
+    float u = fract(u_motionTime / abs(rule.z) - fract(rule.w) + (rule.z < 0.0 ? phase : 0.0));
+    if (rule.w >= 2.0) return u;
+    if (rule.w >= 1.0) return 1.0 - abs(2.0*u - 1.0);
+    return 0.5 - 0.5*cos(6.28318530718*u);
+}
+
+float animatedValue(vec4 rule, int k, float fallback, float phase) {
+    if ((u_motionProps & (1 << k)) == 0) return fallback;
+    return mix(rule.x, rule.y, progress(rule, phase));
+}
+
+vec3 unpackTint(float packedRGB) {
+    int n = int(packedRGB);
+    return vec3(n >> 16, (n >> 8) & 255, n & 255) / 255.0;
 }
 
 void main() {
@@ -90,6 +121,7 @@ void main() {
     if ((a_cell.z & 1u) != 0u) c.x = 1.0 - c.x;
     if ((a_cell.z & 2u) != 0u) c.y = 1.0 - c.y;
     v_uv = (vec2(region.xy) + c * size) / u_atlasSize;
+    v_texelBounds = vec4((vec2(region.xy) + .5) / u_atlasSize, (vec2(region.xy) + size - .5) / u_atlasSize);
     ivec4 sheet = tableAt(entry, 2);
     v_sheetUv = (vec2(sheet.xy) + c * size) / max(u_sheetSize, vec2(1.0));
     v_flip = vec4((a_cell.z & 1u) != 0u ? -1.0 : 1.0, (a_cell.z & 2u) != 0u ? -1.0 : 1.0,
@@ -101,8 +133,24 @@ void main() {
 
     // 地图坐标，单位，y 向下
     vec2 pos = u_basis * (u_chunk + vec2(a_cell.xy)) + u_anchor + (vec2(meta.xy - 32768) + a_corner * size) * u_unit;
+    if (u_motionProps != 0) {
+        float phase = cellPhase(ivec2(u_chunk) + ivec2(a_cell.xy));
+        float angle = radians(animatedValue(a_angle, 0, 0.0, phase));
+        vec2 offset = vec2(animatedValue(a_offsetX, 1, 0.0, phase), -animatedValue(a_offsetY, 2, 0.0, phase));
+        vec2 pivot = vec2(animatedValue(a_pivotX, 3, 0.0, phase), -animatedValue(a_pivotY, 4, 0.0, phase));
+        vec2 scale = vec2(animatedValue(a_scaleX, 5, 100.0, phase), animatedValue(a_scaleY, 6, 100.0, phase)) * 0.01;
+        vec2 delta = (a_corner - 0.5) * size * u_unit - pivot;
+        float cs = cos(angle), sn = sin(angle);
+        pos += offset + mat2(cs, sn, -sn, cs) * (delta * scale) - delta;
+        v_cellTint.a *= 1.0 - animatedValue(a_transparency, 7, 0.0, phase) * 0.01;
+        if ((u_motionProps & 256) != 0) {
+            vec4 tint = a_tint;
+            v_cellTint.rgb *= mix(unpackTint(tint.x), unpackTint(tint.y), progress(tint, phase));
+        }
+    }
     // 一块是 32 行，块的起始行总是偶数：块内的行号是奇是偶就是地图上的
     pos.x += float(a_cell.y & 1u) * u_stagger;
+    // GDM_TILE_VERTEX
     // 皮肤的单位方块：x 是翻过来的，和角色那张四边形同一个约定
     vec2 q = vec2(0.5 - (pos.x - u_rect.x) / u_rect.z, (pos.y - u_rect.y) / u_rect.w - 0.5);
     gl_Position = u_projectionMatrix * u_modelMatrix * vec4(q, 0.0, 1.0);
@@ -117,6 +165,12 @@ void main() {
 
 /** 受光的片元里法线贴图要的那几样。 */
 const normalUniforms = `
+flat in vec4 v_texelBounds;
+// 浮雕采样距离、法线强度、自发光、受灯光
+uniform vec4 u_surface;
+float tileHeightAt(vec2 uv) {
+    return dot(texture(u_atlas, clamp(uv, v_texelBounds.xy, v_texelBounds.zw)), vec4(.12,.33,.05,.5));
+}
 // 图块集那张造型的法线贴图，和它起多大作用（0 是没有，这时不取它）
 uniform sampler2D u_normalMap;
 uniform float u_normalOn;
@@ -151,12 +205,42 @@ const normalLighting = `
         }
         vec3 sun = u_litSun * sunSeen;
         vec3 shaded;
-        if (u_normalOn > 0.001) {
-            vec3 map = texture(u_normalMap, v_sheetUv).rgb * 2.0 - 1.0;
+        local *= u_surface.w;
+        #ifdef GDM_MATERIAL
+        if (gdmHasMat) {
+            vec2 bend = gdmMat.normal.xy;
+            if (v_flip.z > .5) bend = bend.yx;
+            bend *= v_flip.xy;
+            vec3 normal = gdmNormal(vec3(bend, gdmMat.normal.z));
+            vec4 toward = LIT_TEXTURE(u_litDir, uv);
+            float focus = clamp(length(toward.xyz) / max(toward.w, 1e-4), 0., 1.);
+            vec3 direction = gdmNormal(toward.xyz);
+            vec3 sunDir = u_litSunDir;
+            if (upright) {
+                direction = vec3(direction.x, direction.z, -direction.y);
+                sunDir = vec3(sunDir.x, sunDir.z, -sunDir.y);
+            }
+            colour.rgb = gdmIlluminate(colour, normal, u_litAmbient, local, direction, focus,
+                sun, sunDir, upright, u_receive, u_surface.z);
+        } else {
+        #endif
+        if (u_normalOn > 0.001 || (u_surface.x > 0.0 && u_surface.y > 0.0)) {
+            vec3 map;
+            if (u_normalOn > 0.001) {
+                map = texture(u_normalMap, v_sheetUv).rgb * 2.0 - 1.0;
+                map.xy *= vec2(1., u_normalFlip) * u_normalOn;
+            } else {
+                // 边界钳在这一块里，不能读到图集旁边的图案。
+                vec2 d = u_surface.x / vec2(textureSize(u_atlas, 0));
+                vec2 du = vec2(d.x, 0.);
+                vec2 dv = vec2(0., d.y);
+                map = vec3(vec2(tileHeightAt(v_uv-du)-tileHeightAt(v_uv+du),
+                    tileHeightAt(v_uv+dv)-tileHeightAt(v_uv-dv)) * 1.6 * u_surface.y, 1.);
+            }
             // 这一格翻过、转过，法线跟着：先翻再对调（和取像素的次序相反）
-            vec2 bend = vec2(map.x, map.y * u_normalFlip);
+            vec2 bend = map.xy;
             if (v_flip.z > 0.5) bend = vec2(bend.y, bend.x);
-            bend *= vec2(v_flip.x, v_flip.y) * u_normalOn;
+            bend *= vec2(v_flip.x, v_flip.y);
             vec3 normal = normalize(vec3(bend, max(map.z, 0.05)));
             vec4 toward = LIT_TEXTURE(u_litDir, uv);
             float reach = length(toward.xyz);
@@ -176,7 +260,10 @@ const normalLighting = `
         } else {
             shaded = colour.rgb * (u_litAmbient + sun + local);
         }
-        colour.rgb = mix(colour.rgb, shaded, u_receive);
+        colour.rgb = mix(colour.rgb, shaded, u_receive) + colour.rgb * u_surface.z;
+        #ifdef GDM_MATERIAL
+        }
+        #endif
     }
 `;
 
@@ -262,7 +349,11 @@ void main() {
         colour.rgb *= colour.a + epsilon;
     }
     colour *= tint.a;
-${lit ? normalLighting : ''}
+    // GDM_TILE_FRAGMENT
+${lit ? normalLighting : `
+    #ifdef GDM_MATERIAL
+    if (gdmHasMat) colour.rgb += gdmGlow(colour.a);
+    #endif`}
     if (u_mode == 2) {
         // 只留和掩码颜色对得上的像素
         vec3 maskDistance = abs(colour.rgb - u_colorMask);

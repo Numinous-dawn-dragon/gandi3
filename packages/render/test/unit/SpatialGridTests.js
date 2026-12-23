@@ -389,6 +389,40 @@ tap.test('克隆体很多：几千个、来回建删，网格账目不乱', t =>
     t.end();
 });
 
+tap.test('震镜只叠加在世界投影，基础相机和 UI 不漂移', t => {
+    const r = makeRenderer();
+    r._projection = twgl.m4.identity();
+    r._nativeSize = [480, 360];
+    r.updateWorldShake(12, -9);
+    const m = r._worldProjection();
+    t.ok(Math.abs(m[12] - 0.05) < 1e-6 && Math.abs(m[13] + 0.05) < 1e-6);
+    t.equal(r._projection[12], 0);
+    t.equal(r._projection[13], 0);
+    r.updateWorldShake(0, 0);
+    t.equal(r._worldProjection(), r._projection);
+    t.end();
+});
+
+tap.test('斜俯视只偏移画面和拾取，保留地面位置', t => {
+    const r = makeRenderer();
+    const id = r.createDrawable('sprite');
+    const d = r._allDrawables[id];
+    d.skin = new TestSkin(0, 20, 20, () => 0.5);
+    r.updateDrawablePosition(id, [0, 0]);
+    t.equal(r.pick(240, 180), id);
+    const bottom = d.getAABB().bottom;
+    r.updateDrawableElevation(id, 80);
+    t.equal(d.getAABB().bottom, bottom + 80);
+    t.equal(d._position[1], 0);
+    t.equal(r.pick(240, 100), id);
+    t.notOk(r.pick(240, 180) === id);
+    r.updateDrawablePosition(id, [0, -40]);
+    t.equal(r.pick(240, 140), id);
+    r.updateDrawableElevation(id, 0);
+    t.equal(r.pick(240, 220), id);
+    t.end();
+});
+
 tap.test('连续单目标碰撞：只跳过范围仍有效且不相交的候选', t => {
     const r = makeRenderer();
     const skin = new TestSkin(0, 20, 20, makeRand(13));

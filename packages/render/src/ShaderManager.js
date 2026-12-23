@@ -104,7 +104,7 @@ class ShaderManager {
      * @returns {?ProgramInfo} The new shader's program info, or null if it could not be built.
      * @private
      */
-    _compileShader (drawMode, effectBits, variant) {
+    _compileShader (drawMode, effectBits, variant, custom) {
         const numEffects = ShaderManager.EFFECTS.length;
 
         const defines = [
@@ -137,6 +137,7 @@ class ShaderManager {
         /* eslint-disable global-require */
         const vsFullText = definesText + require('raw-loader!./shaders/sprite.vert');
         const fsFullText = definesText + require('raw-loader!./shaders/sprite.frag');
+        if (custom) return custom(vsFullText, fsFullText);
         /* eslint-enable global-require */
 
         /*

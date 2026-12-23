@@ -10,6 +10,11 @@ const {CHUNK_SIZE, SLOT_SHIFT, SLOT_MASK, INDEX_MASK} = TilemapSkin;
 const CHUNK_CELLS = CHUNK_SIZE * CHUNK_SIZE;
 /** 一格在实例缓冲里占的字节：块内列、行、翻转位、保留，加 32 位瓦片号。 */
 const INSTANCE_BYTES = 8;
+// Optional vec4 attributes. Only properties used in this chunk take buffer space.
+const PROPS = ['angle', 'x', 'y', 'pivotX', 'pivotY', 'scaleX', 'scaleY', 'alpha', 'color'];
+const DEFAULTS = [0, 0, 0, 0, 0, 100, 100, 0, 0xffffff].map(n => [n, n, 0, 0]);
+const TILE_BITS = INDEX_MASK | (SLOT_MASK << SLOT_SHIFT);
+const ATTR_BASE = 3;
 const FLIP_SHIFT = 22;
 
 /** 绘制模式在着色器里的编号。 */
@@ -24,11 +29,11 @@ const MODE = {
 const UNIFORMS = [
     'u_projectionMatrix', 'u_modelMatrix', 'u_rect', 'u_chunk', 'u_basis', 'u_anchor', 'u_stagger', 'u_unit',
     'u_atlasSize',
-    'u_time',
+    'u_time', 'u_motionTime', 'u_motionProps',
     'u_atlas', 'u_table', 'u_tint', 'u_ghost', 'u_brightness', 'u_color', 'u_mode', 'u_silhouetteColor',
     'u_colorMask', 'u_colorMaskTolerance', 'u_receive', 'u_litLight', 'u_litSunMask', 'u_litViewport',
     'u_litAmbient', 'u_litSun', 'u_litSunShadow', 'u_palette', 'u_sheetSize', 'u_normalMap', 'u_normalOn',
-    'u_normalFlip', 'u_litDir', 'u_litSunDir', 'u_litSpecular', 'u_upright'
+    'u_normalFlip', 'u_litDir', 'u_litSunDir', 'u_litSpecular', 'u_upright', 'u_surface', 'gdmSlot', 'gdmTags'
 ];
 
 /** 没有调色板的层用的：128 个白。 */
@@ -364,7 +369,7 @@ class TilemapRenderer {
      * @returns {object} 缓冲。
      * @private
      */
-    _buildChunk (chunk, entry, source, ordered) {
+    _buildChunk (chunk, entry, source, ordered, motion = null, local = null) {
         const gl = this._renderer.gl;
         const ids = chunk.ids;
         /*
@@ -377,11 +382,25 @@ class TilemapRenderer {
         const starts = this._slotStarts;
         counts.fill(0);
         let total = 0;
+        let props = 0;
+        const rules = motion && motion.rules;
+        const slots = local || (rules && rules.size) ? [] : null;
         // 离块的四条边最近的那一格隔着几格：大瓦片伸不出块的话，这一块和旁边的块谁先画都一样
         let edge = CHUNK_SIZE;
         for (let i = 0; i < CHUNK_CELLS; i++) {
             const id = ids[i];
             if (id === 0) continue;
+            if (slots) {
+                const common = rules.get(id & TILE_BITS);
+                const single = local && local.rules.get(i);
+                if (common || single) {
+                    const values = common && single ? Object.assign({}, common, single) : (single || common);
+                    slots[i] = values;
+                    for (let k = 0; k < PROPS.length; k++) {
+                        if (values[PROPS[k]]) props |= 1 << k;
+                    }
+                }
+            }
             counts[(id >>> SLOT_SHIFT) & SLOT_MASK]++;
             total++;
             const c = i & (CHUNK_SIZE - 1);
@@ -395,7 +414,18 @@ class TilemapRenderer {
             const atlas = source.atlases[slot];
             if (atlas && atlas.hasAnimation) animated = true;
         }
+        const active = [];
+        for (let k = 0; k < PROPS.length; k++) {
+            if (props & (1 << k)) active.push(k);
+        }
+        const stride = INSTANCE_BYTES + (active.length * 16);
+        const bytes = total * stride;
+        if (bytes > this._scratch.staging.byteLength) {
+            this._scratch.staging = new ArrayBuffer(CHUNK_CELLS * stride);
+            this._stagingView = new DataView(this._scratch.staging);
+        }
         const view = this._stagingView;
+        const floats = props ? new Float32Array(view.buffer) : null;
         const order = iso ? TilemapRenderer.diagonalOrder() : null;
         const write = (o, i, id) => {
             view.setUint8(o, i & (CHUNK_SIZE - 1));
@@ -404,6 +434,16 @@ class TilemapRenderer {
             // 染色号：格子的位 25–31
             view.setUint8(o + 3, (id >>> 25) & 127);
             view.setUint32(o + 4, id & INDEX_MASK, true);
+            if (props) {
+                const values = slots[i];
+                let at = (o + INSTANCE_BYTES) / 4;
+                for (const k of active) {
+                    const spec = (values && values[PROPS[k]]) || DEFAULTS[k];
+                    floats.set(spec, at);
+                    if (spec[2]) animated = true;
+                    at += 4;
+                }
+            }
         };
         let ranges = null;
         let runs = null;
@@ -432,7 +472,7 @@ class TilemapRenderer {
                     n++;
                 }
                 runCount[n - 1]++;
-                write(at * INSTANCE_BYTES, i, id);
+                write(at * stride, i, id);
                 at++;
             }
             while (band < bands) bandRuns[++band] = n;
@@ -460,14 +500,14 @@ class TilemapRenderer {
                 if (id === 0) continue;
                 const slot = (id >>> SLOT_SHIFT) & SLOT_MASK;
                 rangeOf[slot].rows[(iso ? (i & (CHUNK_SIZE - 1)) + (i >>> 5) : i >>> 5) + 1]++;
-                write(starts[slot]++ * INSTANCE_BYTES, i, id);
+                write(starts[slot]++ * stride, i, id);
             }
             for (let k = 0; k < ranges.length; k++) {
                 const rows = ranges[k].rows;
                 for (let r = 1; r <= bands; r++) rows[r] += rows[r - 1];
             }
         }
-        const bytes = total * INSTANCE_BYTES;
+        // Same 8-byte layout as before when there are no visual overrides.
         if (!entry) {
             entry = {
                 buffer: gl.createBuffer(),
@@ -492,6 +532,12 @@ class TilemapRenderer {
         } else if (bytes > 0) {
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Uint8Array(this._scratch.staging, 0, bytes));
         }
+        entry.props = props;
+        entry.stride = stride;
+        entry.common = motion && motion.rules.size ? motion.rules : null;
+        entry.motionVersion = entry.common && motion.version;
+        entry.local = local;
+        entry.localVersion = local && local.version;
         entry.count = total;
         entry.version = chunk.version;
         entry.iso = iso;
@@ -530,10 +576,10 @@ class TilemapRenderer {
         const step = iso ? Math.min(tileWidth, tileHeight) / 2 :
             staggered ? Math.min(tileWidth / 2, pitch) : Math.min(tileWidth, tileHeight);
         const spill = Math.ceil((reach / step) - 1e-6) + (iso || staggered ? 1 : 0);
-        const gridH = grid.length / gridW;
+        const gridH = grid ? grid.length / gridW : 0;
         const crosses = item => item.entry.edge < spill;
         const near = item => {
-            if (crosses(item)) return true;
+            if (!grid || crosses(item)) return true;
             const gx = item.cx - cx0;
             const gy = item.cy - cy0;
             for (let dy = -1; dy <= 1; dy++) {
@@ -567,6 +613,25 @@ class TilemapRenderer {
         if (!shared.length) return;
         // 同一行里从左往右：块按列排（等距同一条横线上，列大的在右边）
         shared.sort((p, q) => (p.cx - q.cx) || (p.cy - q.cy));
+        if (!grid) {
+            // Avoid iterating every empty row between widely separated chunks.
+            const rows = new Map();
+            for (const item of shared) {
+                const first = Math.max(0, rowFrom + 1 - item.base);
+                const last = Math.min(bands - 1, rowTo - item.base);
+                for (let k = first; k <= last; k++) {
+                    const {runs} = item.entry;
+                    if (runs.bands[k] === runs.bands[k + 1]) continue;
+                    const g = item.base + k;
+                    if (!rows.has(g)) rows.set(g, []);
+                    rows.get(g).push(item);
+                }
+            }
+            for (const g of Array.from(rows.keys()).sort((a, b) => a - b)) {
+                for (const item of rows.get(g)) drawBands(item, g - item.base, g - item.base);
+            }
+            return;
+        }
         let g0 = Infinity;
         let g1 = -Infinity;
         for (const item of shared) {
@@ -603,10 +668,9 @@ class TilemapRenderer {
      * @returns {?{list: Array<int>, rows: Array<?Array<number>>}} 重排后的表，rows[i] 是第 i 项
      *     （如果它是切开的地图层）要画的行 [从（不含）, 到（含）]；表里没有按行的层时是 null。
      */
-    sortRows (drawables, start, end) {
+    sortRows (drawables, start, end, sorted = this._sorted) {
         const renderer = this._renderer;
         const all = renderer._allDrawables;
-        const sorted = this._sorted;
         const list = sorted.list;
         const rows = sorted.rows;
         list.length = 0;
@@ -818,7 +882,7 @@ class TilemapRenderer {
         if (typeof mode === 'undefined') return;
         if (source.fog) {
             // 迷雾只在看得见的画面里画：碰到颜色、拾取都当它不存在
-            if (mode === 0 || mode === 3) this._drawFog(drawable, projection, source, mode);
+            if (!opts.ranks && (mode === 0 || mode === 3)) this._drawFog(drawable, projection, source, mode);
             return;
         }
         if (!this.supported) {
@@ -831,7 +895,12 @@ class TilemapRenderer {
         }
         const renderer = this._renderer;
         const gl = renderer.gl;
-        const program = this._program(lit) || (lit ? this._program(false) : null);
+        const stack = (mode === 0 && opts.composite && renderer._gameMaterials && renderer._gameMaterials.get(drawable.id)) ||
+            (opts.ranks ? [] : null);
+        const filtered = stack && renderer._materials.tile(stack, lit, shaders.vertex,
+            () => shaders.fragment(lit, lit ? renderer.lighting.constructor.RECEIVER_GLSL : ''), UNIFORMS, opts.ranks);
+        if (opts.ranks && !filtered) return;
+        const program = filtered || this._program(lit) || (lit ? this._program(false) : null);
         if (!program) return;
         this._ensureGeometry();
         if (this._frameId !== renderer._frameId) this.beginFrame(renderer._frameId);
@@ -906,6 +975,23 @@ class TilemapRenderer {
                 Math.max(0, (atlas.tileHeight / atlas.tileWidth * tileWidth) - tileHeight) : 0;
             if (big + tall > reach) reach = big + tall;
         }
+        const motion = source.transforms || null;
+        if (filtered && stack.some(m => m.source.deform)) {
+            // 与顶点函数的最终限幅一致。相邻块伸入视野时仍需绘制，并保留原有行顺序。
+            const pad = 2 * Math.max(tileWidth, tileHeight);
+            overhang += pad;
+            reach += pad;
+        }
+        if (motion) {
+            // Rotation sweeps a circle around the pivot. The existing atlas overhang
+            // already includes multi-cell tiles and their offset from the base cell.
+            const extent = Math.max(tileWidth, tileHeight) + reach;
+            const scale = motion.scale;
+            const extra = motion.rotates ?
+                2 * (extent + motion.pivot) * (scale + 1) : (scale - 1) * extent + scale * motion.pivot;
+            reach += motion.offset + extra;
+            overhang += motion.offset + extra;
+        }
         const ordered = reach > 0;
         const b = source.bounds;
         let cx0;
@@ -974,6 +1060,8 @@ class TilemapRenderer {
         tint[3] = opacity;
 
         gl.useProgram(program.program);
+        if (filtered) renderer._materials.tileUniforms(program, stack, [tileWidth, tileHeight], opts.composite.format,
+            opts.materialOrder);
         gl.bindVertexArray(this._vao);
         gl.uniformMatrix4fv(program.uniformLocations.u_projectionMatrix, false, projection);
         gl.uniformMatrix4fv(program.uniformLocations.u_modelMatrix, false, model);
@@ -1000,6 +1088,7 @@ class TilemapRenderer {
         gl.uniformMatrix2fv(program.uniformLocations.u_basis, false, basis);
         gl.uniform2f(program.uniformLocations.u_anchor, 0, 0);
         gl.uniform1f(program.uniformLocations.u_time, this.time % 16777216);
+        gl.uniform1f(program.uniformLocations.u_motionTime, motion ? (this.time - motion.epoch) / 1000 : 0);
         gl.uniform1i(program.uniformLocations.u_mode, mode);
         gl.uniform4fv(program.uniformLocations.u_tint, tint);
         gl.uniform4fv(program.uniformLocations.u_palette, source.palette || WHITE_PALETTE);
@@ -1015,8 +1104,16 @@ class TilemapRenderer {
         }
         gl.uniform1i(program.uniformLocations.u_atlas, 0);
         gl.uniform1i(program.uniformLocations.u_table, 1);
-        if (lit && program === this._programs.lit) {
+        const normals = lit && Boolean(filtered || program === this._programs.lit);
+        const material = normals ? drawable._lighting || null : null;
+        let strength = 1;
+        if (normals) {
             const light = renderer.lighting.receiverUniforms();
+            strength = light.u_litRelief * (material ? material.relief : 1);
+            const bevel = material && material.surface === 'bevel' ?
+                (material.bevel < 0 ? light.u_litBevel : material.bevel) : 0;
+            gl.uniform4f(program.uniformLocations.u_surface, bevel, strength,
+                material ? material.emission : 0, material ? material.local : 1);
             gl.activeTexture(gl.TEXTURE2);
             gl.bindTexture(gl.TEXTURE_2D, light.u_litLight);
             gl.activeTexture(gl.TEXTURE3);
@@ -1028,20 +1125,18 @@ class TilemapRenderer {
             gl.uniform3fv(program.uniformLocations.u_litSun, light.u_litSun);
             gl.uniform1f(program.uniformLocations.u_litSunShadow, light.u_litSunShadow);
             gl.uniform1f(program.uniformLocations.u_receive,
-                typeof source.receive === 'number' ? source.receive : 1);
+                (typeof source.receive === 'number' ? source.receive : 1) * (material ? material.receive : 1));
             // 法线贴图：光的方向图放 4 号，法线图放 5 号（哪张图块集有就在换图集时绑）
             gl.activeTexture(gl.TEXTURE4);
             gl.bindTexture(gl.TEXTURE_2D, light.u_litDir);
             gl.uniform1i(program.uniformLocations.u_litDir, 4);
             gl.uniform1i(program.uniformLocations.u_normalMap, 5);
             gl.uniform3fv(program.uniformLocations.u_litSunDir, light.u_litSunDir);
-            gl.uniform1f(program.uniformLocations.u_litSpecular, light.u_litSpecular || 0);
+            gl.uniform1f(program.uniformLocations.u_litSpecular,
+                material && material.specular >= 0 ? material.specular : light.u_litSpecular || 0);
             gl.uniform1f(program.uniformLocations.u_normalOn, 0);
             gl.uniform1f(program.uniformLocations.u_upright, renderer.lighting.view === 'oblique' ? 1 : 0);
         }
-        const normals = lit && program === this._programs.lit;
-        // 材质上的「法线贴图强度」和「翻转 Y」听地图角色本体的
-        const material = normals ? drawable._lighting || null : null;
 
         const stats = this.stats;
         stats.layers++;
@@ -1049,34 +1144,49 @@ class TilemapRenderer {
         let pending = false;
         // 要画的块，按行、列的次序；grid 按位置放，查邻居用
         const gridW = cx1 - cx0 + 1;
-        const grid = new Array(gridW * (cy1 - cy0 + 1)).fill(null);
+        const area = gridW * (cy1 - cy0 + 1);
+        // A distant pivot or a zoomed-out camera can cover millions of empty chunks.
+        // In that case use the occupied chunks and merge all visible rows in order.
+        const sparse = area > 65536 && source.occupiedChunks;
+        const grid = ordered && !sparse ? new Array(area).fill(null) : null;
         const items = [];
-        for (let cy = cy0; cy <= cy1; cy++) {
-            for (let cx = cx0; cx <= cx1; cx++) {
-                const chunk = source.getChunk(cx, cy);
-                if (!chunk || chunk.n === 0) continue;
-                let entry = this._chunks.get(chunk);
-                if (!entry || entry.version !== chunk.version || entry.iso !== iso || entry.ordered !== ordered) {
-                    /*
-                     * 没建过的块按时间额度建：相机一下扫进一大片新区域（缩小看全图）时，一帧里
-                     * 建几百块会卡一下，摊到后面几帧。已经在画的块改了内容不等，当帧重建，
-                     * 否则积木改的格子会晚一帧出现。
-                     */
-                    if (!entry && !sliced && this._builtThisFrame >= TilemapRenderer.BUILD_MIN_PER_FRAME &&
-                        (typeof performance === 'undefined' ? Date.now() : performance.now()) > this._buildDeadline) {
-                        pending = true;
-                        stats.deferred++;
-                        continue;
-                    }
-                    entry = this._buildChunk(chunk, entry, source, ordered);
-                    this._builtThisFrame++;
+        const common = motion && motion.rules.size ? motion.rules : null;
+        const visit = (chunk, cx, cy) => {
+            if (!chunk || chunk.n === 0) return;
+            let entry = this._chunks.get(chunk);
+            const local = (motion && motion.chunkAt(cx, cy)) || null;
+            if (!entry || entry.version !== chunk.version || entry.iso !== iso || entry.ordered !== ordered ||
+                entry.common !== common || entry.local !== local || (common && entry.motionVersion !== motion.version) ||
+                (local && entry.localVersion !== local.version)) {
+                /*
+                 * 没建过的块按时间额度建：相机一下扫进一大片新区域（缩小看全图）时，一帧里
+                 * 建几百块会卡一下，摊到后面几帧。已经在画的块改了内容不等，当帧重建，
+                 * 否则积木改的格子会晚一帧出现。
+                 */
+                if (!entry && !sliced && this._builtThisFrame >= TilemapRenderer.BUILD_MIN_PER_FRAME &&
+                    (typeof performance === 'undefined' ? Date.now() : performance.now()) > this._buildDeadline) {
+                    pending = true;
+                    stats.deferred++;
+                    return;
                 }
-                entry.frame = this._frameId;
-                if (entry.count === 0) continue;
-                if (entry.animated) animated = true;
-                const item = {entry, cx, cy, base: iso ? (cx + cy) * CHUNK_SIZE : cy * CHUNK_SIZE};
-                items.push(item);
-                grid[((cy - cy0) * gridW) + (cx - cx0)] = item;
+                entry = this._buildChunk(chunk, entry, source, ordered, motion, local);
+                this._builtThisFrame++;
+            }
+            entry.frame = this._frameId;
+            if (entry.count === 0) return;
+            if (entry.animated) animated = true;
+            const item = {entry, cx, cy, base: iso ? (cx + cy) * CHUNK_SIZE : cy * CHUNK_SIZE};
+            items.push(item);
+            if (grid) grid[((cy - cy0) * gridW) + (cx - cx0)] = item;
+        };
+        if (sparse) {
+            for (const chunk of source.occupiedChunks()) {
+                const {cx, cy} = chunk;
+                if (cx >= cx0 && cx <= cx1 && cy >= cy0 && cy <= cy1) visit(chunk, cx, cy);
+            }
+        } else {
+            for (let cy = cy0; cy <= cy1; cy++) {
+                for (let cx = cx0; cx <= cx1; cx++) visit(source.getChunk(cx, cy), cx, cy);
             }
         }
 
@@ -1097,6 +1207,14 @@ class TilemapRenderer {
             gl.bindTexture(gl.TEXTURE_2D, atlas.texture);
             gl.activeTexture(gl.TEXTURE1);
             gl.bindTexture(gl.TEXTURE_2D, atlas.tableTexture);
+            if (filtered) {
+                gl.uniform1i(program.uniformLocations.gdmSlot, slot);
+                if (program.uniformLocations.gdmTags) {
+                    gl.activeTexture(gl.TEXTURE7);
+                    atlas.bindTags();
+                    gl.uniform1i(program.uniformLocations.gdmTags, 7);
+                }
+            }
             // 图集一个像素在地图上是多大：这套图块的一格正好铺满地图的一格
             if (iso || staggered) {
                 // 等距、六边形：图按宽对上格子，不拉伸；比格子高的（立起来的东西）底边对齐
@@ -1112,9 +1230,10 @@ class TilemapRenderer {
             gl.uniform2f(program.uniformLocations.u_atlasSize, atlas.atlasWidth, atlas.atlasHeight);
             gl.uniform2f(program.uniformLocations.u_sheetSize, atlas.imageWidth, atlas.imageHeight);
             if (normals) {
-                const map = renderer.lighting.normalMapOf(atlas.skinId);
+                const map = (!material || (material.surface !== 'flat' && material.surface !== 'bevel')) &&
+                    renderer.lighting.normalMapOf(atlas.skinId);
                 gl.uniform1f(program.uniformLocations.u_normalOn,
-                    map ? (material && typeof material.normal === 'number' ? material.normal : 1) : 0);
+                    map ? strength * (material && typeof material.normal === 'number' ? material.normal : 1) : 0);
                 gl.uniform1f(program.uniformLocations.u_normalFlip, material && material.flipY ? -1 : 1);
                 if (map) {
                     gl.activeTexture(gl.TEXTURE5);
@@ -1130,6 +1249,20 @@ class TilemapRenderer {
         let heldFirst = 0;
         let heldCount = 0;
         let chunkUniform = null;
+        let enabled = 0;
+        gl.uniform1i(program.uniformLocations.u_motionProps, 0);
+        const enable = mask => {
+            if (mask === enabled) return;
+            for (let k = 0; k < PROPS.length; k++) {
+                if (!((mask ^ enabled) & (1 << k))) continue;
+                if (mask & (1 << k)) {
+                    gl.enableVertexAttribArray(ATTR_BASE + k);
+                    gl.vertexAttribDivisor(ATTR_BASE + k, 1);
+                } else gl.disableVertexAttribArray(ATTR_BASE + k);
+            }
+            gl.uniform1i(program.uniformLocations.u_motionProps, mask);
+            enabled = mask;
+        };
         const flush = () => {
             const item = held;
             held = null;
@@ -1140,9 +1273,19 @@ class TilemapRenderer {
             }
             // ensureGL 可能刚绑过别的缓冲；块和块之间也要换
             gl.bindBuffer(gl.ARRAY_BUFFER, item.entry.buffer);
-            const offset = heldFirst * INSTANCE_BYTES;
-            gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_BYTE, INSTANCE_BYTES, offset);
-            gl.vertexAttribIPointer(2, 1, gl.UNSIGNED_INT, INSTANCE_BYTES, offset + 4);
+            const {stride, props} = item.entry;
+            const offset = heldFirst * stride;
+            gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_BYTE, stride, offset);
+            gl.vertexAttribIPointer(2, 1, gl.UNSIGNED_INT, stride, offset + 4);
+            enable(props);
+            if (props) {
+                let pos = offset + INSTANCE_BYTES;
+                for (let k = 0; k < PROPS.length; k++) {
+                    if (!(props & (1 << k))) continue;
+                    gl.vertexAttribPointer(ATTR_BASE + k, 4, gl.FLOAT, false, stride, pos);
+                    pos += 16;
+                }
+            }
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, heldCount);
             stats.draws++;
             stats.tiles += heldCount;
@@ -1185,6 +1328,7 @@ class TilemapRenderer {
             }
         }
         flush();
+        enable(0);
         gl.bindVertexArray(null);
         gl.activeTexture(gl.TEXTURE0);
         // 有块没来得及建、或者画面里有动画瓦片：下一帧还得画

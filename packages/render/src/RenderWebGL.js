@@ -29,6 +29,8 @@ const __touchingColor = new Uint8ClampedArray(4);
 const __blendColor = new Uint8ClampedArray(4);
 
 const GandiShaderManager = require('./GandiShaderManager');
+const Materials = require('./materials/Materials');
+const Occlusion = require('./materials/Occlusion');
 const LightingPipeline = require('./lighting/LightingPipeline');
 const Compositor = require('./composite/Compositor');
 const TilemapRenderer = require('./tilemap/TilemapRenderer');
@@ -1072,6 +1074,11 @@ class RenderWebGL extends EventEmitter {
         this.onNativeSizeChanged({newSize: this._nativeSize});
         this._createFBO(gl, gl.canvas.width, gl.canvas.height);
         this._gandiShaderManager.restoreContext(this._bufferInfo);
+        if (this._materials) {
+            this._materials.dispose();
+            this._materials = new Materials(this._gl);
+            this._materials.setOcclusion(this._gameMaterials);
+        }
         // Lighting makes its GL objects when first used; forgetting them is enough.
         this.lighting.forgetContext();
         // 舞台合成的草稿纹理、模糊目标也一样，用时再建。
@@ -1153,6 +1160,7 @@ class RenderWebGL extends EventEmitter {
      * @private
      */
     _canDrawDirect () {
+        if (this._gameMaterials && this._gameMaterials.has('world')) return false;
         if (!RenderWebGL.DIRECT_DRAW_ENABLED || this._sceneTextureUsers > 0) return false;
         if (this._frameId - this._fboReadFrame <= RenderWebGL.FBO_READ_GRACE_FRAMES) return false;
         if (this._drawThese !== OWN_DRAW_THESE) return false;
@@ -2639,6 +2647,25 @@ class RenderWebGL extends EventEmitter {
 
 
     /**
+     * Add a screen-space impulse to the world pass only. Keep the camera and UI projection intact.
+     * @param {number} x Horizontal displacement in stage units.
+     * @param {number} y Vertical displacement in stage units.
+     */
+    updateWorldShake (x, y) {
+        if (!x && !y && !this._worldShake) return;
+        this._worldShake = x || y ? {x, y} : null;
+        this.dirty = true;
+    }
+
+    _worldProjection () {
+        if (!this._worldShake) return this._projection;
+        const m = this._projection.slice();
+        m[12] += 2 * this._worldShake.x / this._nativeSize[0];
+        m[13] += 2 * this._worldShake.y / this._nativeSize[1];
+        return m;
+    }
+
+    /**
      * Draw all current drawables and present the frame on the canvas.
      */
     draw () {
@@ -2696,6 +2723,7 @@ class RenderWebGL extends EventEmitter {
         }
         // 读取不受雷神 shader 影响的列表临界idx
         const unshadedIdx = this.layerManager.shaderSeparators[0][2];
+        const worldProjection = this._worldProjection();
 
         // 场景画面先画：主绘制里穿着它们的角色要用这一帧的画面（主绘制表这时已经排好序）
         if (this._sceneSkins.size !== 0) this._renderSceneSkins();
@@ -2711,7 +2739,7 @@ class RenderWebGL extends EventEmitter {
             this._directDraw = direct;
             this.dirty = true;
         }
-        if (direct && this.gpuStage && !this._uiOverlay && !this._snapshotCallbacks.length &&
+        if (direct && !this._worldShake && this.gpuStage && !this._gameMaterials && !this._uiOverlay && !this._snapshotCallbacks.length &&
             !this.listenerCount('CanvasRenderReady') && !this._sceneSkins.size && !this.textureBudget.pending &&
             this.gpuStage.draw(this, d => d.skin instanceof BitmapSkin && this._canStampDirectly(d, 0x1ff))) {
             this.dirty = false;
@@ -2727,7 +2755,7 @@ class RenderWebGL extends EventEmitter {
             gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
             gl.clearColor(...this._backgroundColor4f);
             gl.clear(gl.COLOR_BUFFER_BIT);
-            this._drawThese(this._drawList, ShaderManager.DRAW_MODE.default, this._projection, {
+            this._drawWorld(worldProjection, {
                 framebufferWidth: gl.canvas.width,
                 framebufferHeight: gl.canvas.height,
                 allowTiles: true,
@@ -2746,7 +2774,7 @@ class RenderWebGL extends EventEmitter {
                 // With lighting on, the lights are drawn first and the scene goes into the
                 // pipeline's float target; it composites into this.fbo afterwards, so from there
                 // on the frame is the same as an unlit one.
-                const lit = this.lighting.beginFrame(this._projection, gl.canvas.width, gl.canvas.height);
+                const lit = this.lighting.beginFrame(worldProjection, gl.canvas.width, gl.canvas.height);
                 if (lit) {
                     // 裁剪与混合扩展钩住 gl.bindFramebuffer，只把 null 和 this.fbo.framebuffer 认成主画布；
                     // 光照开启时主场景画进 lighting._targets.sceneFramebuffer，重新绑定一次让扩展识别主画布，
@@ -2765,7 +2793,7 @@ class RenderWebGL extends EventEmitter {
                 // the ambient light and shows the torches on it (see lighting/shaders.js)
                 if (lit) this.lighting.drawBackground(this._backgroundColor4f);
 
-                this._drawThese(this._drawList, ShaderManager.DRAW_MODE.default, this._projection, {
+                this._drawWorld(worldProjection, {
                     framebufferWidth: gl.canvas.width,
                     framebufferHeight: gl.canvas.height,
                     allowTiles: true,
@@ -2807,6 +2835,9 @@ class RenderWebGL extends EventEmitter {
                 this._fboInternal = false;
             }
 
+            if (this._gameMaterials && this._gameMaterials.has('world')) {
+                this._materials.screen(this, this._gameMaterials.get('world'));
+            }
             // 继续绘制不受 shader 影响的部分
             if (this.dirty || peDirty) {
                 this.dirty = false;
@@ -2832,7 +2863,7 @@ class RenderWebGL extends EventEmitter {
             gl.clearColor(...this._backgroundColor4f);
             gl.clear(gl.COLOR_BUFFER_BIT);
 
-            this._drawThese(this._drawList, ShaderManager.DRAW_MODE.default, this._projection, {
+            this._drawWorld(worldProjection, {
                 framebufferWidth: gl.canvas.width,
                 framebufferHeight: gl.canvas.height,
                 allowTiles: true,
@@ -2855,7 +2886,14 @@ class RenderWebGL extends EventEmitter {
         }
 
         // 界面使用屏幕坐标，不进相机、碰撞、场景贴图和世界后处理。录屏与快照要包含它。
+        if (!this._gandiShaderManager.isSupported && this._gameMaterials && this._gameMaterials.has('world')) {
+            this._materials.screen(this, this._gameMaterials.get('world'));
+        }
+        if (this._materials && this._materials.panels.length) this._materials.drawPanels(this);
         if (this._uiOverlay) this._drawUIOverlay();
+        if (this._gameMaterials && this._gameMaterials.has('final')) {
+            this._materials.screen(this, this._gameMaterials.get('final'));
+        }
         // 没人听（不录屏）就不发：emit 每次都要查一遍监听表
         if (this.listenerCount('CanvasRenderReady') !== 0) this.emit('CanvasRenderReady', gl.canvas);
         if (this._snapshotCallbacks.length > 0) {
@@ -2885,11 +2923,92 @@ class RenderWebGL extends EventEmitter {
         this._uiOverlay.pending = canvas;
     }
 
+    _materialDriver () {
+        if (!this._materials) this._materials = new Materials(this._gl);
+        return this._materials;
+    }
+
+    checkGameMaterial (layer) {
+        return this._materialDriver().check(layer);
+    }
+
+    setGameMaterials (bindings) {
+        this._gameMaterials = bindings;
+        if (bindings) this._materialDriver();
+        if (this._materials) this._materials.setOcclusion(bindings);
+        this.dirty = true;
+    }
+
+    // 顺序从 1 起，0 表示没有进入世界。按行画的同一地图层可能出现多次，报告第一次。
+    getMaterialOrder (id) {
+        if (!this._allDrawables[id]) return 0;
+        this._watchMaterialOrder = true;
+        if (!this._materialOrders) {
+            // 首次读取时还没有世界绘制记录。行排序直接使用本帧队列和脚底预演，不触发重绘或分配纹理。
+            const list = this._drawList;
+            const end = Math.min(list.length, this.layerManager.shaderSeparators[0][2] ?? list.length);
+            if (!this.tilemap.hasRowSort) {
+                const index = this.getDrawableOrder(id);
+                return index >= 0 && index < end && list[index] === id ? index + 1 : 0;
+            }
+            const sorted = this.tilemap.sortRows(list, 0, end, {list: [], rows: [], run: []});
+            const orders = this._materialOrders = new Map();
+            const ids = sorted ? sorted.list : list;
+            for (let i = 0; i < (sorted ? ids.length : end); i++) {
+                if (!orders.has(ids[i])) orders.set(ids[i], i + 1);
+            }
+        }
+        return this._materialOrders.get(id) || 0;
+    }
+
+    // 只在世界主绘制结束时合成一次，不能让贴图、图章、拾取和界面进入前景。
+    _drawWorld (projection, opts) {
+        const mode = ShaderManager.DRAW_MODE.default;
+        let pass = this._materials && this._materials.occlusion;
+        // 积木可以只查角色层序，不挂任何着色器。仅在有读数的下一次世界绘制记录精确顺序。
+        if (!pass && this._watchMaterialOrder) {
+            if (!this._orderObserver) this._orderObserver = new Occlusion(this._gl);
+            pass = this._orderObserver;
+        }
+        this._materialOrders = null;
+        if (pass) {
+            pass.begin(this._watchMaterialOrder);
+            if (pass.record) this._materialOrders = pass.orders;
+            opts.occlusion = pass;
+        }
+        this._watchMaterialOrder = false;
+        this._drawThese(this._drawList, mode, projection, opts);
+        if (pass) pass.draw(this, mode, projection, opts.composite);
+    }
+
+    applyUIMaterials (canvas, layers) {
+        return this._materialDriver().filter(canvas, layers);
+    }
+
+    drawGameTrail (id, vertices, color, projection, format) {
+        const stack = this._gameMaterials && this._gameMaterials.get(id);
+        this._materialDriver().trail(vertices, color, projection, format, stack || []);
+    }
+
+    clearUIBackdrops () {
+        if (this._materials && this._materials.panels.length) {
+            this._materials.clearPanels();
+            this.dirty = true;
+        }
+    }
+
+    addUIBackdrop (canvas, layers, transform) {
+        this.dirty = true;
+        return this._materialDriver().addPanel(canvas, layers, transform);
+    }
+
     _drawUIOverlay () {
         const gl = this._gl;
         const layer = this._uiOverlay;
         this._doExitDrawRegion();
-        const shader = this._shaderManager.getShader(ShaderManager.DRAW_MODE.default, 0);
+        const stack = this._gameMaterials && this._gameMaterials.get('ui');
+        const shader = (stack && this._materials.sprite(stack, this._shaderManager, ShaderManager.DRAW_MODE.default, 0)) ||
+            this._shaderManager.getShader(ShaderManager.DRAW_MODE.default, 0);
         if (!shader) return;
         twgl.bindFramebufferInfo(gl, null);
         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
@@ -2898,6 +3017,7 @@ class RenderWebGL extends EventEmitter {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         if (layer.pending) {
+            layer.size = [layer.pending.width, layer.pending.height];
             gl.bindTexture(gl.TEXTURE_2D, layer.texture);
             const premultiply = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
             gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -2912,6 +3032,7 @@ class RenderWebGL extends EventEmitter {
             layer.pending = null;
         }
         twgl.setUniforms(shader, {
+            ...(stack && this._materials.uniforms(stack, layer.size, 'rgb8')),
             u_projectionMatrix: layer.projection,
             u_modelMatrix: layer.model,
             u_skin: layer.texture
@@ -4328,6 +4449,27 @@ class RenderWebGL extends EventEmitter {
     }
 
     /**
+     * Project optional height onto the stage Y axis, independently of ground motion.
+     * @param {number} drawableID The drawable's id.
+     * @param {number} offset Vertical offset in stage units.
+     */
+    updateDrawableElevation (drawableID, offset) {
+        const drawable = this._allDrawables[drawableID];
+        if (!drawable) return;
+        const y = Number.isFinite(offset) ? offset : 0;
+        if (drawable._elevation === y) return;
+        drawable._elevation = y;
+        drawable.setTransformDirty();
+        if (drawable._followers !== null) {
+            for (const follower of drawable._followers) {
+                follower._elevation = y;
+                follower.setTransformDirty();
+            }
+        }
+        this.dirty = true;
+    }
+
+    /**
      * Update a drawable's direction.
      * @param {number} drawableID The drawable's id.
      * @param {number} direction A new direction.
@@ -5147,10 +5289,12 @@ class RenderWebGL extends EventEmitter {
      * @private
      */
     _drawInstancedRun (drawables, start, end, textures, slots, projection, lit = false, earlyZ = false,
-        rects = null, nearest = null, cull = false) {
+        rects = null, nearest = null, cull = false, stack = null, rankStart = 0) {
         const gl = this._gl;
         const single = !lit && textures.length === 1;
-        const shader = this._shaderManager.getShader(
+        const shader = stack || rankStart ? this._materials.sprite(stack || [], this._shaderManager, ShaderManager.DRAW_MODE.default,
+            lit ? ShaderManager.EXTRA_EFFECT_INFO.lit.mask : 0, single ? 'instancedSingle' : 'instanced', false, Boolean(rankStart)) :
+            this._shaderManager.getShader(
             ShaderManager.DRAW_MODE.default,
             lit ? ShaderManager.EXTRA_EFFECT_INFO.lit.mask : 0,
             single ? 'instancedSingle' : true
@@ -5162,7 +5306,7 @@ class RenderWebGL extends EventEmitter {
         // 画笔区可能还占着这组实例缓冲，先交完图章再填入角色。
         this._doExitDrawRegion();
         // 不透明那一遍的程序编不出来就照原来一遍画完
-        const opaqueShader = earlyZ && !lit && count >= RenderWebGL.EARLY_Z_MIN_SPRITES ?
+        const opaqueShader = earlyZ && !stack && !lit && count >= RenderWebGL.EARLY_Z_MIN_SPRITES ?
             this._shaderManager.getShader(ShaderManager.DRAW_MODE.default, 0, 'instancedOpaque') : null;
         this._ensureInstanceCapacity(count);
         // Counters for checking that batching is actually happening; free when nobody looks.
@@ -5201,6 +5345,7 @@ class RenderWebGL extends EventEmitter {
             data[base + 3] = alpha;
             // 最后面的是 1 附近，越往前越小；不分两遍画时恒为 0（和原来一样）
             if (opaqueShader) depth[count] = 1 - (2 * (i + 1) / (total + 1));
+            else if (rankStart) depth[count] = rankStart + i;
             count++;
             // 矩阵从 drawable 的变换槽里读（getUniforms 已经把它算好了），一万个角色顺着内存读下去。
             const matrix = drawable._t;
@@ -5237,8 +5382,10 @@ class RenderWebGL extends EventEmitter {
             return true;
         }
 
-        this._uploadInstances(count, false, true, !hasUV);
-        this._drawInstances(shader, u, count, lit, drawables, start);
+        this._uploadInstances(count, false, !rankStart, !hasUV);
+        const uniforms = stack ? Object.assign({}, u, this._materials.uniforms(stack,
+            this._allDrawables[drawables[start]].skin.size)) : u;
+        this._drawInstances(shader, uniforms, count, lit, drawables, start);
         return true;
     }
 
@@ -5656,7 +5803,9 @@ class RenderWebGL extends EventEmitter {
             effectBits |= ShaderManager.EXTRA_EFFECT_INFO.lit.mask;
         }
         // A program that failed to build is null; lit, the tile is drawn unlit. See _drawThese.
-        let shader = this._shaderManager.getShader(drawMode, effectBits, 'tiled');
+        let shader = opts.ranks ? this._materials.sprite([], this._shaderManager, drawMode, effectBits, 'tiled', false, true) :
+            this._shaderManager.getShader(drawMode, effectBits, 'tiled');
+        if (opts.ranks) uniforms.gdmOrder = opts.materialOrder;
         if (!shader && lit) {
             shader = this._shaderManager.getShader(
                 drawMode, effectBits & ~ShaderManager.EXTRA_EFFECT_INFO.lit.mask, 'tiled');
@@ -5715,8 +5864,8 @@ class RenderWebGL extends EventEmitter {
          * （tilemap/TilemapRenderer.js 的 sortRows）。tileRows[i] 是重排后第 i 项要画的行。
          * 没有这种层的作品只多一次对 layerCount 的读取。
          */
-        let tileRows = null;
-        if (opts.allowTiles && !opts.filter && drawMode === ShaderManager.DRAW_MODE.default &&
+        let tileRows = opts.resolvedRows || null;
+        if (!tileRows && opts.allowTiles && !opts.filter && drawMode === ShaderManager.DRAW_MODE.default &&
             this.tilemap.layerCount > 0 && this.tilemap.hasRowSort) {
             const sorted = this.tilemap.sortRows(drawables, startIndex, endIndex);
             if (sorted !== null) {
@@ -5732,7 +5881,7 @@ class RenderWebGL extends EventEmitter {
          * only attempted for the ordinary on-stage pass: the picking and touching passes use their
          * own draw modes and pass filters or extra uniforms that differ per sprite.
          */
-        const canBatch = RenderWebGL.INSTANCING_ENABLED &&
+        const canBatch = RenderWebGL.INSTANCING_ENABLED && !opts.overlay &&
             this._instancingSupported &&
             drawMode === ShaderManager.DRAW_MODE.default &&
             !opts.filter && !opts.extraUniforms && !opts.ignoreVisibility &&
@@ -5780,6 +5929,8 @@ class RenderWebGL extends EventEmitter {
 
         // A costume drawn from tiles cannot share a batch: each of its draws carries its own
         // texture and region. Its skin decides, from the scale it is drawn at.
+        const materials = this._gameMaterials && opts.composite && drawMode === ShaderManager.DRAW_MODE.default ?
+            this._gameMaterials : null;
         const allowTiles = Boolean(opts.allowTiles) && drawMode === ShaderManager.DRAW_MODE.default;
         // Whether a costume needs tiles depends on how big it lands on screen, and the camera
         // extension's projection can make that several times the sprite's own scale.
@@ -5802,6 +5953,8 @@ class RenderWebGL extends EventEmitter {
 
         // In the ordinary on-stage passes, a sprite nowhere near the screen is not drawn; see _cullTest.
         const cull = allowTiles && RenderWebGL.CULLING_ENABLED && this._updateCullRects(projection);
+        const orderOffset = opts.occlusion ?
+            opts.occlusion.append(this, drawables, tileRows, startIndex, endIndex, cull) : opts.orderOffset;
 
         // 角色多的时候，小造型从图集里取，穿不同造型的也能凑成一大批（见 TextureAtlas.js）。
         // 角色少的作品不建图集、不多占显存。光照那一遍还有几处直接读 u_skin，不用。
@@ -5876,7 +6029,9 @@ class RenderWebGL extends EventEmitter {
                 passes = this._compositePassesOf(drawable, scaleForBatch(drawable));
             }
 
-            const firstMemo = canBatch && passes === null && drawable.getVisible() && this._isBatchable(drawable) &&
+            const stack = materials && materials.get(drawableID);
+            const firstMemo = canBatch && (!stack || !stack.some(layer => layer.source.behind || layer.source.sceneQuery)) &&
+                passes === null && drawable.getVisible() && this._isBatchable(drawable) &&
                 drawable.skin && (!lit || this.lighting.batchable(drawable)) ?
                 resolveBatch(drawable, scaleForBatch(drawable)) : null;
             if (firstMemo !== null) {
@@ -5929,6 +6084,14 @@ class RenderWebGL extends EventEmitter {
                     let runEnd = drawableIndex + 1;
                     while (runEnd < endIndex) {
                         const next = this._allDrawables[drawables[runEnd]];
+                        if (materials) {
+                            const after = materials.get(drawables[runEnd]);
+                            if (stack) {
+                                if (!this._materials.canShare(stack, after) || !next || !next.skin) break;
+                                if (next.skin !== drawable.skin && (next.skin.size[0] !== drawable.skin.size[0] ||
+                                    next.skin.size[1] !== drawable.skin.size[1])) break;
+                            } else if (after) break;
+                        }
                         if (!next || !next.getVisible() || !this._isBatchable(next) || !next.skin ||
                             (lit && !this.lighting.batchable(next)) ||
                             // 同一张皮肤、同一张纹理（同一级）的答案和打头那个一样，不用再问。
@@ -5975,7 +6138,7 @@ class RenderWebGL extends EventEmitter {
                     if (runEnd - drawableIndex >= RenderWebGL.INSTANCING_MIN_BATCH) {
                         for (let t = 0; t < textures.length; t++) this._setTextureMinMag(textures[t], filters[t]);
                         if (this._drawInstancedRun(drawables, drawableIndex, runEnd, textures, slots, projection, lit,
-                            Boolean(opts.earlyZ), rects, nearest, cull)) {
+                            Boolean(opts.earlyZ), rects, nearest, cull, stack, opts.ranks ? orderOffset + drawableIndex : 0)) {
                             currentShader = null;
                             uploadedProjection = null;
                             drawableIndex = runEnd - 1;
@@ -6004,6 +6167,10 @@ class RenderWebGL extends EventEmitter {
             }
 
             if (!drawable.skin) continue;
+            if (opts.ranks && drawable.skin.renderSkeleton) continue;
+            if (opts.ranks || (orderOffset !== undefined && stack)) {
+                opts.materialOrder = [drawableID + 1, orderOffset + drawableIndex];
+            }
             if (drawable.skin.renderSkeleton) {
                 this._doExitDrawRegion();
                 drawable.skin.renderSkeleton(drawable, drawableScale, projection, opts);
@@ -6016,7 +6183,7 @@ class RenderWebGL extends EventEmitter {
 
             // 合成造型：一遍一遍画，要看背景的那几遍拷背景、按需模糊，见 composite/Compositor.js。
             // 画不了（绑着的不是主绘制那个帧缓冲）就往下照常画整张。
-            if (passes !== null &&
+            if (!opts.ranks && !stack && passes !== null &&
                 this._drawComposite(drawable, passes, drawableScale, projection, drawMode, opts, composite, lit)) {
                 // Its programs are not the one the loop was using.
                 currentShader = null;
@@ -6026,7 +6193,7 @@ class RenderWebGL extends EventEmitter {
 
             // A costume shown bigger than one texture may be is drawn piece by piece. It does not need
             // the whole picture at full size, so that is not asked for -- only noted, for the silhouette.
-            if (tiled(drawable, drawableScale) && !drawable.customizedProjection &&
+            if (!stack && tiled(drawable, drawableScale) && !drawable.customizedProjection &&
                 this._tileEffectsAllowed(drawable)) {
                 drawable.skin.noteTextureRequest(drawableScale);
                 // Fully transparent: nothing to rasterise tiles for (see the ghost check below).
@@ -6079,7 +6246,11 @@ class RenderWebGL extends EventEmitter {
                 drawable.injectExtraEffectUniforms(uniforms);
             }
             effectBits |= litMask;
-            let newShader = this._shaderManager.getShader(drawMode, effectBits);
+            const material = (stack || opts.ranks) && this._materials.sprite(stack || [], this._shaderManager, drawMode, effectBits,
+                null, Boolean(opts.overlay), opts.ranks);
+            // 若额外的前景程序编译失败，不可用普通造型覆盖真实前景。
+            if ((opts.overlay || opts.ranks) && !material) continue;
+            let newShader = material || this._shaderManager.getShader(drawMode, effectBits);
             /*
              * A program that failed to build comes back null: the driver refused it (the lit
              * variant is by far the biggest) or the context is gone. Lit, the sprite is drawn
@@ -6115,6 +6286,11 @@ class RenderWebGL extends EventEmitter {
             Object.assign(uniforms,
                 drawable.skin.getUniforms(drawableScale),
                 drawable.getUniforms());
+            if (material && stack) {
+                Object.assign(uniforms, this._materials.uniforms(stack, drawable.skin.size,
+                    opts.composite.format, uniforms.u_modelMatrix, drawableProjection, null, opts.overlay));
+            }
+            if (material && opts.materialOrder) uniforms.gdmOrder = uniforms.gdmSelf = opts.materialOrder;
             if (lit) {
                 Object.assign(uniforms, this.lighting.uniformsFor(drawable));
             }

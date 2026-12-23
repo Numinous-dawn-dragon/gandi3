@@ -563,6 +563,7 @@ void main() {
 
 	#endif // defined(ENABLE_color) || defined(ENABLE_brightness) || defined(ENABLE_tint) || defined(ENABLE_saturation) || defined(ENABLE_lightness)
 
+	// GDM_SURFACE
 	#ifdef ENABLE_lit
 	{
 		// Relief: the sprite is treated as a surface whose height is its coverage plus its own
@@ -570,6 +571,15 @@ void main() {
 		// inside it every bright shape against a darker one (a brick against its mortar).
 		vec3 litNormal = vec3(0.0, 0.0, 1.0);
 		float litBevel = u_litParams.w;
+		#ifdef GDM_MATERIAL
+		if (gdmHasMat) {
+			// 材质法线按造型坐标给出。和已有法线贴图共用旋转、镜像方向，
+			// 但不再乘自动浮雕的强度，避免关闭浮雕时材质也失效。
+			vec2 right = v_litAxisU / max(length(v_litAxisU), 1e-3);
+			vec2 up = -v_litAxisV / max(length(v_litAxisV), 1e-3);
+			litNormal = gdmNormal(vec3(gdmMat.normal.x * right + gdmMat.normal.y * up, gdmMat.normal.z));
+		} else
+		#endif
 		if (u_litNormalOn > 0.001) {
 			// A normal map: x along the costume's width, y up it, z out of it -- turned onto the
 			// screen with the costume, so a flipped or rotated sprite is lit the right way round.
@@ -644,6 +654,13 @@ void main() {
 		}
 		// 1 where one light dominates, toward 0 where lights from all sides cancel out.
 		float litFocus = clamp(litLength / max(litToward.w, 1e-4), 0.0, 1.0);
+		#ifdef GDM_MATERIAL
+		if (gdmHasMat) {
+			vec3 ambient = max(u_litAmbient + u_litSky * dot(litNormal, u_litUp) * 1.2, 0.);
+			gl_FragColor.rgb = gdmIlluminate(gl_FragColor, litNormal, ambient, litArriving * u_litLocal,
+				litL, litFocus, u_litSun * litSunVisible, litSunDir, litUpright, u_litParams.x, u_litParams.z);
+		} else {
+		#endif
 		// Lying flat, a surface facing the viewer gets exactly the light under it. Standing up, it
 		// wraps: lit from the front, dim but not black from above or the side, dark from behind.
 		float litFacing = litUpright ?
@@ -668,7 +685,12 @@ void main() {
 		vec3 litColour = litBase * (litAmbient + litSun * litSunFacing + litLocal * litShade) +
 			(litLocal * litSheen + litSun * litSunSheen) * gl_FragColor.a;
 		gl_FragColor.rgb = mix(litBase, litColour, u_litParams.x) + litBase * u_litParams.z;
+		#ifdef GDM_MATERIAL
+		}
+		#endif
 	}
+	#elif defined(GDM_MATERIAL)
+	if (gdmHasMat) gl_FragColor.rgb += gdmGlow(gl_FragColor.a);
 	#endif // ENABLE_lit
 
 	#ifdef ENABLE_ghost

@@ -24,6 +24,28 @@ const gl = {
 };
 const renderer = new TilemapRenderer({gl});
 
+tap.test('tile transforms use sparse attributes and keep unmodified cells neutral', t => {
+    const ids = new Uint32Array(1024);
+    ids.set([1, 1, 2]);
+    const chunk = {ids, version: 1, n: 3};
+    const source = {atlases: [{}]};
+    const common = {angle: [-3, 3, -2, 0]};
+    const motion = {rules: new Map([[1, common]]), version: 1};
+    const single = {angle: [5, 5, 0, 0], scaleY: [120, 120, 0, 0]};
+    const local = {rules: new Map([[1, single]]), version: 2};
+    const entry = renderer._buildChunk(chunk, null, source, true, motion, local);
+    t.equal(entry.stride, 40);
+    t.equal(entry.animated, true);
+    const values = new Float32Array(buffers.get(entry.buffer).buffer);
+    t.same(Array.from(values.slice(2, 10)), [-3, 3, -2, 0, 100, 100, 0, 0]);
+    t.same(Array.from(values.slice(12, 20)), [5, 5, 0, 0, 120, 120, 0, 0]);
+    t.same(Array.from(values.slice(22, 30)), [0, 0, 0, 0, 100, 100, 0, 0]);
+    renderer._buildChunk(chunk, entry, source, false);
+    t.equal(entry.stride, 8);
+    t.equal(entry.animated, false);
+    t.end();
+});
+
 let seed = 12345;
 const rand = n => {
     // mulberry32
@@ -77,10 +99,10 @@ const runCase = (label, opts) => {
         items.push(item);
         gridArr[(cy * chunksW) + cx] = item;
     }
-    const check = windows => {
+    const check = (windows, neighbours = gridArr) => {
         const drawn = [];
         for (const [from, to] of windows) {
-            renderer._drawOrdered(items, gridArr, chunksW, 0, 0, iso ? (CHUNK_SIZE * 2) - 1 : CHUNK_SIZE, from, to, (item, slot, first, count) => {
+            renderer._drawOrdered(items, neighbours, chunksW, 0, 0, iso ? (CHUNK_SIZE * 2) - 1 : CHUNK_SIZE, from, to, (item, slot, first, count) => {
                 const bytes = buffers.get(item.entry.buffer);
                 const view = new DataView(bytes.buffer);
                 for (let i = first; i < first + count; i++) {
@@ -137,6 +159,7 @@ const runCase = (label, opts) => {
         whole: check([[-Infinity, Infinity]]),
         sliced: check([[-Infinity, cut1], [cut1, cut2], [cut2, Infinity]])
     };
+    tap.equal(check([[-Infinity, cut1], [cut1, Infinity]], null), null, `${label}: sparse map`);
     tap.equal(results.whole, null, `${label}: whole layer`);
     tap.equal(results.sliced, null, `${label}: sliced by rows`);
 };

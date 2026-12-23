@@ -132,6 +132,8 @@ class TileAtlas {
         this._tableHeight = 0;
         this._texture = null;
         this._tableTexture = null;
+        this._tagTexture = null;
+        this._tagsDirty = true;
         this._glDirty = false;
     }
 
@@ -186,6 +188,7 @@ class TileAtlas {
 
         const rects = this.rects = new Uint16Array((count + 1) * 4);
         this.flags = new Uint32Array(count + 1);
+        this._tagsDirty = true;
         this.shapes = new Uint8Array(count + 1);
         this.frames = new Uint16Array(count + 1).fill(1);
         this.durations = new Uint16Array(count + 1);
@@ -432,6 +435,7 @@ class TileAtlas {
      */
     setFlags (index, flags, shape, poly) {
         if (!(index >= 1 && index <= this.count)) return;
+        if (this.flags[index] !== (flags >>> 0)) this._tagsDirty = true;
         this.flags[index] = flags >>> 0;
         if (typeof shape === 'number') {
             this.shapes[index] = shape > 0 && shape < SHAPES.length ? shape : 0;
@@ -526,10 +530,29 @@ class TileAtlas {
         return this._tableTexture;
     }
 
+    // 仅按瓦片标签筛选材质时才上传。以原始瓦片号寻址，动画的虚拟帧不占空间。
+    bindTags () {
+        const gl = this._renderer.gl;
+        if (!this._tagTexture) {
+            this._tagTexture = gl.createTexture();
+            this._tagsDirty = true;
+        }
+        gl.bindTexture(gl.TEXTURE_2D, this._tagTexture);
+        if (!this._tagsDirty) return;
+        const height = Math.ceil(this.flags.length / TABLE_TILES_PER_ROW);
+        const table = new Uint32Array(height * TABLE_TILES_PER_ROW);
+        table.set(this.flags);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32UI, TABLE_TILES_PER_ROW, height, 0, gl.RED_INTEGER, gl.UNSIGNED_INT, table);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        this._tagBytes = table.byteLength;
+        this._tagsDirty = false;
+    }
+
     /** @returns {number} 图集和瓦片表在显存里占多少字节。 */
     get gpuBytes () {
         return this._texture ? (this.atlasWidth * this.atlasHeight * 4) +
-            (TABLE_TILES_PER_ROW * 3 * this._tableHeight * 8) : 0;
+            (TABLE_TILES_PER_ROW * 3 * this._tableHeight * 8) + (this._tagTexture ? this._tagBytes : 0) : 0;
     }
 
     /**
@@ -613,6 +636,7 @@ class TileAtlas {
     forgetContext () {
         this._texture = null;
         this._tableTexture = null;
+        this._tagTexture = null;
         this._glDirty = true;
     }
 
@@ -620,6 +644,8 @@ class TileAtlas {
         const gl = this._renderer.gl;
         if (this._texture) gl.deleteTexture(this._texture);
         if (this._tableTexture) gl.deleteTexture(this._tableTexture);
+        if (this._tagTexture) gl.deleteTexture(this._tagTexture);
+        this._tagTexture = null;
         this._texture = null;
         this._tableTexture = null;
         this._atlasPixels = null;

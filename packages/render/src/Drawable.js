@@ -278,6 +278,8 @@ class Drawable {
         }
 
         this._position = chunk.subarray(base + O_POSITION, base + O_POSITION + 3);
+        // 斜俯视高度仅影响绘制和拾取。保留原始地面位置供物理、积木和位置快速写入路径使用。
+        this._elevation = 0;
         this._scale = chunk.subarray(base + O_SCALE, base + O_SCALE + 3);
         this._transformDirty = true;
         this._rotationTransformDirty = true;
@@ -835,7 +837,7 @@ class Drawable {
         const adjusted0 = t[b + O_ADJUSTED];
         const adjusted1 = t[b + O_ADJUSTED + 1];
         const position0 = t[b + O_POSITION];
-        const position1 = t[b + O_POSITION + 1];
+        const position1 = t[b + O_POSITION + 1] + this._elevation;
 
         // Commented assignments show what the values are when the matrix was
         // instantiated. Those values will never change so they do not need to
@@ -1049,7 +1051,7 @@ class Drawable {
         }
         const r = this._d[this._db + D_HULL_RADIUS] + 1;
         const x = this._t[this._b + O_POSITION];
-        const y = this._t[this._b + O_POSITION + 1];
+        const y = this._t[this._b + O_POSITION + 1] + this._elevation;
         if (x - r > left && x + r < right && y - r > bottom && y + r < top) return true;
         // 离边近的：按此刻的方向查凸包最远伸到哪。一万个克隆体挤在舞台上时有三成走到这里，
         // 真正碰到边的只有其中两成，其余的不用再变换一遍凸包。

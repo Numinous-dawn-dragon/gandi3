@@ -83,6 +83,7 @@ const VIEWS = ['side', 'top', 'oblique'];
 const UPRIGHT_LIFT = 2;
 
 const DEFAULT_DRAWABLE = Object.freeze({
+    surface: 'auto', bevel: -1, specular: -1,
     groups: '', receive: 1, relief: 1, emission: 0, local: 1, shadow: 'pixel', back: true, upright: false, normal: 1, flipY: false
 });
 // How a sprite takes shadows: not at all, per pixel, or one value for the whole sprite.
@@ -344,6 +345,9 @@ class LightingPipeline {
             groups: params.groups ? JSON.stringify(params.groups) : '',
             receive: clamp(finite(params.receive, 1), 0, 1),
             relief: clamp(finite(params.relief, 1), 0, 4),
+            surface: ['flat', 'normal', 'bevel'].includes(params.surface) ? params.surface : 'auto',
+            bevel: clamp(finite(params.bevel, -1), -1, 64),
+            specular: clamp(finite(params.specular, -1), -1, 4),
             emission: clamp(finite(params.emission, 0), 0, 16),
             local: clamp(finite(params.local, 1), 0, 1),
             shadow: Object.prototype.hasOwnProperty.call(SHADOW_MODES, params.shadow) ? params.shadow : 'pixel',
@@ -456,7 +460,8 @@ class LightingPipeline {
     _surfaceUniforms (drawable, p) {
         const u = this._spriteUniforms;
         const skin = drawable && drawable.skin;
-        const map = skin && this._normals.get(skin.id);
+        const map = skin && p.surface !== 'flat' && p.surface !== 'bevel' && this._normals.get(skin.id);
+        u.u_litSpecular = p.specular < 0 ? this._scene.specular : p.specular;
         u.u_litNormal = map ? map.texture : this._flat();
         u.u_litNormalOn = map ? p.normal : 0;
         u.u_litNormalFlip = p.flipY ? -1 : 1;
@@ -1161,7 +1166,9 @@ class LightingPipeline {
             // 法线贴图要的：光从哪边来、太阳在哪边、高光多强（地图的瓦片用）
             u_litDir: t ? t.direction.texture : null,
             u_litSunDir: u.u_litSunDir,
-            u_litSpecular: u.u_litSpecular,
+            u_litSpecular: this._scene.specular,
+            u_litRelief: this._scene.relief,
+            u_litBevel: this._scene.bevel,
             u_litViewport: u.u_litViewport,
             u_litAmbient: u.u_litAmbient,
             u_litSun: u.u_litSun,
@@ -1195,9 +1202,10 @@ class LightingPipeline {
         const params = drawable._litParams || (drawable._litParams = new Float32Array(4));
         const bubble = drawable.skin instanceof TextBubbleSkin;
         params[0] = bubble ? 0 : p.receive;
-        params[1] = special ? 0 : p.relief * this._scene.relief;
+        params[1] = special || p.surface === 'flat' ? 0 : p.relief * this._scene.relief;
         params[2] = p.emission;
-        params[3] = this._defaultParams[3];
+        params[3] = p.surface === 'normal' || p.surface === 'flat' ? 0 :
+            p.bevel < 0 ? this._defaultParams[3] : p.bevel * this._pixelsPerUnit;
         u.u_litParams = params;
         u.u_litLocal = p.local;
         const mode = bubble ? 0 : SHADOW_MODES[p.shadow];
