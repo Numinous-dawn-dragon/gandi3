@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {openFileByClick, openPinnedFile} from '@/files/followView';
+import {newMaterial} from '@/files/editor/material';
 import {toast} from '@/ui/toast';
 import {t} from '@/i18n';
 import {
@@ -203,6 +204,7 @@ export const uploadCodeFiles = async (
 
 export interface AddingState {
     place: FilePlace;
+    material?: boolean;
     draft: string;
     problem: string | null;
 }
@@ -212,7 +214,7 @@ export const useCodeFiles = (files: GandiFile[]): {
     renaming: string | null;
     renameProblem: string | null;
     stageExpanded: boolean;
-    startAdd: (place: FilePlace) => void;
+    startAdd: (place: FilePlace, material?: boolean) => void;
     setDraft: (draft: string) => void;
     commitAdd: () => void;
     cancelAdd: () => void;
@@ -255,12 +257,13 @@ export const useCodeFiles = (files: GandiFile[]): {
     }, []);
 
     /** 在树里插一行空的输入框，名字带后缀地填，类型由后缀决定（见 commitAdd）。 */
-    const startAdd = (place: FilePlace): void => {
+    const startAdd = (place: FilePlace, material = false): void => {
         if (!canEdit('edit.code')) {
             return;
         }
         reveal(place);
-        setAdding({place, draft: '', problem: null});
+        const draft = material ? freeNameAtLevel(t('材质'), 'glsl', files, place) + '.glsl' : '';
+        setAdding({place, draft, material, problem: null});
     };
 
     const commitAdd = (): void => {
@@ -277,7 +280,7 @@ export const useCodeFiles = (files: GandiFile[]): {
          * 名字里带点，点后面就是后缀（main.cpp、index.html），文件按这个后缀存；没有点
          * （Makefile、LICENSE）存成 .txt，和上传一致。
          */
-        const split = splitFileName(typed);
+        const split = splitFileName(adding.material && !/\.glsl$/i.test(typed) ? typed + '.glsl' : typed);
         const hasExt = split.ext !== '';
         const name = split.name;
         const ext = hasExt ? split.ext : NO_EXTENSION;
@@ -304,11 +307,12 @@ export const useCodeFiles = (files: GandiFile[]): {
             return;
         }
         try {
-            const made = createFile(name, kind, '', adding.place, ext);
+            const made = createFile(name, kind, adding.material ? newMaterial(t) : '', adding.place, ext);
             setAdding(null);
             reveal(adding.place);
             // 新建之后立刻在右边打开 —— 建完总是要往里写东西的。
-            open(made);
+            if (adding.material) openPinned(made);
+            else open(made);
         } catch (err) {
             setAdding({...adding, problem: (err as Error).message});
         }

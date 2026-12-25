@@ -42,7 +42,9 @@ import {getSettings} from '@/settings';
 import {reapplyBlockText, recordHostMessages} from './blockText';
 import {installDialogs, installNativeAlert} from './dialogs';
 import {installEyedropper} from './eyedropper';
+import {installEasingMenu} from './easingMenu';
 import {installTextDropdown} from './textDropdown';
+import {installShaderFields} from './shaderFields';
 import {installGlobalProcedureSync} from './globalProcedures';
 import {installValueReportDismiss} from './valueReport';
 import {installEnhancedBlockGates} from './enhancedBlocks';
@@ -80,6 +82,12 @@ export const applyLocale = (blockly: ScratchBlocks): void => {
     // 经 recordHostMessages 写：编辑器自己补的积木字（原版增强那几块等）要进主题的「积木文案」清单
     const msg = recordHostMessages(blockly.Msg as Record<string, string>);
     msg.PROCEDURE_USED_DELETE_ALL = t('此积木仍有 %1 处被使用。是否连同这些调用一起删除？');
+    msg.TEXTDROPDOWN_CUSTOM_INPUT = t('自定义输入…');
+    msg.GANDI_ROWS = t('分行显示参数');
+    msg.GANDI_FOLD = t('折叠为摘要');
+    msg.GANDI_COMPACT = t('参数显示在一行');
+    msg.GANDI_REMOVE_ROW = t('移除这一行参数');
+    msg.GANDI_PARAM_COUNT = t('%1 项参数');
     /*
      * 补帧控制那一类，见 blocks_vertical/interpolation.js。
      *
@@ -390,6 +398,8 @@ export const loadBlockly = (): Promise<ScratchBlocks> => {
         // 而不是每个工作区注入的时候。
         installEyedropper(blockly);
         installTextDropdown(blockly);
+        installShaderFields(blockly);
+        installEasingMenu(blockly);
         // 积木库要说话时用这个编辑器的对话框，别弹浏览器自己那个框。
         installDialogs(blockly);
         installNativeAlert();

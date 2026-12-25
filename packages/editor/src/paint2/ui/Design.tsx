@@ -29,8 +29,7 @@ import {
 } from './bits';
 import {ALIGN_ICONS, CAP_ICONS, DASH_ICONS, JOIN_ICONS} from './strokeIcons';
 import {FillKind, PaintRow, pickImage, toGradient} from './GradientEditor';
-import {Editor, MAX_EXPAND} from './useEditor';
-import {compass} from './icons';
+import {Editor} from './useEditor';
 import {t as i18nT, tm} from '@/i18n';
 import {useSettings} from '@/settings';
 import {toast} from '@/ui/toast';
@@ -214,7 +213,7 @@ const anchorCount = (doc: Doc, ids: NodeId[]): number => {
     return n;
 };
 
-const Design: React.FC<{editor: Editor}> = ({editor}) => {
+const Design: React.FC<{editor: Editor; onBitmap?: () => void}> = ({editor, onBitmap}) => {
     const stop = useStopKeys();
     const {paintShowAdvancedPath} = useSettings();
     useKeymap();
@@ -307,6 +306,8 @@ const Design: React.FC<{editor: Editor}> = ({editor}) => {
         return (
             <div className="p2-design" ref={stop}>
                 <Export editor={editor} />
+                {onBitmap ? <button type="button" className="p2-text-button" title={i18nT('新建一张位图造型，用笔刷和图层接着画；这张保留')}
+                    onClick={onBitmap}>{i18nT('转为位图造型')}</button> : null}
                 <div className="p2-hint">
                     {i18nT('未选择任何内容。')}<br />
                     {i18nT('滚轮平移，Ctrl+滚轮缩放，空格或中键拖动画布。')}<br />
@@ -727,12 +728,6 @@ const Design: React.FC<{editor: Editor}> = ({editor}) => {
                 </Field>
             </Group>
 
-            {editor.bitmap ? (
-                <Group title={tm('画布')}>
-                    <CanvasResolution editor={editor} />
-                </Group>
-            ) : null}
-
             {one && one.kind === 'raster' ? (
                 <Group title={tm('位图')}>
                     <SliderField
@@ -1028,158 +1023,6 @@ const Design: React.FC<{editor: Editor}> = ({editor}) => {
                 ) : null}
             </Group>
         </div>
-    );
-};
-
-const PIXEL_PRESETS = [16, 32, 48, 64, 96, 128, 256];
-
-/**
- * 画布分辨率：当前像素数，以及把画布重采样成多少像素。
- *
- * 原来是「七颗大按钮铺成两行 + 一整条主按钮 + 三行说明」，占掉大半个面板，而且只有那
- * 七个档、打不了别的数（用户报过「很大、不支持自定义」）。现在数值是可以直接打字的
- * 输入框，预设缩成一行小格子，说明收进整行的悬停提示 —— 控件自己说得清的话不必再写
- * 一遍。
- */
-const CanvasResolution: React.FC<{editor: Editor}> = ({editor}) => {
-    const [size, setSize] = React.useState(64);
-    const cur = editor.bitmap?.canvas;
-    const long = cur ? Math.max(cur.width, cur.height) : 0;
-    const hint = i18nT('仅改变像素数，舞台上的大小不变。像素越少，每格越大。');
-    return (
-        <>
-            <Field label={i18nT('当前')}>
-                <span className="p2-canvascfg-cur">
-                    {cur ? `${cur.width}×${cur.height}` : '—'}
-                </span>
-            </Field>
-            <Field label={i18nT('像素化到')} title={hint}>
-                <NumberField
-                    value={size}
-                    min={2}
-                    // 上限就是现在的长边：像素化是往下采样，放大没有意义。
-                    max={long || 4096}
-                    suffix="px"
-                    title={hint}
-                    onChange={setSize}
-                />
-                <button
-                    type="button"
-                    className="p2-canvascfg-apply"
-                    disabled={!cur}
-                    onClick={() => editor.pixelateBitmap(size)}
-                >{i18nT('应用')}</button>
-            </Field>
-            <div className="p2-canvascfg-presets">
-                {PIXEL_PRESETS.map(n => (
-                    <button
-                        type="button"
-                        key={n}
-                        className={`p2-canvascfg-preset${size === n ? ' is-on' : ''}`}
-                        // 比现在的长边还大的档没有意义，灰掉而不是藏起来，免得格子数跳来跳去。
-                        disabled={!!long && n > long}
-                        onClick={() => setSize(n)}
-                    >{n}</button>
-                ))}
-            </div>
-            <CanvasExpand editor={editor} />
-        </>
-    );
-};
-
-/**
- * 九宫格：原图停在哪一格，新像素就加在对面。跟 Photoshop「画布大小」的定位格一个意思，
- * 正中那格是四周一起扩。数组按格子的顺序（左上 → 右下）。
- */
-type Anchor9 = 'nw' | 'n' | 'ne' | 'w' | 'all' | 'e' | 'sw' | 's' | 'se';
-const ANCHOR9: {key: Anchor9; title: string}[] = [
-    {key: 'nw', title: tm('向右下扩大')},
-    {key: 'n', title: tm('向下和左右扩大')},
-    {key: 'ne', title: tm('向左下扩大')},
-    {key: 'w', title: tm('向右和上下扩大')},
-    {key: 'all', title: tm('四周均匀扩大')},
-    {key: 'e', title: tm('向左和上下扩大')},
-    {key: 'sw', title: tm('向右上扩大')},
-    {key: 's', title: tm('向上和左右扩大')},
-    {key: 'se', title: tm('向左上扩大')}
-];
-
-/**
- * 「扩大」这么多像素，按九宫格分到四边。
- *
- * 原图贴着哪一边，那一边就不加；横竖各自看：原图在左列，新像素全加在右边；在中列，左右各一半
- * （奇数多的那个给右边 / 下边）。所以「四周」那格每一边都加满一个数 —— 那是 Figma / Aseprite 里
- * 「四周各加 N」的意思，比「总共加 N、两边各分一半」好算。只有中列 / 中行的边才对半分。
- */
-const expandSides = (anchor: Anchor9, amount: number): {top: number; right: number; bottom: number; left: number} => {
-    const n = Math.max(0, Math.round(amount));
-    if (anchor === 'all') {
-        return {top: n, right: n, bottom: n, left: n};
-    }
-    const col = anchor.includes('w') ? 0 : anchor.includes('e') ? 2 : 1;
-    const row = anchor.includes('n') ? 0 : anchor.includes('s') ? 2 : 1;
-    const half = Math.floor(n / 2);
-    const left = col === 0 ? 0 : col === 2 ? n : half;
-    const right = col === 0 ? n : col === 2 ? 0 : n - half;
-    const top = row === 0 ? 0 : row === 2 ? n : half;
-    const bottom = row === 0 ? n : row === 2 ? 0 : n - half;
-    return {top, right, bottom, left};
-};
-
-/**
- * 扩大画布：加多少像素、往哪边加。新加的是透明像素，原来的像素和它在画布上的位置都不动。
- *
- * 选九宫格而不是「上下左右」四个勾：一格就说清了方向，四周均匀、只往一边、往一个角都是点一下，
- * 画像素画时最常用的「往右边接一块」「往下加一行」不用算。下面一行写着扩完多大，免得点下去才知道。
- */
-const CanvasExpand: React.FC<{editor: Editor}> = ({editor}) => {
-    const [amount, setAmount] = React.useState(16);
-    const [anchor, setAnchor] = React.useState<Anchor9>('all');
-    const cur = editor.bitmap?.canvas;
-    const sides = expandSides(anchor, amount);
-    const nextW = cur ? cur.width + sides.left + sides.right : 0;
-    const nextH = cur ? cur.height + sides.top + sides.bottom : 0;
-    const tooBig = nextW > MAX_EXPAND || nextH > MAX_EXPAND;
-    const nothing = !(sides.top || sides.right || sides.bottom || sides.left);
-    return (
-        <>
-            <Field label={i18nT('扩大')} title={i18nT('新加的是透明像素，原有像素不动')}>
-                <NumberField
-                    value={amount}
-                    min={1}
-                    max={MAX_EXPAND}
-                    suffix="px"
-                    onChange={n => setAmount(Math.max(1, Math.round(n)))}
-                />
-                <button
-                    type="button"
-                    className="p2-canvascfg-apply"
-                    disabled={!cur || nothing || tooBig}
-                    onClick={() => editor.expandBitmap(sides)}
-                >{i18nT('扩大')}</button>
-            </Field>
-            <div className="p2-canvascfg-expand">
-                <div className="p2-canvascfg-anchor" role="radiogroup" aria-label={i18nT('扩大方向')}>
-                    {ANCHOR9.map(({key, title}) => (
-                        <button
-                            type="button"
-                            key={key}
-                            role="radio"
-                            aria-checked={anchor === key}
-                            aria-label={i18nT(title)}
-                            title={i18nT(title)}
-                            className={anchor === key ? 'is-on' : ''}
-                            onClick={() => setAnchor(key)}
-                        >{compass[key]}</button>
-                    ))}
-                </div>
-                <span className={`p2-canvascfg-next${tooBig ? ' is-bad' : ''}`}>
-                    {cur ? (tooBig
-                        ? i18nT('最大 {max} 像素', {max: MAX_EXPAND})
-                        : `→ ${nextW}×${nextH}`) : '—'}
-                </span>
-            </div>
-        </>
     );
 };
 

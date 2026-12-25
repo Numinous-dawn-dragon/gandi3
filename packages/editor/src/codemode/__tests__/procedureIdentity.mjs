@@ -90,6 +90,14 @@ compiled = compile(base, 'old %s[same] %s[same]');
 assert.deepEqual(compiled.ids, ['arg-0', 'arg-1'], 'unchanged duplicate-name signature retains positional identities');
 compiled = compile(base, 'old %s[same] %s[other]');
 assert.ok(compiled.ids.every(id => id.startsWith('fresh-')), 'edited duplicate names have no unique logical match');
+// A legacy no-formal signature cannot express @row or @menu. Its ID-based
+// metadata stays with an argument, then disappears when that argument is removed.
+base = baseOf(['left', 'right'], ['s', 's'], {
+    blocklayout: JSON.stringify({rows: [{before: 'arg-1', label: 'Details'}], collapsed: true})
+});
+compiled = compile(base, 'old %s[right] %s[left]');
+assert.equal(compiled.proto.mutation.blocklayout, base.proto.mutation.blocklayout);
+assert.equal(compile(base, 'old %s[left]').proto.mutation.blocklayout, undefined);
 // Real parameter references in the body keep their block identity and follow the renamed field.
 base = baseOf(['left']);
 base.def.next = 'say';

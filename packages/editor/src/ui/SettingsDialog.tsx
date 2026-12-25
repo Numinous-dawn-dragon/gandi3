@@ -646,7 +646,17 @@ const SettingsDialog: React.FC<{onClose: () => void; initialSection?: Section}> 
                                             }}
                                         />
                                     </Row>
-                                ) : null}
+                                ) : (
+                                    <Row
+                                        label={i18nT('积木栏自动收起')}
+                                        hint={i18nT('编辑造型、声音等内容时只留标题，把空间让给编辑器；屏幕上有工作区时照常显示')}
+                                    >
+                                        <Toggle
+                                            on={settings.toolboxGiveWay}
+                                            onChange={on => setSetting('toolboxGiveWay', on)}
+                                        />
+                                    </Row>
+                                )}
 
                                 {/* 分类条 / 标题折叠这几项在积木栏自己的设置里（blocks/ToolboxSettings）。 */}
                                 <Row

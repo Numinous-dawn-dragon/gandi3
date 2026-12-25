@@ -5,6 +5,9 @@ import {setSetting, useSettings} from '@/settings';
 import {onSaveNoticeNavigation} from '@/codemode/saveNotice';
 import {setViewMode} from '@/codemode/viewMode';
 import {findNode, isGroup, panelsIn} from '@/dock/model';
+import {openPanel} from '@/dock/operations';
+import {paletteRoom, showPalette, usePaletteChoice} from '@/dock/paletteRoom';
+import {useFollowView} from '@/files/followView';
 import {panelId, type PanelKind} from '@/panels/registry';
 import {navIcons} from './navIcons';
 import PluginEntries from '@/plugins/PluginEntries';
@@ -124,6 +127,10 @@ const PluginBar: React.FC<{
     }, [engineVersion]);
     const shownItem = (entry: BarEntry): BarItem | undefined => itemOf(entry) ?? pluginItems.get(entry);
     const open = new Set(panelsIn(dock.layout));
+    usePaletteChoice();
+    useFollowView();
+    /** 积木栏开着、但此刻把地方让给了编辑区：屏幕上看不见，按没开算。 */
+    const paletteGiven = paletteRoom(dock.layout)?.given === true;
     /*
      * 内置积木栏时独立的积木栏面板没有意义：开着就关掉，入口也不画；
      * 切回独立模式再把面板打开。
@@ -311,6 +318,9 @@ const PluginBar: React.FC<{
         if (entry === 'extensions') {
             return !!extensionsOpen;
         }
+        if (entry === 'toolbox' && paletteGiven) {
+            return false;
+        }
         // 插件条目的 id 就是它那块面板的 dock id
         return open.has(isPluginBarEntry(entry) ? entry : panelId(entry));
     };
@@ -338,6 +348,17 @@ const PluginBar: React.FC<{
             return;
         }
         const id = panelId(entry);
+        if (entry === 'toolbox' && !isOn(entry)) {
+            // 特意打开的，这个页签下就一直显示。
+            const room = paletteRoom(open.has(id) ? dock.layout : openPanel(dock.layout, id));
+            if (room) {
+                showPalette(room.kind, true);
+            }
+            if (!open.has(id)) {
+                dock.open(id);
+            }
+            return;
+        }
         if (open.has(id)) {
             dock.close(id);
             return;

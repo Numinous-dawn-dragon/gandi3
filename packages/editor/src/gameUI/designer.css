@@ -194,6 +194,43 @@
 .gui-inspector .gui-tools { margin: 10px 0; }
 .gui-inspector .gui-tools > * { flex: 1; }
 .gui-wide { width: 100%; margin: 3px 0; }
+.gui-anchor-help { margin: 4px 0 8px; color: var(--g-text-dim); }
+.gui-anchor-group { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.gui-anchor-title { flex: 1; color: var(--g-text-dim); }
+.gui-anchor-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 22px);
+    grid-template-rows: repeat(3, 22px);
+    gap: 3px;
+    padding: 3px;
+    border: 1px solid var(--g-border);
+    border-radius: 7px;
+    background: var(--g-page);
+}
+.gui-anchor-grid button {
+    width: 22px;
+    height: 22px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+}
+.gui-anchor-grid button i {
+    display: block;
+    width: 8px;
+    height: 8px;
+    margin: auto;
+    border: 1px solid var(--g-text-dim);
+    border-radius: 50%;
+    background: var(--g-panel);
+}
+.gui-anchor-grid button:hover i,
+.gui-anchor-grid button.selected i {
+    border-color: var(--g-accent);
+    background: var(--g-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--g-accent) 20%, transparent);
+}
 .gui-curve { height: 72px; width: 100%; background: var(--g-page); border-radius: 6px; }
 .gui-skin { margin: 6px 0; font-size: 12px; }
 .gui-skin > span { margin-right: auto; }

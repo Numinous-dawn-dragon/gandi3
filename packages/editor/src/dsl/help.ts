@@ -1,7 +1,8 @@
 import coreSchema from './core-schema.json';
 import type {BlockSpec, Schema} from './compiler';
 import {displayOpcode} from './blocks';
-import {callbackLayout, callbackParamName, hatLayout, hatParamDefault} from './dynamic';
+import {visibleWords} from '../blocks/variantSearch';
+import {callbackLayout, callbackParamName, hatLayout, hatParamDefault, isActorGroup, isShaderVector} from './dynamic';
 import {moreDataTypesIds} from './sugar/moreDataTypes';
 import {MARKET_SUGAR_EXAMPLES, SUGAR_EXAMPLES} from './sugar/moreDataTypesSyntax';
 import {projectGuides} from '../../../cli/lib/project-guides.mjs';
@@ -14,6 +15,7 @@ export interface BlockHelp {
     shape: BlockSpec['shape'];
     category?: string;
     text?: BlockSpec['text'];
+    variant?: BlockSpec['variant'];
     fields: BlockSpec['fields'];
     inputs: BlockSpec['inputs'];
     example: string;
@@ -85,7 +87,9 @@ export const getBlocksHelp = (query: string, extensions: Schema = {}, limit = 20
     const entries = Object.entries(schema).filter(([opcode, spec]) =>
         !needle || opcode.toLocaleLowerCase().includes(needle) ||
         lower(spec.text?.zh).includes(needle) || lower(spec.text?.en).includes(needle) ||
-        tokens.every(token => [opcode, spec.category, displayOpcode(opcode, spec.category), spec.text?.zh, spec.text?.en]
+        tokens.every(token => [opcode, spec.category, displayOpcode(opcode, spec.category), spec.text?.zh, spec.text?.en,
+            spec.variant?.label, spec.variant?.text, ...(spec.variant ? [visibleWords(spec.variant.text).replace(/\s+/g, ''),
+                visibleWords(spec.text?.en).replace(/\s+/g, '')] : [])]
             .some(value => lower(value).includes(token))));
     entries.sort(([left], [right]) => Number(right.toLocaleLowerCase() === needle) -
         Number(left.toLocaleLowerCase() === needle) || left.localeCompare(right));
@@ -116,6 +120,8 @@ export const getBlocksHelp = (query: string, extensions: Schema = {}, limit = 20
         };
         // 可变输入组：一个槽写数组，键值两个槽写对象 / 元组数组；没有固定参数时对象会被当成具名写法，用元组数组
         const groups = (spec.variadic ?? []).filter(group => group.compact && !group.slots[0].hatParam).map(group => {
+            if (isActorGroup(group)) return '"tag:enemy"';
+            if (isShaderVector(opcode, group)) return '0, 1';
             const count = Math.max(group.min, group.start, 1);
             const cell = (slot: (typeof group.slots)[number], unit: number): string => {
                 const fallback = slot.defaults?.[unit - 1];
@@ -171,8 +177,12 @@ export const getBlocksHelp = (query: string, extensions: Schema = {}, limit = 20
         const mdtId = moreDataTypesIds(schema).find(id => opcode.startsWith(`${id}_`));
         const sugar = mdtId ? SUGAR_EXAMPLES[opcode.slice(mdtId.length + 1)] ?? MARKET_SUGAR_EXAMPLES[opcode.slice(mdtId.length + 1)] : undefined;
         const javascript = sugar ?? (schema[opcode] === coreSchema[opcode as keyof typeof coreSchema] ? JS_EXAMPLES[opcode] : undefined);
+        const actor = spec.variadic?.find(isActorGroup);
+        const inputs: BlockSpec['inputs'] = actor ? {...spec.inputs, AS1: {type: 'string', required: false,
+            defaultValue: '_myself_', shadowOpcode: actor.slots[0].shadowOpcode}} : spec.inputs;
         return {opcode, shape: spec.shape, category: spec.category, text: spec.text,
-            fields: spec.fields, inputs: spec.inputs, example: javascript ?? example, ...(javascript ? {blockCall: example} : {})};
+            ...(spec.variant ? {variant: spec.variant} : {}),
+            fields: spec.fields, inputs, example: javascript ?? example, ...(javascript ? {blockCall: example} : {})};
     });
 };
 
@@ -205,7 +215,7 @@ const SCRIPTS_GUIDE = [ // @i18n-ignore
 ].join(' ');
 
 export const getDslGuide = (topic: 'syntax' | 'variables' | 'procedures' | 'frames' | 'diagnostics' | 'scripts' |
-    'project' | 'organize' | 'scenes' | 'data-structures' | 'examples' | 'timing' | 'performance' | 'score' | 'comments' | 'extensions' | 'physics' | 'particles' | 'lighting' | 'camera-hud' | 'testing' | 'assertions' | DevelopmentGuideTopic): string => {
+    'project' | 'organize' | 'scenes' | 'data-structures' | 'examples' | 'timing' | 'performance' | 'score' | 'comments' | 'extensions' | 'physics' | 'particles' | 'lighting' | 'camera-hud' | 'solid' | 'ui-motion' | 'shaders' | 'testing' | 'assertions' | DevelopmentGuideTopic): string => {
     if (Object.prototype.hasOwnProperty.call(developmentGuides, topic)) return developmentGuides[topic as DevelopmentGuideTopic];
     if (Object.prototype.hasOwnProperty.call(nativeGuides, topic)) return nativeGuides[topic as keyof typeof nativeGuides];
     if (hasDslGuide(topic)) return getStaticDslGuide(topic);

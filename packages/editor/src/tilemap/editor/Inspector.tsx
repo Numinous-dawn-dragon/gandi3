@@ -14,7 +14,7 @@ import {
     type TilemapStore, type TileInfo, type Tileset
 } from '../api';
 import {
-    duplicateMapOp, removeMapOp, removeObjectOp, addObjectOp, setTileOp, updateLayerOp, updateMapOp, updateObjectOp, updateTerrainOp
+    duplicateMapOp, removeMapOp, removeObjectOp, addObjectOp, setTileOp, applyTileOriginOp, updateLayerOp, updateMapOp, updateObjectOp, updateTerrainOp
 } from '../ops';
 import {useSettings} from '@/settings';
 import {toast} from '@/ui/toast';
@@ -25,6 +25,7 @@ import {update, type Session} from '../session';
 import {SHAPE_LIST, ShapeIcon, shapePolygon} from '../shapes';
 import {TerrainIcon} from './Toolbar';
 import {setUi, type Collide, type Inspect, type Ui} from './state';
+import {parseValue} from './propertyBrush';
 import {spanPatch} from './Setup';
 import TagChips from './Tags';
 import {drawSheetRegion} from './thumbs';
@@ -81,12 +82,6 @@ const TextField: React.FC<{
         }}
     />
 );
-
-/** 属性的值：看着像数字就存成数字，积木里拿来算数不用再转。 */
-const parseValue = (text: string): string | number => {
-    const trimmed = text.trim();
-    return trimmed !== '' && Number.isFinite(Number(trimmed)) ? Number(trimmed) : text;
-};
 
 /** 属性表：名字 → 值，一行一条。 */
 const PropsTable: React.FC<{
@@ -233,6 +228,31 @@ const LayerForm: React.FC<Props & {layer: TileLayer}> = ({spriteId, target, stor
                 </Field>
                 <Field label={t('挡光')} title={t('此图层的实心瓦片会像墙一样阻挡光线')}>
                     <Switch on={Boolean(layer.cast)} disabled={readOnly} onChange={cast => set({cast})} />
+                </Field>
+            </Fold>
+            <Fold
+                id="tilemap.layer.relief" title={t('立体')} open={false}
+                summary={`${t('高度')} ${Math.round(layer.height)}`}
+            >
+                <Field label={t('高度')} title={t('镜头倾斜时此图层离地面的高度，可以为负。相邻格子高度不同时自动补出侧面')}>
+                    <NumberField value={Math.round(layer.height)} min={-2000} max={2000} disabled={readOnly}
+                        onChange={value => set({height: Math.round(value)}, true)} />
+                </Field>
+                <Field label={t('侧面')} title={t('侧面使用的造型，横向重复铺设')}>
+                    <Select
+                        value={layer.side ?? ''}
+                        disabled={readOnly}
+                        options={[
+                            {value: '', label: t('瓦片自身')},
+                            {value: '_none_', label: t('不显示')},
+                            ...(target.getCostumes() as Array<{name: string}>).map(({name}) => ({value: name, label: name}))
+                        ]}
+                        onChange={value => set({side: value || null})}
+                    />
+                </Field>
+                <Field label={t('倒影')} title={t('像水面一样映出场景')}>
+                    <NumberField value={Math.round(layer.reflect)} min={0} max={100} suffix="%" disabled={readOnly}
+                        onChange={value => set({reflect: Math.round(value)}, true)} />
                 </Field>
             </Fold>
             <Fold
@@ -461,8 +481,8 @@ const TileForm: React.FC<Props & {tileset: Tileset; index: number}> = (
     // 原点不必落在格线上（作者微调过）：脚底取最近的一格，余下的是微调
     const footC = big && info.origin ? Math.max(0, Math.min(span[0] - 1, Math.round(-info.origin[0] / tileset.tileWidth))) : 0;
     const footR = big && info.origin ? Math.max(0, Math.min(span[1] - 1, Math.round(-info.origin[1] / tileset.tileHeight))) : 0;
-    const nudgeX = big && info.origin ? info.origin[0] + (footC * tileset.tileWidth) : 0;
-    const nudgeY = big && info.origin ? info.origin[1] + (footR * tileset.tileHeight) : 0;
+    const nudgeX = info.origin ? info.origin[0] + (footC * tileset.tileWidth) : 0;
+    const nudgeY = info.origin ? info.origin[1] + (footR * tileset.tileHeight) : 0;
     const setNudge = (x: number, y: number): void => set({
         origin: [(-footC * tileset.tileWidth) + x, (-footR * tileset.tileHeight) + y]
     }, true);
@@ -470,6 +490,16 @@ const TileForm: React.FC<Props & {tileset: Tileset; index: number}> = (
     const centre = (): void => set({
         origin: [-((span[0] - 1) * tileset.tileWidth) / 2, info.origin ? info.origin[1] : -(span[1] - 1) * tileset.tileHeight]
     });
+    // 脚底与微调合起来就是 origin，只复制给同一瓦片集里占格相同的大瓦片。
+    const [ox, oy] = info.origin ?? [0, 0];
+    const peers = big && !readOnly ? Object.keys(tileset.tiles).map(Number).filter(id => {
+        const tile = tileset.tiles[id];
+        return id !== index && id > 0 && id <= tileset.count && tile?.span?.[0] === span[0] && tile.span[1] === span[1] &&
+            ((tile.origin?.[0] ?? 0) !== ox || (tile.origin?.[1] ?? 0) !== oy);
+    }) : [];
+    const applyOrigin = (): void => {
+        applyTileOriginOp(spriteId, target, tileset, peers, [ox, oy]);
+    };
     // 挡光：不写是自动（实心的算墙体，不实心的不挡）
     const cast: Cast = info.cast === 'wall' || info.cast === 'object' || info.cast === 'none' ? info.cast : 'auto';
     const cost = costOf(info);
@@ -665,6 +695,17 @@ const TileForm: React.FC<Props & {tileset: Tileset; index: number}> = (
                         </div>
                     </div>
                 ) : null}
+                {!big ? (
+                    <Field label={t('视觉微调')} title={t('只移动这张瓦片的图像，不改变碰撞、标签或所在格子')}>
+                        <NumberField value={nudgeX} label="x" min={-tileset.tileWidth} max={tileset.tileWidth}
+                            disabled={readOnly} onChange={x => setNudge(Math.round(x), nudgeY)} />
+                        <NumberField value={nudgeY} label="y" min={-tileset.tileHeight} max={tileset.tileHeight}
+                            disabled={readOnly} onChange={y => setNudge(nudgeX, Math.round(y))} />
+                        {(nudgeX !== 0 || nudgeY !== 0) && !readOnly ? (
+                            <button type="button" className="p2-text-button is-quiet" onClick={() => set({origin: null})}>{t('不微调')}</button>
+                        ) : null}
+                    </Field>
+                ) : null}
                 {big ? (
                     <Field label={t('微调')} title={t('图相对脚底那一格再挪几个像素：往右、往下是正数。碰撞和标签仍然只算在脚底那一格')}>
                         <NumberField value={nudgeX} label="x" min={-span[0] * tileset.tileWidth} max={span[0] * tileset.tileWidth}
@@ -682,6 +723,12 @@ const TileForm: React.FC<Props & {tileset: Tileset; index: number}> = (
                             <button type="button" className="p2-text-button is-quiet" onClick={() => setNudge(0, 0)}>{t('不微调')}</button>
                         ) : null}
                     </Field>
+                ) : null}
+                {big && !readOnly ? (
+                    <button type="button" className="p2-text-button is-quiet" disabled={!peers.length} onClick={applyOrigin}
+                        title={t('将脚底和微调复制到本瓦片集内所有同尺寸的大瓦片，可一次撤销')}>
+                        {t('批量应用脚底和微调（{n} 块）', {n: peers.length})}
+                    </button>
                 ) : null}
             </Fold>
             <Fold

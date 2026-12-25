@@ -59,6 +59,41 @@ if (vectorFile) {
     await files.write(vectorFile.id, resized, vectorFile.rev);
     assert.equal(vector.rotationCenterX, 7);
     assert.equal(vector.rotationCenterY, 12);
+    const uiFiles = new VirtualFiles(() => vmProjectSources(vm, {
+        compileUI: async (_svg, _center, design) => ({
+            version: 1, manual: design.manual, layers: design.layers,
+            nodes: Object.entries(design.names).map(([id, name]) => ({id, name}))
+        })
+    }));
+    const write = async content => uiFiles.write(vectorFile.id, content, (await uiFiles.read(vectorFile.id)).rev);
+    const source = resized.replace('<rect', '<rect data-p2-id="sale"').replace('</svg>',
+        '<metadata id="gandi-ui">{"manual":true,"names":{"sale":"Buy &amp; sell"},"layers":{"sale":{"kind":"button"}}}</metadata></svg>');
+    await write(source);
+    const exported = (await uiFiles.read(vectorFile.id)).content;
+    assert.match(exported, /Buy &amp; sell/);
+    assert.equal(vector.gandiUI.nodes[0].name, 'Buy & sell');
+    assert.doesNotMatch(new TextDecoder().decode(vector.asset.data), /gandi-ui/);
+    await write(exported);
+    assert.equal((await uiFiles.read(vectorFile.id)).content, exported);
+    await assert.rejects(write(resized), {code: 'E_MEDIA'});
+    await assert.rejects(write(source.replace('"button"', '"unknown"')), {code: 'E_MEDIA'});
+    await assert.rejects(write(source.replace('"button"', '["button"]')), {code: 'E_MEDIA'});
+    await assert.rejects(write(source.replace('"sale":', '"__proto__":')), {code: 'E_MEDIA'});
+    await assert.rejects(write(source.replace('"kind"', '"artwork"')), {code: 'E_MEDIA'});
+    assert.equal(vector.gandiUI.layers.sale.kind, 'button');
+    const motion = {hover: {scale: 108, easing: 'back'}, selected: {dy: 4}};
+    const control = {kind: 'button', slotContent: 'price', state: 'selected', hit: 'alpha', dropTarget: true, motion};
+    await write(source.replace('{"kind":"button"}', JSON.stringify(control)));
+    assert.deepEqual(JSON.parse(vector.gandiUI.layers.sale.motion), motion);
+    const editable = (await uiFiles.read(vectorFile.id)).content;
+    assert.match(editable, /"motion": \{/);
+    await write(editable);
+    assert.equal((await uiFiles.read(vectorFile.id)).content, editable);
+    assert.equal(vector.gandiUI.layers.sale.slotContent, 'price');
+    assert.equal(vector.gandiUI.layers.sale.dropTarget, true);
+    await assert.rejects(write(source.replace('{"kind":"button"}', '{"kind":"button","motion":{"hover":12}}')), {code: 'E_MEDIA'});
+    await write(source.replace(/<metadata.*<\/metadata>/, '<metadata id="gandi-ui">null</metadata>'));
+    assert.equal(vector.gandiUI, undefined);
 }
 const original = await files.read(script.id);
 assert.doesNotMatch(original.content, /@gandi3-state/, 'Live DSL should not expose encoded VM state');

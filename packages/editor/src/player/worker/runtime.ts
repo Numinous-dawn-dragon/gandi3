@@ -2,7 +2,6 @@ import {setVisibility} from '@/worker-runtime/workerShims';
 import '@/bufferShim';
 import '@/uuidShim';
 import VM from 'scratch-vm';
-import {workerStage} from '../../worker-runtime/gpuStage';
 import {numericPool} from '../../worker-runtime/numericPool';
 import Renderer from 'scratch-render';
 import ScratchStorage from 'scratch-storage';
@@ -54,7 +53,6 @@ const configureStorage = (vm: Any, host: string): void => {
 const boot = async ({canvas, data, port, assetHost, trusted}: Boot, send: Send): Promise<void> => {
     const vm = new VM();
     vm.runtime.numericWorkers = numericPool();
-    const gpuStage = await workerStage(canvas, vm.runtime);
     vm.setIsPlayerOnly(true);
     vm.setCompilerOptions({enabled: true, warpTimer: true});
     configureStorage(vm, assetHost);
@@ -67,17 +65,15 @@ const boot = async ({canvas, data, port, assetHost, trusted}: Boot, send: Send):
     if (typeof self.requestAnimationFrame !== 'function') throw new Unsupported('Worker frame scheduling unavailable');
     let renderer;
     try {
-        renderer = new Renderer(gpuStage?.webgl || canvas);
+        renderer = new Renderer(canvas);
     } catch (error) {
         if (!Renderer.isSupported(canvas)) throw new Unsupported('Worker WebGL unavailable');
         throw error;
     }
-    renderer.gpuStage = gpuStage;
     renderer.setLayerGroupOrdering(['background', 'video', 'pen', 'sprite']);
     vm.attachRenderer(renderer);
     renderer.setStageSize(-240, 240, -180, 180);
     Object.assign(canvas, {clientWidth: 480, clientHeight: 360});
-    if (gpuStage) Object.assign(gpuStage.webgl, {clientWidth: 480, clientHeight: 360});
     renderer.resize(480, 360);
 
     let nextImage = 0;
@@ -156,7 +152,6 @@ const boot = async ({canvas, data, port, assetHost, trusted}: Boot, send: Send):
                 style.height = height + 'px';
             }
             Object.assign(globalThis, {devicePixelRatio: Math.min(dpr, 4096 / Math.max(width, height))});
-            if (gpuStage) Object.assign(gpuStage.webgl, {clientWidth: width, clientHeight: height});
             renderer.resize(width, height);
             if (display) renderer.draw();
             return;

@@ -14,7 +14,6 @@
 import '../uuidShim';
 import {Buffer} from 'buffer';
 import VM from 'scratch-vm';
-import {workerStage} from './gpuStage';
 import {numericPool} from './numericPool';
 import Renderer from 'scratch-render';
 import ScratchStorage from 'scratch-storage';
@@ -50,15 +49,13 @@ export const bootRuntime = async ({canvas, bytes, emit, afterStep}: BootOptions)
     const t0 = performance.now();
     const vm: Any = new VM();
     vm.runtime.numericWorkers = numericPool();
-    const gpuStage = await workerStage(canvas, vm.runtime);
     vm.setCompilerOptions({enabled: true, warpTimer: true});
     const storage: Any = new ScratchStorage();
     useNativeFetch(storage);
     vm.attachStorage(storage);
     vm.attachV2BitmapAdapter(new svgRenderer.BitmapAdapter());
 
-    const renderer: Any = new Renderer(gpuStage?.webgl || canvas);
-    renderer.gpuStage = gpuStage;
+    const renderer: Any = new Renderer(canvas);
     renderer.setLayerGroupOrdering(['background', 'video', 'pen', 'sprite']);
     vm.attachRenderer(renderer);
     renderer.setStageSize(-240, 240, -180, 180);

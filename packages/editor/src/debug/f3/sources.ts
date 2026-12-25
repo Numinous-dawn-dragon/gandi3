@@ -160,16 +160,10 @@ const sysInfo = (): {browser: string; os: string; gpu: string; webgl: string} =>
     let gpu = '';
     let webgl = '';
     try {
-        const gl = engine.vm?.renderer?.gl as WebGLRenderingContext | WebGL2RenderingContext | undefined;
-        if (gl) {
-            webgl = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext ? 'WebGL 2' : 'WebGL 1';
-            const ext = gl.getExtension('WEBGL_debug_renderer_info');
-            if (ext) {
-                const raw = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
-                // 「ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x…) Direct3D11 vs_5_0 ps_5_0, D3D11)」只留卡名
-                const m = raw.match(/ANGLE \([^,]*,\s*([^,(]+?)(?:\s*\(0x[0-9A-Fa-f]+\))?\s*(?:Direct3D|OpenGL|Vulkan|Metal|,)/);
-                gpu = m ? `${m[1].trim()} · ANGLE` : raw;
-            }
+        const graphics = engine.vm?.renderer?.graphics as {api: string; gpu: string} | null | undefined;
+        if (graphics) {
+            webgl = graphics.api;
+            gpu = graphics.gpu.match(/ANGLE \([^,]*,\s*([^,(]+)/)?.[1].trim() ?? graphics.gpu;
         }
     } catch {
         // 拿不到就不显示
@@ -362,9 +356,9 @@ const SOURCES: SourceDef[] = [
         read: ({rt}) => mb(assetsInfo(rt).bytes)},
     {id: 'costumes', name: tm('造型数'), group: 'system', read: ({rt}) => num(assetsInfo(rt).costumes)},
     {id: 'sounds', name: tm('声音数'), group: 'system', read: ({rt}) => num(assetsInfo(rt).sounds)},
-    {id: 'texture', name: tm('纹理'), group: 'system', note: tm('渲染器为矢量造型生成的纹理占用（估算）'),
+    {id: 'texture', name: tm('纹理'), group: 'system', note: tm('造型、画笔和画面占用的纹理（估算）'),
         read: ({rt}) => {
-            const bytes = rt.renderer?.textureBudget?.bytes;
+            const bytes = rt.renderer?.textureBytes;
             return typeof bytes === 'number' ? mb(bytes) : null;
         }},
     {id: 'browser', name: tm('浏览器'), group: 'system', read: () => (sysInfo().browser ? {text: sysInfo().browser} : null)},
@@ -377,8 +371,8 @@ const SOURCES: SourceDef[] = [
         read: ({rt}) => ({text: `${rt.stageWidth || 480}×${rt.stageHeight || 360}`})},
     {id: 'buffer', name: tm('绘制缓冲'), group: 'system',
         read: ({rt}) => {
-            const gl = rt.renderer?.gl;
-            return gl ? {text: `${gl.drawingBufferWidth}×${gl.drawingBufferHeight}`} : null;
+            const canvas = rt.renderer?.canvas;
+            return canvas ? {text: `${canvas.width}×${canvas.height}`} : null;
         }},
     {id: 'quality', name: tm('画质'), group: 'system',
         read: ({rt}) => (rt.renderer ? {text: rt.renderer.useHighQualityRender ? t('高') : t('标准')} : null)},

@@ -379,10 +379,19 @@ const applyToVm = (
                     }
                 }
             }
+            // Per-call views also belong to callers on inactive pages. The
+            // prototype supplies the layout, never this caller's view override.
+            const view = block.mutation.gandiview;
+            let xml = to.text;
+            if (view === 'rows' || view === 'compact' || view === 'folded') {
+                const local = next.cloneNode(true);
+                local.setAttribute('gandiview', view);
+                xml = blockly.Xml.domToText(local);
+            }
             container.changeBlock({
                 id: blockId,
                 element: 'mutation',
-                value: to.text,
+                value: xml,
                 targetId: target.id,
                 source: 'default'
             });

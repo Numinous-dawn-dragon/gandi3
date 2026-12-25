@@ -364,6 +364,18 @@ export function readRuntimeExtensionBlocks(runtime: unknown, extensionId: string
         for (const key of keys(info, path, LIMIT.entries)) {
             if (BLOCK_FIELDS.has(key)) continue;
             const value = project(own(info, key, `${path}.${pathKey(key)}`), `${path}.${pathKey(key)}`);
+            // A menu describes several opcodes. Keep only this action's words
+            // searchable, after the normal accessor-free metadata projection.
+            if (key === 'variantGroup' && Array.isArray(value)) {
+                for (const choice of value) {
+                    if (!choice || typeof choice !== 'object' || Array.isArray(choice) ||
+                        choice.opcode !== rawOpcode || typeof choice.label !== 'string' || typeof choice.text !== 'string') continue;
+                    const label = choice.label;
+                    extra.variant = {label, text: choice.text.replace(/\[VARIANT\]/g, () => label)};
+                    break;
+                }
+                continue;
+            }
             if (value !== OMIT) extra[key] = value;
         }
         // Multiline VM text is real metadata, not a locale map: preserve it without inventing DSL syntax.

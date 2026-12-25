@@ -44,6 +44,8 @@ export interface RunOptions {
     read?: StateQuery;
     /** 每隔几帧记一次这些状态（轨迹），0 = 不记 */
     sampleEvery?: number;
+    /** 只在后台舞台录制，按已完成的帧数（从 1 开始）采样，输入仍按从 0 开始的帧号。 */
+    capture?: {from?: number; every?: number};
     /** 跑完停止所有脚本（默认 false：停在最后一帧，接着用 read_state / snapshot 看） */
     stopAfter?: boolean;
     /** 打开调试工作台的探针（1 = 每帧、每段脚本的耗时；2 = 再加每块积木），跑完 read_logs 能看到耗时和诊断 */
@@ -791,6 +793,17 @@ export const runProject = async (vm: Any, options: RunOptions = {}, assertCurren
     assertCurrent();
     if (running) throw new FileError('E_BUSY', 'Another run is in progress');
     const frames = Math.min(Math.max(Math.round(options.frames ?? 60), 1), MAX_FRAMES);
+    const capture = options.capture;
+    const from = capture?.from ?? 1;
+    const every = capture?.every ?? 1;
+    const recorded: Array<Record<string, unknown>> = [];
+    let recordedBytes = 0;
+    if (capture && (hostStage || !vm.runtime.renderer?.canvas)) {
+        throw new FileError('E_CAPTURE', 'Recording requires a background stage with a renderer');
+    }
+    if (capture && (from > frames || Math.floor((frames - from) / every) >= 600)) {
+        throw new FileError('E_CAPTURE', 'Capture must select 1 to 600 images. Choose --from within the run or increase --every.');
+    }
     const badFrames = (options.inputs ?? []).filter(event => !Number.isInteger(event.frame) || event.frame < 0 || event.frame >= frames);
     if (badFrames.length) throw new FileError('E_INPUT', 'Input frame must be within this run (0 <= frame < frames)', undefined,
         {frames, invalidFrames: badFrames.map(event => event.frame), guideTopic: 'testing'});
@@ -891,10 +904,29 @@ export const runProject = async (vm: Any, options: RunOptions = {}, assertCurren
     const sequencer = runtime.sequencer;
     const stepThreads = sequencer?.stepThreads;
     let scriptMs = 0;
+    // 首次挂载材质时，WebGL 编译和链接发生在积木内部。把驱动等待计入渲染耗时，
+    // 避免把正常的一次挂载误判成 warp 死循环。持续慢帧仍由 SLOW_STREAK 限制。
+    const renderer = runtime.renderer;
+    const checkMaterial = renderer?.checkGameMaterial;
+    const ownMaterialCheck = renderer && Object.getOwnPropertyDescriptor(renderer, 'checkGameMaterial');
+    let materialMs = 0;
+    let inScripts = false;
+    if (typeof checkMaterial === 'function') {
+        renderer.checkGameMaterial = function (this: Any, ...args: unknown[]) {
+            if (!inScripts) return checkMaterial.apply(this, args);
+            const at = realNow();
+            try { return checkMaterial.apply(this, args); } finally { materialMs += realNow() - at; }
+        };
+    }
     if (sequencer && typeof stepThreads === 'function') {
         sequencer.stepThreads = function (this: Any, ...args: unknown[]) {
             const at = realNow();
-            try { return stepThreads.apply(this, args); } finally { scriptMs += realNow() - at; }
+            inScripts = true;
+            materialMs = 0;
+            try { return stepThreads.apply(this, args); } finally {
+                inScripts = false;
+                scriptMs += Math.max(0, realNow() - at - materialMs);
+            }
         };
     }
     let slowOther = 0;
@@ -975,6 +1007,7 @@ export const runProject = async (vm: Any, options: RunOptions = {}, assertCurren
         const startedScene = sceneBrief(foregroundScene(vm));
         const inputs = [...(options.inputs ?? [])].sort((a, b) => a.frame - b.frame);
         let next = 0;
+        let firstInput = 0;
         const startFrame = runtime.frameCounter ?? 0;
         /*
          * 绿旗那一下只是启动线程，「当绿旗被点击」里的初始化要在第一帧才跑。setup 不写 frame 的话摆在第一帧
@@ -1056,6 +1089,29 @@ export const runProject = async (vm: Any, options: RunOptions = {}, assertCurren
             }
             // 不写 frame 的 setup：第一帧（绿旗初始化）跑完之后摆
             if (frame === 0) for (const step of setupAt(-1)) applied.push(...applySetup(vm, step));
+            // 同一轮运行中截取。拆成多次 run 会丢失跨帧的按住状态、计时器和碰撞事件。
+            if (capture && executed >= from && (executed - from) % every === 0) {
+                if (hasPendingSkins(vm, renderer) && skinWaitRemainingMs > 0) {
+                    const at = realNow();
+                    const ready = await waitForSkins(vm, renderer, skinWaitRemainingMs);
+                    skinWaitRemainingMs = ready ? Math.max(0, skinWaitRemainingMs - (realNow() - at)) : 0;
+                }
+                assertCurrent();
+                renderer.dirty = true;
+                renderer.draw();
+                const image = renderer.canvas.toDataURL('image/png');
+                const state = readState(vm, {engine: true, locals: true, ...options.read});
+                const data = {frame: executed, state, inputs: inputs.slice(firstInput, next),
+                    warnings: state.engineWarnings ?? [], skinsReady: !hasPendingSkins(vm, renderer)};
+                const snapshot = JSON.stringify(data);
+                recordedBytes += image.length + new TextEncoder().encode(snapshot).byteLength;
+                if (recordedBytes > 96 * 1024 * 1024) {
+                    throw new FileError('E_CAPTURE_SIZE', 'Recording exceeds 96 MiB encoded. Increase --every or shorten --frames.');
+                }
+                // 局部列表等可能引用 VM 内的可变值，必须在这一帧冻结。
+                recorded.push({...JSON.parse(snapshot), image});
+                firstInput = next;
+            }
             if (options.sampleEvery && frame % options.sampleEvery === 0) {
                 // readState 自己也有个 frame（VM 的帧号，可能没有）：这里记的是这次运行的第几帧，放后面盖住它
                 samples.push({...readState(vm, options.read ?? {}), frame});
@@ -1079,6 +1135,8 @@ export const runProject = async (vm: Any, options: RunOptions = {}, assertCurren
         skinsReady = !runtime.renderer || !hasPendingSkins(vm, runtime.renderer);
         const compileFailures = collectCompileErrors(vm);
         const result: Record<string, unknown> = {frames: executed, skinsReady,
+            ...(capture ? {capture: {width: runtime.stageWidth, height: runtime.stageHeight, fps: Number((1000 / frameMs).toFixed(6)),
+                every, frames: recorded}} : {}),
             ...(!skinsReady ? {warnings: ['Some skins did not become ready; visual/collision assertions may be incomplete']} : {}),
             settings: runnerProjectOptions(vm),
             time: {mode: 'simulated', frameMs, fps: Math.round(1000 / frameMs * 1000000) / 1000000, simulatedMs: executed * frameMs,
@@ -1139,6 +1197,10 @@ export const runProject = async (vm: Any, options: RunOptions = {}, assertCurren
         runtime.off?.('SAY', onSay);
         window.removeEventListener('error', onError);
         if (sequencer && typeof stepThreads === 'function') sequencer.stepThreads = stepThreads;
+        if (typeof checkMaterial === 'function') {
+            if (ownMaterialCheck) Object.defineProperty(renderer, 'checkGameMaterial', ownMaterialCheck);
+            else delete renderer.checkGameMaterial;
+        }
         running = false;
         for (const clock of clocks) clock.controller.now = clock.now;
         // 停在最后一帧：暂停着（和编辑器的暂停键同一种状态），接着 read_state / snapshot 看的就是这一帧。

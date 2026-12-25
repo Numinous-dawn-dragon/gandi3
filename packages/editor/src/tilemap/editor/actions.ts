@@ -1,10 +1,11 @@
 import {toast} from '@/ui/toast';
 import {t} from '@/i18n';
-import {FLIP_H, FLIP_V, type Pattern, type Tilemap, type TileLayer, type TilemapStore} from '../api';
+import {FLIP_H, FLIP_V, type Pattern, type Tilemap, type TileLayer, type TilemapStore, type Tileset} from '../api';
 import {hasLdtk, importLdtk} from '../ldtk';
 import {importTiled} from '../tiled';
 import {Stroke, stampFromCells} from '../edit';
 import {addPatternOp} from '../ops';
+import {sheetCostume} from '../pixels';
 import {sessionOf, update, type Stamp} from '../session';
 import {setUi} from './state';
 
@@ -17,6 +18,15 @@ type Any = any;
 
 /** 这一层此刻能不能手画：有层、没锁、不是规则层。 */
 export const paintable = (layer: TileLayer | null): layer is TileLayer => Boolean(layer && !layer.locked && !layer.auto);
+
+/** 在造型编辑器里打开这套瓦片集的图。 */
+export const openInPaint = (target: Any, tileset: Tileset): void => {
+    const index = target.sprite.costumes.indexOf(sheetCostume(target, tileset));
+    if (index >= 0) {
+        target.setCostume(index);
+    }
+    (window as Any).__gandi3OpenBeside?.('costumes', 'blocks', {activate: true});
+};
 
 /** 把选区里的格子拿起来当印章，工具换回画笔（Ctrl+C）。 */
 export const liftSelection = (spriteId: string, map: Tilemap, layer: TileLayer | null): boolean => {

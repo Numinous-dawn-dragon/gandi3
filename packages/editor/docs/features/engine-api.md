@@ -543,7 +543,7 @@ ctx.registerEntry / registerSettings / registerPanel / openPanel   // 插件系�
 
 ## 十四、和光照一起画
 
-装了光照扩展时，`renderer.lighting` 是光照管线（scratch-render 的 lighting/LightingPipeline.js），别的扩展
+装了光照扩展时，`renderer.lighting` 是光照管线，别的扩展
 可以接进去：
 
 ```js
@@ -558,11 +558,8 @@ lighting.setExtraLights('particles', [
   `radius`、`falloff`、`height`、`halo`、`shadows`、`sourceRadius`，聚光还有 `direction` / `angle` /
   `softness`。所有扩展加起来最多 256 盏。数量多的灯设 `shadows: false`：投影的灯每盏多画一遍，而且和场景的灯
   共用 64 盏的上限。
-- 自己的着色器要受光：主绘制那一趟里（draw-bridge 回调收到的 `options.lighting` 为真），
-  `lighting.receiverUniforms()` 给出光照缓冲等 uniform，`lighting.constructor.RECEIVER_GLSL` 是一段 GLSL
-  （ES 3.00；1.00 先 `#define LIT_TEXTURE texture2D`），里面的 `litReceive(colour, receive)` 和没有立体感的
-  角色受光一样。
-- 这一趟画进的是浮点目标：大于 1 的颜色会泛光，之后整帧统一曝光、色调映射和调色。所以光照开着时，发光的东西
+- 自己写的着色器用 `lightHere()` 取当前位置的光，乘到颜色上。
+- 光照开着时先画进浮点目标：大于 1 的颜色会泛光，之后整帧统一曝光、色调映射和调色。所以光照开着时，发光的东西
   直接写亮的颜色，不用自己再画光晕。
 
 ## 相关

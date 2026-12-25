@@ -96,6 +96,8 @@ export interface EngineHooks {
     afterCodeFiles?: (targetId: string) => void;
     /** 角色的扩展存储被远程整份换掉了。 */
     afterExtensionStorage?: (targetId: string) => void;
+    /** 一张造型的立体造型换成了别人改的那份。 */
+    afterSolid?: (targetId: string, costumeId: string) => void;
     /** 编辑器自带、按 id 就能在本机找到地址的扩展（引擎扩展），返回本机地址。 */
     localExtensionURL?: (id: string) => string | null;
     /** 别人加了非内置扩展（任意 JS），本机装之前问一声。 */
@@ -750,7 +752,8 @@ export class SyncEngine {
                 md5ext: costume.md5ext, dataFormat: costume.dataFormat,
                 bitmapResolution: costume.bitmapResolution, rotationCenterX: costume.rotationCenterX,
                 rotationCenterY: costume.rotationCenterY, libraryId: costume.libraryId,
-                ...(costume.folder ? {folder: costume.folder} : {})
+                ...(costume.folder ? {folder: costume.folder} : {}),
+                ...(costume.solid ? {solid: costume.solid} : {})
             }));
             target.currentCostume = Math.max(0, costumes.findIndex(([costumeId]) => costumeId === props.currentCostume));
             target.sounds = sortByOrder(Object.entries(plain<SoundRecord>(record.get('sounds'))))
@@ -2280,6 +2283,19 @@ export class SyncEngine {
         }
     }
 
+    /** 立体造型整份跟着走：图没变也可能只是形体变了。 */
+    private applySolid (t: Any, item: Any, solid: Any): void {
+        if (stableJson(item.solid ?? null) === stableJson(solid ?? null)) {
+            return;
+        }
+        if (solid) {
+            item.solid = solid;
+        } else {
+            delete item.solid;
+        }
+        this.hooks.afterSolid?.(t.id, item.id);
+    }
+
     private applyProps (t: Any, p: PropsRecord, initial: boolean): void {
         if (!t.isStage && p.name && t.getName() !== p.name) {
             this.vm.renameSprite(t.id, p.name, false);
@@ -2553,6 +2569,7 @@ export class SyncEngine {
                     cur.name = rec.name;
                 }
                 this.applyFolder(cur, rec.folder);
+                this.applySolid(t, cur, rec.solid);
                 this.loadedAsset();
                 continue;
             }
@@ -2578,6 +2595,9 @@ export class SyncEngine {
                 list.splice(at, 1, loaded);
                 if (wasCurrent) {
                     t.setCostume(at);
+                }
+                if (loaded.solid) {
+                    this.hooks.afterSolid?.(t.id, id);
                 }
             } else {
                 t.addCostume(loaded, list.length, true, 'remote');

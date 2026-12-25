@@ -1,7 +1,7 @@
 /** Project virtual files. Paths are display names; stable IDs identify entities. */
 import type {Diagnostic} from '@/dsl';
 import {sha256} from './sha256';
-export type FileKind = 'blocks' | 'code' | 'script' | 'variables' | 'svg' | 'png' | 'pixels' | 'audio' | 'score' |
+export type FileKind = 'blocks' | 'code' | 'script' | 'variables' | 'svg' | 'png' | 'pixels' | 'solid' | 'audio' | 'font' | 'score' |
     'overview' | 'guide' | 'sprite' | 'order' | 'rig' | 'library' | 'folder' | 'test' | 'scene' | 'effect';
 export interface VirtualFile {
     id: string; path: string; kind: FileKind; encoding: 'utf8' | 'base64'; size: number; rev: string; writable: boolean;
@@ -110,15 +110,27 @@ const isPromise = <T>(value: T | Promise<T>): value is Promise<T> =>
     !!value && typeof (value as Promise<T>).then === 'function';
 const cloneContent = (value: string | Uint8Array): string | Uint8Array =>
     typeof value === 'string' ? value : value.slice();
-const encodeBase64 = (bytes: Uint8Array): string => {
-    let text = '';
-    for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-    return btoa(text);
+export const encodeBase64 = (bytes: Uint8Array): string => {
+    // All but the last block must contain a multiple of three bytes.
+    const parts: string[] = [];
+    for (let at = 0; at < bytes.length; at += 0x6000)
+        parts.push(btoa(String.fromCharCode(...bytes.subarray(at, at + 0x6000))));
+    return parts.join('');
 };
-const decodeBase64 = (text: string): Uint8Array => {
-    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text))
+export const decodeBase64 = (text: string): Uint8Array => {
+    // Repeating a four-character regex group over a large asset can overflow the JS stack.
+    const padding = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0;
+    if (text.length % 4 || /[^A-Za-z0-9+/]/.test(text.slice(0, text.length - padding)))
         throw new FileError('E_ENCODING', 'Invalid base64 content');
-    try { return Uint8Array.from(atob(text), char => char.charCodeAt(0)); }
+    try {
+        const bytes = new Uint8Array(text.length / 4 * 3 - padding);
+        for (let at = 0; at < text.length; at += 0x10000) {
+            const part = atob(text.slice(at, at + 0x10000));
+            const offset = at / 4 * 3;
+            for (let i = 0; i < part.length; i++) bytes[offset + i] = part.charCodeAt(i);
+        }
+        return bytes;
+    }
     catch { throw new FileError('E_ENCODING', 'Invalid base64 content'); }
 };
 export interface MutationReceipt {
@@ -700,7 +712,7 @@ export class VirtualFiles {
         const hits: SearchHit[] = [];
         const breathe = createYielder();
         for (const file of this.sourceList()) {
-            if (!file.path.startsWith(prefix) || file.kind === 'png' || file.kind === 'audio') continue;
+            if (!file.path.startsWith(prefix) || file.kind === 'png' || file.kind === 'audio' || file.kind === 'font') continue;
             const content = await file.get(); this.assertCurrent();
             await breathe(); this.assertCurrent();
             if (typeof content !== 'string') continue;

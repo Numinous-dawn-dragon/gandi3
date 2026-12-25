@@ -19,7 +19,6 @@ import {LEGACY_FRAMERATE, NEW_PROJECT_FRAMERATE} from './projectSettings';
 import {syncCanvasExtensionsToStage, watchHqForCanvasExtensions} from './canvasExtensionHq';
 import VM from 'scratch-vm';
 import Renderer from 'scratch-render';
-import {attachPixelCollision} from '../worker-runtime/pixelCollision';
 import ScratchStorage from 'scratch-storage';
 import {installDataUriCache} from './dataUriCache';
 import AudioEngine from 'scratch-audio';
@@ -148,6 +147,9 @@ const decodeGifForStage = async (bytes: Uint8Array): Promise<unknown> => {
     };
 };
 
+/** 显卡此刻能不能用：lost 是被浏览器收走、还没恢复，missing 是这台设备用不了。 */
+export type GraphicsState = 'ready' | 'lost' | 'missing';
+
 class Engine {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     readonly vm: any;
@@ -168,6 +170,8 @@ class Engine {
     private canvasParking: HTMLElement | null = null;
     /** 抓缩略图的时候临时放行：舞台不在屏幕上也得画得出来。见 skipDrawWhenOffScreen。 */
     private drawOffScreen = false;
+    private stagePreviews = 0;
+    private previewBuffer: [number, number] | null = null;
     /** Where a sprite being dragged on the stage is drawn; see stageInput. */
     private dragCanvas: HTMLCanvasElement | null = null;
     private detachInput: (() => void) | null = null;
@@ -198,9 +202,8 @@ class Engine {
     private bufferTimer = 0;
     private bufferAppliedAt = -Infinity;
     private readonly stageSizeListeners = new Set<(width: number, height: number) => void>();
-    /** 舞台画面是不是停着：WebGL 上下文被浏览器收走、还没恢复。见 watchContextLoss。 */
-    private renderLost = false;
-    private readonly renderLostListeners = new Set<(lost: boolean) => void>();
+    private graphics: GraphicsState = 'ready';
+    private readonly graphicsListeners = new Set<(state: GraphicsState) => void>();
     private readonly modeListeners = new Set<() => void>();
 
     constructor() {
@@ -327,7 +330,6 @@ class Engine {
         this.canvasParking.className = 'stage-parking';
         this.canvasParking.appendChild(this.canvas);
         this.renderer = new Renderer(this.canvas);
-        attachPixelCollision(this.renderer);
         this.renderer.setLayerGroupOrdering(['background', 'video', 'pen', 'sprite']);
         // 没有 ImageDecoder 的浏览器里，舞台上的 GIF 造型用帧编辑同一个解码器解开（见渲染器的 MediaSkin）
         const decoders = (this.renderer as unknown as {mediaDecoders?: {gif: unknown}}).mediaDecoders;
@@ -335,7 +337,8 @@ class Engine {
             decoders.gif = decodeGifForStage;
         }
         this.vm.attachRenderer(this.renderer);
-        this.watchContextLoss(this.canvas);
+        // 显卡断开由渲染器自己恢复；几秒没回来，舞台面板会说一声
+        this.renderer.on('Graphics', (state: GraphicsState) => this.setGraphics(state));
         this.skipDrawWhenOffScreen(this.renderer, this.canvas);
         /*
          * 渲染器刚出生，只知道 480x360。
@@ -431,156 +434,32 @@ class Engine {
         const draw = renderer.draw.bind(renderer);
         renderer.draw = (): void => {
             // isConnected 是节点上的一个标志位，比 document.contains 便宜。
-            if (!this.drawOffScreen && !canvas.isConnected) {
+            if (!this.drawOffScreen && !this.stagePreviews && !canvas.isConnected) {
                 return;
             }
             draw();
         };
     }
 
-    /**
-     * 看住 WebGL 上下文，丢了就重建。
-     *
-     * 浏览器随时可以把 WebGL 上下文收走 —— 显存吃紧、显卡驱动重置、标签页在后台
-     * 待久了都会。舞台被折叠或者切到别的面板时最容易撞上：它不再绘制，于是成了
-     * 第一个被牺牲的。
-     *
-     * 不接管的话有两层问题：
-     *
-     * 1. 不调 preventDefault，浏览器就认定这个页面不打算恢复，`restoreContext()`
-     *    叫破喉咙也没用（实测：不拦时请求恢复，isContextLost 一直是 true）。
-     * 2. 就算上下文回来了，GPU 那边的东西 —— 纹理、着色器、缓冲 —— 全没了，而
-     *    渲染器和每张造型还攥着旧的 skinId、每个角色还攥着旧的 drawableID。
-     *    这时候 draw() 不报错，只是什么都画不出来：舞台一片空白，而控制台干干净净
-     *    （用户看到的正是这个）。
-     *
-     * 所以上下文回来时要把 GPU 那边的东西全部重建：优先让渲染器原地重建
-     * （RenderWebGL.restoreContext，扩展手里的引用和钩子都还有效），不支持才换一个新渲染器
-     * 再让每个角色把自己重新画上去（rebuildRenderer）。
-     *
-     * 回不来的时候（浏览器因为显卡接连出问题停掉了整页的 WebGL），画面停在最后一帧而作品照常
-     * 在跑；onRenderLostChanged 让舞台面板把这件事说出来。
-     */
-    private watchContextLoss(canvas: HTMLCanvasElement): void {
-        canvas.addEventListener('webglcontextlost', event => {
-            // 不拦下来，浏览器根本不会给恢复的机会。
-            event.preventDefault();
-            this.setRenderLost(true);
-            // 不主动要的话，有的浏览器（Chrome 的显存回收）一直不还：画面停在那里，只能刷新页面。
-            // 隔一会儿要一次；整页的 WebGL 被停掉时要了也白要，舞台面板上还有「重新载入画面」。
-            window.setTimeout(() => this.restoreRenderer(), 1000);
-        });
-        canvas.addEventListener('webglcontextrestored', () => {
-            /*
-             * 优先在原来那个渲染器上把 GPU 资源重建出来：扩展手里攥着的就是这个渲染器，
-             * 还往上面装了钩子（相机扩展换了它的投影），换一个新的会把这些全丢掉 —— 用相机
-             * 的游戏恢复后关卡整个画偏，就是这么来的。渲染器不支持原地恢复才走老路。
-             */
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const renderer = this.renderer as any;
-            if (renderer && typeof renderer.restoreContext === 'function') {
-                try {
-                    if (renderer.restoreContext()) {
-                        this.vm.runtime.requestRedraw?.();
-                        this.redraw();
-                        this.setRenderLost(false);
-                        console.info('[engine] WebGL 上下文断过一次，舞台已原地恢复');
-                        return;
-                    }
-                } catch (err) {
-                    console.error('[engine] 原地恢复失败，改为重建渲染器', err);
-                }
-            }
-            this.rebuildRenderer();
-            this.setRenderLost(false);
-        });
+    /** 催渲染器把显卡要回来。 */
+    restoreRenderer(): void {
+        this.renderer?.engine.askBack();
     }
 
-    /**
-     * 请浏览器把 WebGL 上下文还回来（还回来以后走上面 webglcontextrestored 那一路）。
-     * 已经好好的就什么都不做。返回有没有发出请求。
-     */
-    restoreRenderer(): boolean {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const gl = (this.renderer as any)?.gl as WebGLRenderingContext | undefined;
-        if (!gl || !gl.isContextLost()) {
-            return false;
-        }
-        const ext = gl.getExtension('WEBGL_lose_context');
-        if (!ext) {
-            return false;
-        }
-        try {
-            ext.restoreContext();
-            return true;
-        } catch {
-            // 上下文还没丢干净、或者浏览器不准再要：等下一次
-            return false;
-        }
+    private setGraphics(state: GraphicsState): void {
+        if (this.graphics === state) return;
+        this.graphics = state;
+        for (const fn of this.graphicsListeners) fn(state);
+        if (state === 'ready') this.vm.runtime.requestRedraw?.();
     }
 
-    private setRenderLost(lost: boolean): void {
-        if (this.renderLost === lost) {
-            return;
-        }
-        this.renderLost = lost;
-        for (const fn of this.renderLostListeners) {
-            fn(lost);
-        }
-    }
-
-    /**
-     * 舞台画面停了 / 又好了。
-     *
-     * 上下文丢了通常一两秒就回来；回不来（浏览器因为显卡连续出问题把整页的 WebGL 停掉了）
-     * 时画面会一直停在最后一帧，作品却照常在跑 —— 舞台面板靠这个告诉用户发生了什么。
-     */
-    onRenderLostChanged(fn: (lost: boolean) => void): () => void {
-        this.renderLostListeners.add(fn);
-        fn(this.renderLost);
+    /** 舞台画面停了 / 又好了。显卡断开通常一两秒就回来，期间作品照常在跑。 */
+    onGraphicsChanged(fn: (state: GraphicsState) => void): () => void {
+        this.graphicsListeners.add(fn);
+        fn(this.graphics);
         return () => {
-            this.renderLostListeners.delete(fn);
+            this.graphicsListeners.delete(fn);
         };
-    }
-
-    /**
-     * 上下文回来之后，把渲染器和它手里的东西重做一遍。
-     *
-     * 旧渲染器里的一切都随上下文一起没了，所以不是「修好它」，而是换一个新的，
-     * 再把 VM 里的状态重新交代给它：每张造型重新做皮肤、每个角色重新拿一个
-     * drawableID，然后照角色现在的属性（位置、方向、大小、特效、显隐）刷一遍。
-     */
-    private rebuildRenderer(): void {
-        if (!this.canvas) {
-            return;
-        }
-        try {
-            this.renderer?.disposeGpuPixels?.();
-            this.renderer = new Renderer(this.canvas);
-            attachPixelCollision(this.renderer);
-            this.renderer.setLayerGroupOrdering(['background', 'video', 'pen', 'sprite']);
-        // 没有 ImageDecoder 的浏览器里，舞台上的 GIF 造型用帧编辑同一个解码器解开（见渲染器的 MediaSkin）
-        const decoders = (this.renderer as unknown as {mediaDecoders?: {gif: unknown}}).mediaDecoders;
-        if (decoders) {
-            decoders.gif = decodeGifForStage;
-        }
-            this.vm.attachRenderer(this.renderer);
-            this.applyStageSize();
-            /*
-             * applyStageSize 把缓冲定成舞台格数（再乘设备像素比），显示尺寸那一步平时
-             * 是舞台面板量完尺寸调 setStageDisplaySize 给的 —— 重建时面板没动，没人再调，
-             * 缓冲就停在 960×540 这种尺寸上，被 CSS 拉满面板，一片糊。照上次的显示尺寸补上。
-             */
-            if (this.displayWidth > 0 && this.displayHeight > 0) {
-                this.setStageDisplaySize(this.displayWidth, this.displayHeight, true);
-            }
-
-            this.repopulateRenderer();
-            console.info('[engine] WebGL 上下文断过一次，舞台已重建');
-        } catch (err) {
-            // 这里不弹提示：engine 是底层，不该反过来依赖界面那一层。
-            console.error('[engine] 重建渲染器失败，刷新页面可以恢复', err);
-        }
     }
 
     /**
@@ -590,9 +469,8 @@ class Engine {
      * drawableID 是旧编号，两边对不上，画出来就是一片空白。所以造型要照原始数据
      * 重做皮肤，角色要重新登记再把自己的样子说一遍。
      *
-     * 两处要用：上下文丢了之后重建；以及页面初次加载时压根没有舞台面板 —— 那时
-     * 渲染器还没造出来，作品却可能已经load完了，等用户把舞台打开，渲染器是新的、
-     * 而角色手里还攥着「没有渲染器」时期的空账，同样是白屏。
+     * 页面初次加载时没有舞台面板的话，渲染器还没造出来，作品却可能已经装完了：等渲染器建好，角色手里
+     * 还攥着「没有渲染器」时期的空账，不补交就是白屏。
      */
     private repopulateRenderer(): void {
         if (!this.renderer) {
@@ -864,6 +742,15 @@ class Engine {
 
     /** 真的去改绘制缓冲；尺寸没变就什么都不做。见 setStageDisplaySize。 */
     private applyBufferSize(bufferWidth: number, bufferHeight: number): void {
+        // 浮动舞台在代码页可能折叠到几像素。只提升镜像所需的绘制精度，保留原来的布局和输入坐标。
+        if (this.stagePreviews) {
+            this.previewBuffer = [bufferWidth, bufferHeight];
+            if (Math.max(bufferWidth, bufferHeight) < 540) {
+                const ratio = 540 / Math.max(this.stageWidth, this.stageHeight);
+                bufferWidth = Math.max(1, Math.round(this.stageWidth * ratio));
+                bufferHeight = Math.max(1, Math.round(this.stageHeight * ratio));
+            }
+        }
         this.bufferTimer = 0;
         this.bufferAppliedAt = performance.now();
         // 进出全屏时显示尺寸可能不变（播放器一直是同一个尺寸），预算变了也要重算缓冲
@@ -1042,6 +929,37 @@ class Engine {
         const h = this.stageHeight || STAGE_HEIGHT;
         const scale = 480 / Math.max(w, h);
         return this.captureStage(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), 'png');
+    }
+
+    /** 只读舞台镜像。沿用原画布、脚本和时钟；最后一个预览关闭后恢复离屏跳绘。 */
+    previewStage(): {stream: MediaStream | null; release: () => void} | null {
+        if (!this.canvas || !this.renderer) return null;
+        if (++this.stagePreviews === 1) {
+            if (this.bufferTimer) this.setStageDisplaySize(this.displayWidth, this.displayHeight, true);
+            else this.applyBufferSize(this.bufferWidth, this.bufferHeight);
+        }
+        let stream: MediaStream | null = null;
+        try {
+            stream = this.canvas.captureStream?.(20) ?? null;
+        } catch {
+            // 宿主不支持捕获流时，保留快照所需的分辨率。
+        }
+        const first = requestAnimationFrame(() => {
+            if (this.renderer) this.renderer.dirty = true;
+            this.redraw();
+        });
+        let closed = false;
+        return {stream, release: () => {
+            if (closed) return;
+            closed = true;
+            cancelAnimationFrame(first);
+            for (const track of stream?.getTracks() ?? []) track.stop();
+            if (--this.stagePreviews === 0 && this.previewBuffer) {
+                if (this.bufferTimer) this.setStageDisplaySize(this.displayWidth, this.displayHeight, true);
+                else this.applyBufferSize(...this.previewBuffer);
+                this.previewBuffer = null;
+            }
+        }};
     }
 
     /**
@@ -1633,7 +1551,6 @@ class Engine {
     }
 
     dispose(): void {
-        this.renderer?.disposeGpuPixels?.();
         this.vm.stopAll();
     }
 }

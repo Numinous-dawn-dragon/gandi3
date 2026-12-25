@@ -203,16 +203,34 @@ const dockRootRect = (): DOMRect | null =>
 const groupElement = (groupId: string): HTMLElement | null =>
     document.querySelector<HTMLElement>(`.dock-group[data-group-id="${CSS.escape(groupId)}"]`);
 
-/** 页面坐标下这个点压在哪一组上；不在任何组上就 null。 */
-export const groupAtClientPoint = (x: number, y: number): string | null => {
-    for (const el of document.querySelectorAll<HTMLElement>('.dock-group')) {
-        const r = el.getBoundingClientRect();
-        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
-            return el.dataset.groupId ?? null;
-        }
+/**
+ * 一组此刻看上去占着的地方。
+ *
+ * 积木栏让位时（见 paletteRoom.ts）和布局里的那一格对不上：积木栏只剩标题，编辑区连它那块一起占着。
+ */
+export const groupRect = (el: HTMLElement): DOMRect => {
+    const own = el.getBoundingClientRect();
+    if (el.classList.contains('is-given')) {
+        return el.querySelector<HTMLElement>(':scope > .dock-tabs')?.getBoundingClientRect() ?? own;
     }
-    return null;
+    const content = el.classList.contains('is-reaching') ? el.querySelector<HTMLElement>(':scope > .dock-content') : null;
+    if (!content) {
+        return own;
+    }
+    const wide = content.getBoundingClientRect();
+    const left = Math.min(own.left, wide.left);
+    return new DOMRect(left, own.top, Math.max(own.right, wide.right) - left, own.height);
 };
+
+/** 压在这个点上的几组里最小的那个：让位的积木栏标题落在编辑区的外接矩形里，要它先认。 */
+export const smallestAt = <T extends {rect: DOMRect}>(boxes: readonly T[], x: number, y: number): T | null =>
+    boxes.filter(({rect: r}) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+        .sort((a, b) => (a.rect.width * a.rect.height) - (b.rect.width * b.rect.height))[0] ?? null;
+
+/** 页面坐标下这个点压在哪一组上；不在任何组上就 null。 */
+export const groupAtClientPoint = (x: number, y: number): string | null => smallestAt(
+    [...document.querySelectorAll<HTMLElement>('.dock-group')].map(el => ({id: el.dataset.groupId ?? null, rect: groupRect(el)})), x, y
+)?.id ?? null;
 
 /** dock 坐标下一个矩形的中心压在哪一组上。 */
 export const groupUnderRect = (rect: Rect): string | null => {
@@ -281,7 +299,7 @@ export const miniRectFor = (groupId: string, aspect: number): Rect | null => {
     if (!root || !el) {
         return null;
     }
-    const g = el.getBoundingClientRect();
+    const g = groupRect(el);
     const inset = insetsOf(el);
     /*
      * 小屏上避让区一扣（右边属性栏、底下造型条），剩下的画布只有四五百像素高，

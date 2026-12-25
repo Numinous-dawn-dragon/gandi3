@@ -29,6 +29,11 @@ import gandiAnimationInset from './library/gandiAnimation/gandiAnimation-small.s
 import gandiInputIcon from './library/gandiInput/gandiInput.svg';
 import gandiInputInset from './library/gandiInput/gandiInput-small.svg';
 import gameUIIcon from './library/gandiUI.svg';
+import gameUIInset from './library/gandiUI-small.svg';
+import cameraIcon from './library/gandiCamera.svg';
+import cameraInset from './library/gandiCamera-small.svg';
+import shaderIcon from './library/gandiShader.svg';
+import shaderInset from './library/gandiShader-small.svg';
 import gandiLightingIcon from './library/gandiLighting/gandiLighting.svg';
 import gandiLightingInset from './library/gandiLighting/gandiLighting-small.svg';
 import gandiParticlesIcon from './library/gandiParticles/gandiParticles.svg';
@@ -327,11 +332,32 @@ export const BUILTIN: ExtensionEntry[] = [
         tag: 'gandi'
     },
     {
+        id: 'gandiCamera',
+        name: tm('相机'),
+        description: tm('让镜头跟随角色，切换多个相机，做分屏、小地图和视差背景。'),
+        iconURL: cameraIcon,
+        insetIconURL: cameraInset,
+        docURL: 'https://gandi.kuke.ink/docs/camera.html',
+        collaborator: 'kukemc',
+        collaborators: [KUKEMC],
+        tag: 'gandi'
+    },
+    {
+        id: 'gandiShader',
+        name: tm('着色器'),
+        description: tm('给角色、地图、界面或世界添加效果。用积木调参数，也可以写 GLSL。'),
+        iconURL: shaderIcon,
+        insetIconURL: shaderInset,
+        collaborator: 'kukemc',
+        collaborators: [KUKEMC],
+        tag: 'gandi'
+    },
+    {
         id: 'gandiUI',
         name: tm('游戏界面'),
         description: tm('在造型里把图层变成按钮、动态文字和容器。切换造型、克隆角色或用积木显示界面。'),
         iconURL: gameUIIcon,
-        insetIconURL: gameUIIcon,
+        insetIconURL: gameUIInset,
         collaborator: 'kukemc',
         collaborators: [KUKEMC],
         tag: 'gandi'

@@ -7,13 +7,13 @@ import {useSyncExternalStore} from 'react';
  * 都是「这个人此刻怎么在用编辑器」，不进作品；按角色各一份，切走页签再回来还在。
  */
 
-/** 六把工具，只管「怎么画」。 */
-export type UiTool = 'brush' | 'rect' | 'bucket' | 'eraser' | 'picker' | 'select';
+/** 前六把只管「怎么画」格子；画像素改的是瓦片图。 */
+export type UiTool = 'brush' | 'rect' | 'bucket' | 'eraser' | 'picker' | 'select' | 'pixel';
 /** 画的工具往下画的是什么：就是左卡片的四个页签。 */
 export type Content = 'tiles' | 'terrain' | 'pattern' | 'tint';
 export type RectMode = 'fill' | 'outline' | 'line';
 export type MarkTool = 'pick' | 'place';
-export type SetupTool = 'look' | 'collide' | 'tag' | 'terrain' | 'span';
+export type SetupTool = 'look' | 'collide' | 'tag' | 'property' | 'terrain' | 'span';
 export type Collide = 'none' | 'solid' | 'platform';
 
 /** 右卡片在看谁。 */
@@ -30,6 +30,10 @@ export interface Ui {
     rectMode: RectMode;
     /** 油漆桶：整层同一种的都填，不看连不连着。 */
     bucketAll: boolean;
+    /** 画像素的颜色、笔粗（1–8 像素）、是不是在擦。 */
+    pixelColour: string;
+    pixelSize: number;
+    pixelErase: boolean;
     /** 左边选中的是「标记」那一行（否则是 session.layerId 那一层）。 */
     markers: boolean;
     markTool: MarkTool;
@@ -46,6 +50,9 @@ export interface Ui {
     setupShape: string;
     /** 刷标签刷的是第几枚（`tagNames` 的下标）。 */
     setupTag: number;
+    propertyName: string;
+    propertyValue: string;
+    propertyMode: 'write' | 'erase';
     setupTerrain: string | null;
     /** 地形工具：点的瓦片记成「也算这种」（等于 Shift 点）。 */
     setupJoin: boolean;
@@ -71,6 +78,9 @@ const fresh = (): Ui => ({
     content: 'tiles',
     rectMode: 'fill',
     bucketAll: false,
+    pixelColour: '#1b1b1e',
+    pixelSize: 1,
+    pixelErase: false,
     markers: false,
     markTool: 'place',
     markSprite: null,
@@ -81,6 +91,9 @@ const fresh = (): Ui => ({
     setupCollide: 'solid',
     setupShape: '',
     setupTag: 0,
+    propertyName: '',
+    propertyValue: '',
+    propertyMode: 'write',
     setupTerrain: null,
     setupJoin: false,
     setupTerrainPick: null,

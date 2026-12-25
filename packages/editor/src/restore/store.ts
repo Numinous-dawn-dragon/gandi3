@@ -123,7 +123,7 @@ const saveNow = async (kind: RestoreKind, label: string, context: OperationConte
     guard?: () => void, extra?: SaveExtra): Promise<RestorePointInfo> => {
     const check = (): void => { context.check(); guard?.(); };
     check();
-    flushEditors();
+    flushEditors(kind === 'auto');
     check();
     const savedRevision = changeRevision;
     const described = DESCRIBED.includes(kind);

@@ -38,13 +38,13 @@ export const JoinCollabModal: React.FC<{
 
     useEffect(() => {
         const token = extractInviteToken(input);
+        const seq = ++reqSeq.current;
         setError('');
-        if (!token) {
-            setPreview(null);
+        setPreview(null);
+        if (!token || !sessionToken) {
             setChecking(false);
             return undefined;
         }
-        const seq = ++reqSeq.current;
         setChecking(true);
         const timer = window.setTimeout(() => {
             void desktopCollabApi.previewInvite(serverUrl, token, sessionToken).then(
@@ -119,7 +119,7 @@ export const JoinCollabModal: React.FC<{
                     <button
                         type="submit"
                         className="btn is-main"
-                        disabled={joining || checking || !extractInviteToken(input) || Boolean(error)}
+                        disabled={joining || checking || !sessionToken || !preview || !extractInviteToken(input) || Boolean(error)}
                     >
                         {joining ? '正在加入…' : preview?.alreadyMember ? '打开协作作品' : '加入协作'}
                     </button>

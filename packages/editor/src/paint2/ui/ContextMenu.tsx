@@ -39,6 +39,8 @@ const ContextMenu: React.FC<{
     onClose: () => void;
     /** 「替换颜色…」：浮层由画板开，菜单只管喊一声。 */
     onReplaceColour?: () => void;
+    /** 整张转为位图造型。 */
+    onBitmap?: () => void;
     /** 「阵列复制…」：同上，对话框由画板开在菜单那儿。 */
     onArray?: () => void;
     /**
@@ -46,7 +48,7 @@ const ContextMenu: React.FC<{
      * 指着某一层的时候有意义，画布上右键不给。
      */
     extra?: Item[];
-}> = ({editor, at, onClose, onReplaceColour, onArray, extra}) => {
+}> = ({editor, at, onClose, onReplaceColour, onBitmap, onArray, extra}) => {
     /*
      * 在画布上滚一下就收起来 —— 滚轮是缩放画布，一个跟不上画布的菜单比没有还糟。
      * 在菜单自己身上滚不算（装不下一屏时它要滚）。
@@ -150,6 +152,7 @@ const ContextMenu: React.FC<{
             label: t('替换颜色…'), apart: true,
             run: run(onReplaceColour)
         }] : []),
+        ...(onBitmap && !some ? [{label: t('转为位图造型'), run: run(onBitmap)}] : []),
         {
             label: t('移到最前'), keys: keyHint('paint.vec.bringFront'), off: !some, apart: true,
             run: run(() => editor.reorderSelection('front'))

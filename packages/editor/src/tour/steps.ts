@@ -52,7 +52,7 @@ export const STEPS: TourStep[] = [
         title: tm('积木栏'),
         body: tm('将积木从此处拖入工作区即可使用。标题显示当前对应的角色；点击其他工作区后，积木栏会随之切换。'),
         versus: tm('积木栏已从工作区中独立出来。如需保留原有方式，可切换至经典布局。'),
-        targets: () => groupOf('toolbox')
+        targets: () => groupOf('toolbox').filter(box => !box.classList.contains('is-given'))
     },
     {
         id: 'workspace',

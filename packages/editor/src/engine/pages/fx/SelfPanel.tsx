@@ -80,6 +80,7 @@ export const SelfPanel: React.FC<{
     const words = model.words?.(view);
     const cast = String(d.cast ?? 'auto');
     const mode = receiveMode(d);
+    const surface = String(d.surface ?? 'auto');
     // 灯随造型切换，暂时没出现在场景里的组仍要能调整。
     const weights = new Map<string, number>();
     if (Array.isArray(d.lightGroups)) {
@@ -141,11 +142,31 @@ export const SelfPanel: React.FC<{
                     <Num value={num(d, 'emission', 0)} min={0} max={400} hard={[0, 800]} suffix="%" disabled={readOnly}
                         onChange={v => set({emission: v}, 'emission')} />
                 </Row>
-                <Row label={t('法线强度')} {...state(['relief'])} title={t('侧光下的明暗起伏程度；有法线贴图时为贴图强度')}>
+                <Row label={t('表面')} fill {...state(['surface'])}
+                    title={t('平面只保留明暗。贴图只读法线贴图，缺图时按平面处理。浮雕从原图生成起伏。')}>
+                    <Segmented value={surface} disabled={readOnly} onChange={v => set({surface: v})}
+                        options={[{value: 'auto', label: t('自动')}, {value: 'flat', label: t('平面')},
+                            {value: 'normal', label: t('贴图')}, {value: 'bevel', label: t('浮雕')}]} />
+                </Row>
+                {surface !== 'flat' && <Row label={t('法线强度')} {...state(['relief'])} title={t('侧光下的明暗起伏程度；有法线贴图时为贴图强度')}>
                     <Num value={num(d, 'relief', 100)} min={0} max={300} suffix="%" disabled={readOnly}
                         onChange={v => set({relief: v}, 'relief')} />
-                </Row>
+                </Row>}
                 <More id="self-receive" summary={[t('接收阴影'), t('光照接收'), t('光源接收')].join(' · ')}>
+                    {surface !== 'flat' && (['bevel', 'specular'] as const).map(field => {
+                        const width = field === 'bevel';
+                        if (width && surface === 'normal') return null;
+                        const value = num(d, field, -1);
+                        return (
+                            <Row key={field} label={width ? t('自动浮雕宽度') : t('边缘高光')} {...state([field])}
+                                title={t('关闭时沿用场景设置，开启后可单独设为 0')}>
+                                <OnOff on={value >= 0} disabled={readOnly}
+                                    onChange={v => set({[field]: v ? (width ? 5 : 35) : -1})} />
+                                {value >= 0 && <Num value={value} min={0} max={width ? 64 : 400}
+                                    suffix={width ? '' : '%'} disabled={readOnly} onChange={v => set({[field]: v}, field)} />}
+                            </Row>
+                        );
+                    })}
                     <Row label={t('接收阴影')} fill {...state(['shadow'])}>
                         <Segmented
                             value={String(d.shadow ?? 'pixel')}

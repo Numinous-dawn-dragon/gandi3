@@ -169,6 +169,8 @@ export interface Settings {
      * toolboxWidth。
      */
     toolboxMode: ToolboxMode;
+    /** 独立积木栏：屏幕上没有工作区时只留标题，把地方让给编辑器（dock/paletteRoom.ts）。 */
+    toolboxGiveWay: boolean;
     /** 内置积木栏靠哪边。 */
     toolboxSide: 'left' | 'right';
     /** 内置积木栏的宽度，像素。折成分类条时不写回。布局带着它（dock/toolboxState）。 */
@@ -413,6 +415,7 @@ const DEFAULTS: Settings = {
     arrangeMode: 'smart',
     asyncAssets: false,
     toolboxMode: 'detached',
+    toolboxGiveWay: true,
     toolboxSide: 'left',
     toolboxWidth: TOOLBOX_WIDTH_DEFAULT,
     minimap: false,
@@ -491,6 +494,7 @@ const read = (): Settings => {
                 paintScaleStrokes: parsed.paintScaleStrokes === true,
                 paintShowAdvancedPath: parsed.paintShowAdvancedPath === true,
                 paintShowBoardToggle: parsed.paintShowBoardToggle === true,
+                toolboxGiveWay: parsed.toolboxGiveWay !== false,
                 dockedStageCollapseSide: parsed.dockedStageCollapseSide !== false,
                 lockedFloatTitlebar: parsed.lockedFloatTitlebar === true,
                 // 手改过 localStorage 的垃圾值不能让新建作品抛错：只留非空字符串，去重

@@ -1,7 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 110">
-  <rect width="160" height="110" fill="#e7e4ff" rx="12"/>
-  <rect x="22" y="13" width="116" height="84" rx="12" fill="#6652cd"/>
-  <path stroke="white" stroke-width="6" stroke-linecap="round" d="M38 29h35M38 47h84M38 62h38M38 78h38"/>
-  <rect x="90" y="59" width="36" height="22" rx="8" fill="#78f2cb"/>
-  <path fill="#242351" stroke="white" stroke-width="2" d="m110 69 5 26 6-10 13-1Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="372" viewBox="0 0 600 372">
+  <title>game-ui-cover</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8E78F7"/>
+      <stop offset="1" stop-color="#4A38A6"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E9E4FF"/>
+    </linearGradient>
+    <linearGradient id="btn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7CF0CB"/>
+      <stop offset="1" stop-color="#3FCFA4"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="372" fill="url(#bg)"/>
+  <circle cx="500" cy="60" r="170" fill="#FFFFFF" opacity=".07"/>
+  <circle cx="90" cy="340" r="140" fill="#000000" opacity=".1"/>
+  <rect x="190" y="62" width="246" height="38" rx="19" fill="#33257F"/>
+  <rect x="197" y="69" width="168" height="24" rx="12" fill="#FF6F7D"/>
+  <rect x="222" y="74" width="130" height="6" rx="3" fill="#FFFFFF" opacity=".4"/>
+  <path d="M188 116C152 94 148 70 162 59C173 51 184 56 188 65C192 56 203 51 214 59C228 70 224 94 188 116Z" fill="#FF6F7D" stroke="#FFFFFF" stroke-width="6" stroke-linejoin="round"/>
+  <rect x="150" y="138" width="300" height="134" rx="24" fill="#2A1D70" opacity=".28"/>
+  <rect x="150" y="130" width="300" height="134" rx="24" fill="url(#panel)"/>
+  <g fill="#CFC6FA">
+    <rect x="172" y="152" width="76" height="76" rx="16"/>
+    <rect x="262" y="152" width="76" height="76" rx="16"/>
+    <rect x="352" y="152" width="76" height="76" rx="16"/>
+  </g>
+  <circle cx="210" cy="190" r="24" fill="#F5A72E"/>
+  <circle cx="210" cy="187" r="22" fill="#FFCF4F"/>
+  <rect x="205" y="176" width="10" height="22" rx="5" fill="#F5A72E"/>
+  <path d="M284 170H316L328 185L300 217L272 185Z" fill="#4F9BF5"/>
+  <path d="M284 170H316L310 185H290Z" fill="#A5D2FF"/>
+  <path d="M290 185H310L300 217Z" fill="#7BB9FC"/>
+  <path d="M382 166H398V181A21 21 0 1 1 382 181Z" fill="#FFFFFF"/>
+  <path d="M371 196H409A19 19 0 0 1 371 196Z" fill="#FF6FA0"/>
+  <rect x="379" y="161" width="22" height="9" rx="4" fill="#B9854E"/>
+  <rect x="212" y="246" width="176" height="64" rx="32" fill="#23907A"/>
+  <rect x="212" y="238" width="176" height="64" rx="32" fill="url(#btn)"/>
+  <path d="M290 256V284L314 270Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M362 270L374 326L388 306L412 304Z" fill="#FFFFFF" stroke="#2A1D70" stroke-width="7" stroke-linejoin="round"/>
 </svg>

@@ -143,7 +143,7 @@ const normalizedFilters = (options: FileFilters) => {
         return [...new Set(value)].sort(compare);
     };
     const kinds = options.kind === undefined ? [] : Array.isArray(options.kind) ? [...new Set(options.kind)].sort(compare) : [options.kind];
-    const allowed = ['blocks', 'code', 'script', 'variables', 'svg', 'png', 'pixels', 'audio', 'score',
+    const allowed = ['blocks', 'code', 'script', 'variables', 'svg', 'png', 'pixels', 'solid', 'audio', 'font', 'score',
         'overview', 'guide', 'sprite', 'order', 'rig', 'library', 'folder', 'test', 'scene'];
     if (kinds.some(kind => !allowed.includes(kind))) fail('Invalid file kind');
     const filter = {glob: options.glob ?? '**', include: patterns(options.include), exclude: patterns(options.exclude),
@@ -326,7 +326,7 @@ export const searchFiles = async (files: FileQuerySource, options: SearchFilesOp
         await breathe();
         files.assertCurrent();
         const skip = (reason: SkippedFile['reason']) => {skipped.push({id: file.id, path: file.path, reason});};
-        if (file.kind === 'png' || file.kind === 'audio') {skip('binary'); continue;}
+        if (file.kind === 'png' || file.kind === 'audio' || file.kind === 'font') {skip('binary'); continue;}
         if (scannedChars >= FILE_QUERY_LIMITS.scanChars) {skip('scan-budget'); incomplete = true; continue;}
         let raw: ReturnType<FileSource['get']>;
         let value: string | Uint8Array;
@@ -420,7 +420,7 @@ export const readFileLines = async (files: FileQuerySource, options: ReadFileLin
     if (entries.length !== 1) throw new FileError('E_AMBIGUOUS', 'Ambiguous virtual path; use ID', options.ref);
     const {source, file} = entries[0];
     if (options.expectedRev !== undefined && options.expectedRev !== file.rev) throw new FileError('E_QUERY_CHANGED', 'Read revision changed');
-    if (file.kind === 'png' || file.kind === 'audio') throw new FileError('E_ENCODING', 'Line range requires text');
+    if (file.kind === 'png' || file.kind === 'audio' || file.kind === 'font') throw new FileError('E_ENCODING', 'Line range requires text');
     const content = await source.get(); files.assertCurrent();
     if (typeof content !== 'string') throw new FileError('E_ENCODING', 'Line range requires text');
     if (content.length > FILE_QUERY_LIMITS.fileChars) throw new FileError('E_QUERY_LIMIT', 'File exceeds bounded line reader');

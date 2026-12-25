@@ -2,6 +2,7 @@ import type {BlockSpec, Schema, VariadicGroup, VariadicSlot} from './compiler';
 import coreSchema from './core-schema.json';
 import {CORE_VARIADIC} from './dynamic';
 import {applyMoreDataTypesSchema} from './sugar/moreDataTypes';
+import {variantText} from '../blocks/variantSearch';
 
 interface BlockDefinition {
     inputList: Array<{
@@ -36,6 +37,8 @@ interface BlockLibrary {
 
 interface ExtensionBlock {
     opcode: string;
+    variantGroup?: unknown;
+    variantText?: string;
     blockType?: string;
     text?: string;
     arguments?: Record<string, {type?: string; defaultValue?: unknown; menu?: string; shadowType?: string}>;
@@ -53,7 +56,7 @@ export interface ExtensionInfo {
     blocks: ExtensionBlock[];
     menus?: Record<string, Array<string | [string, string] | {text: string; value: unknown}> |
         {items: Array<string | [string, string] | {text: string; value: unknown}> | string;
-            acceptReporters?: boolean} | string>;
+            acceptReporters?: boolean; isTypeable?: boolean} | string>;
 }
 
 const classify = (block: BlockDefinition): BlockSpec['shape'] => {
@@ -234,7 +237,7 @@ export const exportSchema = (library: BlockLibrary, extensions: ExtensionInfo[] 
         }
     }
     for (const extension of extensions) {
-        const menuValues = (menuName: string): {menu: {acceptReporters?: boolean} | null; values: unknown[] | null;
+        const menuValues = (menuName: string): {menu: {acceptReporters?: boolean; isTypeable?: boolean} | null; values: unknown[] | null;
             options: string[] | undefined} => {
             const rawMenu = extension.menus?.[menuName];
             const menu = rawMenu && !Array.isArray(rawMenu) && typeof rawMenu === 'object' ? rawMenu : null;
@@ -244,10 +247,14 @@ export const exportSchema = (library: BlockLibrary, extensions: ExtensionInfo[] 
             return {menu, values, options};
         };
         const registerMenuShadow = (menuName: string): void => {
-            const {values, options} = menuValues(menuName);
-            result[`${extension.id}_menu_${menuName}`] ??= {shape: 'shadow', inputs: {},
+            const {menu, values, options} = menuValues(menuName);
+            const opcode = `${extension.id}_menu_${menuName}`;
+            result[opcode] ??= {shape: 'shadow', inputs: {},
                 fields: {[menuName]: {...(options ? {options} : {}), ...(!values ? {dynamicOptions: true} : {})}},
                 category: extension.id, extension: {id: extension.id, version: extension.version, url: extension.url}};
+            // Blockly 已注册的可输入菜单也可能枚举出 [] 或某个角色的一小部分选项。
+            // 它们只是输入建议，不能限制手填键、变量名、空值或 CLI 随后写入的资源路径。
+            if (menu?.isTypeable && menu.acceptReporters) result[opcode].fields[menuName] = {};
         };
         for (const block of extension.blocks) {
             if (!block || typeof block.opcode !== 'string') continue;
@@ -361,7 +368,9 @@ export const exportSchema = (library: BlockLibrary, extensions: ExtensionInfo[] 
                 inputs[name] = {type: 'stack'};
                 parameters.push(name);
             }
+            const variant = variantText(block.opcode, block.variantGroup, block.variantText);
             result[opcode] = {shape, inputs, fields, parameters, category: extension.id,
+                ...(variant ? {variant} : {}),
                 ...(block.branchCount ? {branchCount: block.branchCount} : {}),
                 ...(typeof block.lambdaInput === 'string' && inputs[block.lambdaInput] ? {lambda: block.lambdaInput} : {}),
                 ...(variadic.length ? {variadic} : {}),

@@ -283,6 +283,14 @@ export const attachStageInput = (
         ];
     };
 
+    /** 同上，但相机动过、斜着看时换成世界里的位置：角色的坐标是世界坐标。 */
+    const toWorld = (x: number, y: number): [number, number] => {
+        const [sx, sy] = toScratch(x, y);
+        const camera = (vm.runtime as Any).camera;
+        const spot = camera?.active ? camera.toWorld(sx, -sy) : null;
+        return spot ? [spot.x, -spot.y] : [sx, sy];
+    };
+
     const positionDragCanvas = (x: number, y: number): void => {
         dragCanvas.style.transform = `translate(${x}px, ${y}px)`;
     };
@@ -378,10 +386,12 @@ export const attachStageInput = (
         if (!editorStyle && !target.draggable) {
             return;
         }
+        // 斜着看时提起来的那张平面图对不上，改让角色自己跟着走
+        if (renderer()?.camera?.tilted) editorStyle = false;
         // Dragging always brings the target to the front.
         target.goToFront();
 
-        const [mouseX, mouseY] = toScratch(x, y);
+        const [mouseX, mouseY] = toWorld(x, y);
         dragOffset = [target.x - mouseX, -(target.y + mouseY)];
         vm.startDrag(targetId);
         dragging = true;
@@ -405,7 +415,7 @@ export const attachStageInput = (
 
     /** Where a sprite held at this point belongs, in project coordinates. */
     const draggedTo = (x: number, y: number): {x: number; y: number} => {
-        const [spriteX, spriteY] = toScratch(x, y);
+        const [spriteX, spriteY] = toWorld(x, y);
         return {x: spriteX + dragOffset[0], y: -(spriteY + dragOffset[1])};
     };
 
@@ -500,8 +510,11 @@ export const attachStageInput = (
         }
         const at: [number, number] = point;
 
-        if (!mouseDown && !('touches' in e) &&
-            gameUI()?.pointer('move', at[0] / rect.width, at[1] / rect.height)) return;
+        // UI owns clicks and drags, but pointer position is also a sensor input
+        // (e.g. a radial menu opened by a key). Keep updating it over controls.
+        if (!mouseDown && !('touches' in e)) {
+            gameUI()?.pointer('move', at[0] / rect.width, at[1] / rect.height);
+        }
         if (mouseDown && !dragging && mouseDownPosition) {
             const distance = Math.sqrt(
                 Math.pow(at[0] - mouseDownPosition[0], 2) +
@@ -534,15 +547,15 @@ export const attachStageInput = (
         });
     };
 
-    /*
-     * 作品里用了「按下鼠标 [右键]?」，舞台上的右键就归作品：不弹浏览器的右键菜单，
-     * 不然右键一按就被菜单吃掉，松手的事件也回不来。用没用到由 VM 记着（积木第一次
-     * 求值时置上 usesRightClickDown），没用到的作品右键照旧。
-     */
+    // Keep the browser menu for projects that use neither the mouse reporter
+    // nor an active right-button action. A click can change groups before mouseup.
+    let rightButtonClaimed = false;
     const onContextMenu = (e: MouseEvent): void => {
-        if (vm.runtime.ioDevices?.mouse?.usesRightClickDown) {
+        if (vm.runtime.ioDevices?.mouse?.usesRightClickDown || rightButtonClaimed ||
+            vm.runtime.input?.usesMouseButton?.(2)) {
             e.preventDefault();
         }
+        rightButtonClaimed = false;
     };
 
     const onMouseUp = (e: MouseEvent | TouchEvent): void => {
@@ -608,6 +621,7 @@ export const attachStageInput = (
             if (gameUI()?.field == null) (doc.activeElement as HTMLElement | null)?.blur?.();
             return;
         }
+        rightButtonClaimed = !touch && mouse.button === 2 && !!vm.runtime.input?.usesMouseButton?.(2);
         if (!touch && vm.runtime.input?.active) guardMouseNavigation(mouse);
         if (mouse.button === 0 || touch) {
             mouseDownTimeout = win.setTimeout(() => startDrag(at[0], at[1]), DRAG_HOLD);

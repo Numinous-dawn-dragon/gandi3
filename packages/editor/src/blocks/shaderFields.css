@@ -1,0 +1,63 @@
+.gandi-shader-value {
+    box-sizing: border-box;
+    width: min(308px, 80vw);
+    padding: 12px;
+    display: grid;
+    gap: 12px;
+    background: var(--g-panel-solid, var(--g-panel));
+    color: var(--g-text);
+    font: 13px/1.45 var(--g-font, sans-serif);
+}
+.gandi-shader-value strong, .gandi-shader-entry, .gandi-shader-vector {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+.gandi-shader-value code, .gandi-shader-vector label {
+    color: var(--g-text-secondary, var(--g-text));
+    font-size: 11px;
+    font-weight: 500;
+}
+.gandi-shader-vector label {
+    flex: 1;
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+.gandi-shader-value input, .gandi-shader-value button {
+    box-sizing: border-box;
+    font: inherit;
+    color: inherit;
+    height: 30px;
+    background: transparent;
+    padding: 0 8px;
+    border: 1px solid var(--g-line);
+    border-radius: 6px;
+}
+.gandi-shader-value input {
+    min-width: 0;
+    width: 100%;
+    font-variant-numeric: tabular-nums;
+    user-select: text;
+    background: color-mix(in srgb, var(--g-text) 4%, transparent);
+}
+.gandi-shader-vector input { color: var(--g-text); font-size: 13px; }
+.gandi-shader-value input:focus { outline: 1px solid var(--g-accent); }
+.gandi-shader-value button { cursor: pointer; flex: none; }
+.gandi-shader-value button:hover { background: color-mix(in srgb, var(--g-accent) 14%, transparent); }
+.gandi-shader-value button[type=submit] { color: white; background: var(--g-accent); }
+.gandi-shader-textures {
+    display: grid;
+    overflow: auto;
+    max-height: 180px;
+    overscroll-behavior: contain;
+}
+.gandi-shader-textures button {
+    text-align: start;
+    border: none;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+}
+.gandi-shader-textures button[aria-pressed=true] { color: var(--g-accent); }

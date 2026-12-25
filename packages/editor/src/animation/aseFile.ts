@@ -10,7 +10,7 @@
  * 组的可见性和不透明度会乘到里面每一层上。
  */
 
-import {t} from '@/i18n';
+import {t} from '@/i18n/core';
 import type {AseDoc, AseFrame, AseTag} from './importers';
 
 export interface AseCel {
@@ -33,11 +33,25 @@ export interface AseLayer {
     opacity: number;
     blend: number;
     group: boolean;
+    /** 套在几层组里，最外面是 0。组的后面紧跟着它里面的层。 */
+    level: number;
+    /** 只看自己：显示着吗、不透明度。 */
+    shown: boolean;
+    strength: number;
+    locked: boolean;
+    /** 瓦片图层；格子里是展开后的像素。 */
+    tiles: boolean;
 }
 
 export interface AseFile {
     width: number;
     height: number;
+    /** 索引颜色的文件。 */
+    indexed: boolean;
+    /** #rrggbb，不含索引颜色里当透明用的那一格。文件里没写就是空的。 */
+    palette: string[];
+    /** 组先自己合成好再叠到下面；不然组里的混合模式直接作用到组下面。 */
+    isolated: boolean;
     layers: AseLayer[];
     frames: Array<{duration: number; cels: AseCel[]}>;
     tags: AseTag[];
@@ -45,11 +59,39 @@ export interface AseFile {
 
 const DIRECTIONS = ['forward', 'reverse', 'pingpong', 'pingpong_reverse'];
 
-/** zlib 解压。浏览器和 Node 18+ 都有 DecompressionStream（'deflate' 就是带 zlib 头的那种）。 */
-const inflate = async (data: Uint8Array): Promise<Uint8Array> => {
-    const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+/**
+ * zlib 解压。浏览器和 Node 18+ 都有 DecompressionStream（'deflate' 就是带 zlib 头的那种）。
+ * 只要 size 那么多，多出来的不解：几 KB 的坏文件可以解出好几个 GB。
+ */
+const inflate = async (data: Uint8Array, size: number): Promise<Uint8Array> => {
+    if (size > MAX_BYTES) {
+        throw new Error(t('Aseprite 文件的画面太大'));
+    }
+    const reader = new Blob([data as BlobPart]).stream()
+        .pipeThrough(new DecompressionStream('deflate') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>).getReader();
+    let out = new Uint8Array(Math.min(size, 1 << 16));
+    let at = 0;
+    while (at < size) {
+        const {done, value} = await reader.read().catch(() => {
+            throw new Error(t('Aseprite 文件不完整'));
+        });
+        if (done) {
+            break;
+        }
+        const part = value.subarray(0, size - at);
+        if (at + part.length > out.length) {
+            const wider = new Uint8Array(Math.min(size, Math.max(out.length * 2, at + part.length)));
+            wider.set(out);
+            out = wider;
+        }
+        out.set(part, at);
+        at += part.length;
+    }
+    void reader.cancel().catch(() => undefined);
+    return out.subarray(0, at);
 };
+/** 一格解开后最多这么大，整个文件最多四倍。 */
+const MAX_BYTES = 1024 * 1024 * 1024;
 
 class Reader {
     view: DataView;
@@ -181,6 +223,16 @@ export const parseAseFile = async (input: Uint8Array | ArrayBuffer): Promise<Ase
 
     const palette = new Uint8ClampedArray(256 * 4);
     let newPalette = false;
+    let colours = 0;
+    let spent = 0;
+    const unzip = async (data: Uint8Array, size: number): Promise<Uint8Array> => {
+        const out = await inflate(data, size);
+        spent += out.length * 32 / depth;
+        if (spent > MAX_BYTES * 4) {
+            throw new Error(t('Aseprite 文件的画面太大'));
+        }
+        return out;
+    };
     const layers: RawLayer[] = [];
     const tilesets = new Map<number, Tileset>();
     const tags: AseTag[] = [];
@@ -220,10 +272,11 @@ export const parseAseFile = async (input: Uint8Array | ArrayBuffer): Promise<Ase
                         palette[(k * 4) + 2] = Math.round(r.byte() * scale);
                         palette[(k * 4) + 3] = 255;
                     }
+                    colours = Math.max(colours, k);
                 }
             } else if (type === 0x2019) {
                 newPalette = true;
-                r.skip(4);
+                colours = Math.min(256, r.dword());
                 const first = r.dword();
                 const last = r.dword();
                 r.skip(8);
@@ -264,7 +317,7 @@ export const parseAseFile = async (input: Uint8Array | ArrayBuffer): Promise<Ase
                 } else if (celType === 2) {
                     const w = r.word();
                     const h = r.word();
-                    cel.image = {w, h, pixels: await inflate(r.take(end - r.pos))};
+                    cel.image = {w, h, pixels: await unzip(r.take(end - r.pos), w * h * depth / 8)};
                 } else if (celType === 3) {
                     const w = r.word();
                     const h = r.word();
@@ -274,7 +327,7 @@ export const parseAseFile = async (input: Uint8Array | ArrayBuffer): Promise<Ase
                     const yflip = r.dword();
                     const dflip = r.dword();
                     r.skip(10);
-                    cel.tiles = {w, h, bits, mask, xflip, yflip, dflip, data: await inflate(r.take(end - r.pos))};
+                    cel.tiles = {w, h, bits, mask, xflip, yflip, dflip, data: await unzip(r.take(end - r.pos), w * h * bits / 8)};
                 }
                 cels.push(cel);
             } else if (type === 0x2018) {
@@ -301,7 +354,7 @@ export const parseAseFile = async (input: Uint8Array | ArrayBuffer): Promise<Ase
                 }
                 let pixels: Uint8Array | null = null;
                 if (tsFlags & 2) {
-                    pixels = await inflate(r.take(r.dword()));
+                    pixels = await unzip(r.take(r.dword()), tw * th * count * depth / 8);
                 }
                 tilesets.set(id, {tw, th, count, pixels});
             }
@@ -319,21 +372,30 @@ export const parseAseFile = async (input: Uint8Array | ArrayBuffer): Promise<Ase
     const out: AseLayer[] = [];
     const stack: AseLayer[] = [];
     for (const l of layers) {
-        stack.length = Math.min(stack.length, l.level);
+        // 只能比上一层深一级；坏文件里跳着写的压回来
+        l.level = Math.min(l.level, stack.length);
+        stack.length = l.level;
         const parent = stack[l.level - 1];
         const self: AseLayer = {
             name: l.name,
             visible: (l.flags & 1) !== 0 && (l.flags & 64) === 0 && (parent ? parent.visible : true),
             opacity: (l.opacity / 255) * (parent ? parent.opacity : 1),
             blend: l.blend,
-            group: l.type === 1
+            group: l.type === 1,
+            level: l.level,
+            shown: (l.flags & 1) !== 0 && (l.flags & 64) === 0,
+            strength: l.opacity / 255,
+            locked: (l.flags & 2) === 0,
+            tiles: l.type === 2
         };
         out.push(self);
-        stack[l.level] = self;
+        if (self.group) {
+            stack[l.level] = self;
+        }
     }
 
     const bpp = depth / 8;
-    const decode = (raw: RawCel): AseCel | null => {
+    const unpack = (raw: RawCel): AseCel | null => {
         const layer = layers[raw.layer];
         if (!layer) {
             return null;
@@ -356,6 +418,9 @@ export const parseAseFile = async (input: Uint8Array | ArrayBuffer): Promise<Ase
             const sheet = toRgba(ts.pixels, ts.tw * ts.th * ts.count, depth, palette, transparent, keepIndex);
             const pw = w * ts.tw;
             const ph = h * ts.th;
+            if (pw * ph * 4 > MAX_BYTES || ts.pixels.length < ts.tw * ts.th * ts.count * bpp) {
+                return null;
+            }
             const rgba = new Uint8ClampedArray(pw * ph * 4);
             const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
             const step = bits / 8;
@@ -395,6 +460,17 @@ export const parseAseFile = async (input: Uint8Array | ArrayBuffer): Promise<Ase
         return null;
     };
 
+    // 链接的帧共用同一份：几百帧不动的背景只占一份内存
+    const seen = new Map<RawCel, AseCel | null>();
+    const decode = (raw: RawCel): AseCel | null => {
+        let cel = seen.get(raw);
+        if (cel === undefined) {
+            cel = unpack(raw);
+            seen.set(raw, cel);
+        }
+        return cel;
+    };
+
     const frames: AseFile['frames'] = [];
     for (const raw of rawFrames) {
         const cels: AseCel[] = [];
@@ -413,7 +489,11 @@ export const parseAseFile = async (input: Uint8Array | ArrayBuffer): Promise<Ase
         cels.sort((a, b) => ((a.layer + a.z) - (b.layer + b.z)) || (a.z - b.z));
         frames.push({duration: raw.duration, cels});
     }
-    return {width, height, layers: out, frames, tags};
+    const swatches = Array.from({length: colours}, (_, i) => i).filter(i => depth !== 8 || i !== transparent)
+        .map(i => `#${[0, 1, 2].map(c => palette[(i * 4) + c].toString(16).padStart(2, '0')).join('')}`);
+    return {
+        width, height, layers: out, frames, tags, indexed: depth === 8, palette: [...new Set(swatches)], isolated: groupOpacityValid
+    };
 };
 
 /** 精灵图怎么排：尽量方，宽不超过画布上限。 */

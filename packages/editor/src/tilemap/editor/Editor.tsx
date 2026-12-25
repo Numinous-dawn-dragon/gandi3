@@ -13,8 +13,9 @@ import {
 import {redo, undo} from '../edit';
 import MapView, {type HoverInfo, type MapViewOptions} from '../MapView';
 import {removeObjectOp, removeTilesetOp, updateLayerOp} from '../ops';
+import {cancelStroke, isStroking} from '../pixels';
 import {sessionOf, update, useSession, type Session, type Tool} from '../session';
-import {clearSelection, flipSelection, liftSelection, paintable, savePattern} from './actions';
+import {clearSelection, flipSelection, liftSelection, openInPaint, paintable, savePattern} from './actions';
 import Inspector, {resolveInspect} from './Inspector';
 import Layers from './Layers';
 import MapStrip from './MapStrip';
@@ -142,6 +143,8 @@ const Editor: React.FC<{
     const inspect = resolveInspect(store, map, ui.inspect);
     const sideOpen = narrow ? narrowOpen : prefs.sideOpen;
     const blocked = readOnly || (!ui.markers && !ui.setup && !paintable(layer));
+    const noPixels = readOnly ? t('没有编辑权限') : !canEdit('edit.costumes') ? t('没有编辑造型的权限') :
+        map.orientation === 'ortho' ? '' : t('画像素只支持方格地图');
     const say = (text: string, action?: {label: string; run: () => void}): void => {
         window.clearTimeout(flashTimer.current);
         setFlash({text, action});
@@ -157,7 +160,12 @@ const Editor: React.FC<{
         content: ui.content === 'terrain' && flat ? 'terrain' : ui.content === 'tint' ? 'tint' : 'tiles',
         markTool: ui.markTool,
         markSprite: ui.markSprite,
-        hideMarkers: ui.hideMarkers
+        hideMarkers: ui.hideMarkers,
+        pixel: noPixels ? undefined : {
+            pen: {colour: ui.pixelColour, size: ui.pixelSize, erase: ui.pixelErase},
+            onColour: pixelColour => setUi(spriteId, {pixelColour, pixelErase: false}),
+            say: ({text, paint}) => say(text, paint && {label: t('在画板中绘制'), run: () => openInPaint(target, paint)})
+        }
     };
     // 被卡片挡住的边：「看整张地图」把地图放进剩下那一块的正中
     const insets = {
@@ -217,6 +225,13 @@ const Editor: React.FC<{
         if (ui.markers || ui.tool === 'picker' || ui.tool === 'select') {
             return;
         }
+        if (ui.tool === 'pixel') {
+            // 改的是图不是地图：图层锁着、是规则层都不碍事
+            if (noPixels || !layer) {
+                say(noPixels || t('请先添加图层'));
+            }
+            return;
+        }
         if (!layer) {
             say(t('请先添加图层'));
         } else if (layer.locked) {
@@ -228,6 +243,8 @@ const Editor: React.FC<{
             say(t('「{name}」为规则层，将根据「{source}」自动铺设', {
                 name: layer.name, source: map.layers.find(item => item.id === layer.auto?.source)?.name ?? ''
             }));
+        } else if (!blocked) {
+            return;
         } else if (ui.content === 'terrain' && flat && !held) {
             say(t('尚无地形'));
         } else if (ui.content === 'tint' && session.tintIndex === 0 && (store.tints ?? []).length === 0) {
@@ -255,6 +272,11 @@ const Editor: React.FC<{
             e.preventDefault();
             e.stopPropagation();
         };
+        if (isStroking() && (key === 'escape' || (ctrl && key === 'z'))) {
+            cancelStroke();
+            done();
+            return;
+        }
         if (key === 'escape') {
             if (session.selection) {
                 update(spriteId, {selection: null});
@@ -315,6 +337,8 @@ const Editor: React.FC<{
                 setUi(spriteId, {setupTool: 'collide'});
             } else if (key === 't') {
                 setUi(spriteId, {setupTool: 'tag'});
+            } else if (key === 'p') {
+                setUi(spriteId, {setupTool: 'property'});
             } else if (key === 'g') {
                 setUi(spriteId, {setupTool: 'span'});
             } else {
@@ -359,6 +383,8 @@ const Editor: React.FC<{
             setUi(spriteId, {tool: 'bucket'});
         } else if (key === 'e') {
             setUi(spriteId, {tool: 'eraser'});
+        } else if (key === 'p') {
+            setUi(spriteId, {tool: 'pixel'});
         } else if (key === 'i') {
             setUi(spriteId, {tool: 'picker'});
         } else if (key === 'v') {
@@ -404,9 +430,9 @@ const Editor: React.FC<{
     const lane = (
         <div className="p2-lane">
             <div className="p2-toolbar">
-                <Tools spriteId={spriteId} session={session} ui={ui} blocked={blocked} />
+                <Tools spriteId={spriteId} session={session} ui={ui} blocked={blocked} noPixels={noPixels} />
                 <ToolOptions
-                    spriteId={spriteId} target={target} store={store} map={map} session={session} ui={ui} readOnly={readOnly}
+                    spriteId={spriteId} target={target} store={store} map={map} session={session} ui={ui} readOnly={readOnly} tileset={tileset}
                     setupTerrain={tileset?.terrains.find(item => item.id === ui.setupTerrain) ?? null}
                     selection={selection}
                 />
@@ -436,7 +462,7 @@ const Editor: React.FC<{
             ref={rootEl}
             tabIndex={0}
             onKeyDown={onKeyDown}
-            onPointerDownCapture={blocked ? explain : undefined}
+            onPointerDownCapture={blocked || noPixels ? explain : undefined}
         >
             <MapView
                 spriteId={spriteId}

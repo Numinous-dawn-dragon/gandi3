@@ -570,7 +570,8 @@ export const registerDslServices = (monaco: Monaco, language: string): void => {
             for (const item of context.signatures) {
                 if (member && !item.name.startsWith(prefix.slice(0, prefix.lastIndexOf('.') + 1))) continue;
                 const suggestion: languages.CompletionItem = {label: item.name, kind: monaco.languages.CompletionItemKind.Function, range: callRange,
-                    detail: item.label, documentation: markdown(schemaText(item)), filterText: `${item.name} ${schemaText(item)}`,
+                    detail: item.label, documentation: markdown(schemaText(item)),
+                    filterText: [item.name, schemaText(item), item.spec?.variant?.label, item.spec?.variant?.text].filter(Boolean).join(' '),
                     insertText: snippet(item), insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet};
                 completionBlocks.set(suggestion, item);
                 suggestions.push(suggestion);

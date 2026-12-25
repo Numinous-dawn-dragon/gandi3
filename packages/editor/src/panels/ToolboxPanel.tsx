@@ -983,7 +983,9 @@ const ToolboxPanel: React.FC<{
         const toolbox = ws.getToolbox?.();
         const wasOpen = toolbox?.getSelectedCategoryId?.();
         // 就是 buildToolboxXml()，拆成两步是为了留下没折叠的那一份给 refold 和搜索用。
-        const arranged = withPalette(ws, () => buildArrangedToolboxXml());
+        const wanted = queryNow.current.trim();
+        const searching = !!wanted && layoutNow.current === 'grid';
+        const arranged = withPalette(ws, () => buildArrangedToolboxXml(searching));
         lastArranged.current = arranged;
         const xml = applyFoldGroups(arranged);
         /*
@@ -993,12 +995,11 @@ const ToolboxPanel: React.FC<{
          * 这一步要为每个 opcode 造一块（无渲染的）积木读它的文字，几百毫秒的事，
          * 摊在积木栏重建里没人察觉，放在 onChange 里就是每敲一个字卡一下。
          */
-        const wanted = queryNow.current.trim();
         let showing = xml;
-        if (wanted && layoutNow.current === 'grid') {
+        if (searching) {
             // 搜的是没折叠过的那一份：折起来的组只是没铺出来，不是没有。
             const all = arranged;
-            indexToolbox(all, locale);
+            indexToolbox(all, locale, (engine.vm.runtime as Any)._blockInfo);
             const found = searchToolbox(all, wanted, categoryInk());
             if (found) {
                 showing = found.xml;

@@ -43,6 +43,8 @@ export const createCollisionPage = deps => {
      * 额外加一块。作者点左栏某一张造型就切到那一张。id 为 null 表示「当前造型所属的那一组」。
      */
     let scope = {kind: 'group', id: null};
+    /** scope 是在哪个角色上选的：换了角色，上一个角色的造型名、文件夹在这边没有意义。 */
+    let scopeOf = null;
     /** 手上拿着哪种形状（null = 选择工具，'area' = 圈选区）。画布上拖出来的就是这一种。 */
     let pending = null;
     /** 圈出来的那一块（本地坐标）；null = 整张造型。 */
@@ -68,6 +70,13 @@ export const createCollisionPage = deps => {
     /** 现在编辑的是哪一层（把「跟着当前造型」展开成具体那一张）。 */
     const scopeNow = () => {
         const a = api();
+        // 换角色时这一页不重新挂，只是 target 换了，所以在读的时候认
+        const targetId = a?.target?.id ?? null;
+        if (targetId && scopeOf !== targetId) {
+            scopeOf = targetId;
+            scope = {kind: 'group', id: null};
+            area = null;
+        }
         if (scope.kind === 'group') {
             // id 没指定就是「当前造型属于哪一组」—— 宿主算好的那个物体 id 就是答案
             return {kind: 'group', id: scope.id ?? (a?.object?.id ?? '')};
@@ -215,6 +224,7 @@ export const createCollisionPage = deps => {
         scope: scopeNow,
         setScope: next => {
             scope = next;
+            scopeOf = api()?.target?.id ?? null;
             paint();
             mounted?.refresh?.();
         },

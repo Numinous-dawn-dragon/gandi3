@@ -15,6 +15,9 @@
  * - `.` 固定是全透明；别的字符随意，色板里写明就行。颜色写 #rrggbb 或 #rrggbbaa。
  * - 头一行的 scale（一格占几个舞台单位）和 rotation center（按格子计）可以改；不写 scale 就是 1，\n *   不写旋转中心就按原来的，新建时按底边中点。
  *
+ * 有图层的像素画，每层一段，写在前面的在上面；分隔行上写名字和设置（都可省）：
+ *   --- layer "hat"; opacity 0.5; blend multiply; clip; hidden
+ *
  * 纯函数，不依赖浏览器：编码 PNG 自己写（zlib 的 stored 块 + CRC），测试在 Node 里跑。
  */
 
@@ -40,6 +43,35 @@ export interface PixelMeta {
     palette?: Map<string, string>;
 }
 
+export interface PixelLayer {
+    name: string;
+    image: PixelImage;
+    opacity: number;
+    blend: string;
+    /** 只画在下面那层有东西的地方 */
+    clip: boolean;
+    visible: boolean;
+}
+
+const layerLine = (layer: PixelLayer): string => [`--- layer ${JSON.stringify(layer.name)}`,
+    ...(layer.opacity < 1 ? [`opacity ${round(layer.opacity)}`] : []), ...(layer.blend === 'normal' ? [] : [`blend ${layer.blend}`]),
+    ...(layer.clip ? ['clip'] : []), ...(layer.visible ? [] : ['hidden'])].join('; ');
+
+const parseLayerLine = (text: string, line: number): Omit<PixelLayer, 'image'> | null => {
+    const match = /^--- layer ("(?:[^"\\]|\\.)*")(.*)$/.exec(text);
+    if (!match) return null;
+    const layer = {name: String(JSON.parse(match[1])).slice(0, 200), opacity: 1, blend: 'normal', clip: false, visible: true};
+    for (const part of match[2].split(';').map(item => item.trim()).filter(Boolean)) {
+        const [key, value] = part.split(/\s+/);
+        if (key === 'opacity' && Number(value) >= 0 && Number(value) <= 1) layer.opacity = Number(value);
+        else if (key === 'blend' && value) layer.blend = value;
+        else if (key === 'clip') layer.clip = true;
+        else if (key === 'hidden') layer.visible = false;
+        else throw new PixelSyntaxError(`unknown layer setting "${part}" (known: opacity 0..1, blend NAME, clip, hidden)`, line);
+    }
+    return layer;
+};
+
 const hex2 = (n: number): string => n.toString(16).padStart(2, '0');
 
 const colourKey = (data: Uint8ClampedArray, i: number): string =>
@@ -47,12 +79,15 @@ const colourKey = (data: Uint8ClampedArray, i: number): string =>
         `#${hex2(data[i])}${hex2(data[i + 1])}${hex2(data[i + 2])}${data[i + 3] === 255 ? '' : hex2(data[i + 3])}`;
 
 /** 位图 → 字符画；颜色太多返回 null（调用方把文件标成只读并说明原因） */
-export const toPixelText = (image: PixelImage, meta: PixelMeta = {}): {text: string; colours: number} | {text: null; colours: number} => {
-    const {width, height, data} = image;
+export const toPixelText = (image: PixelImage, meta: PixelMeta = {}, layers?: PixelLayer[]):
+    {text: string; colours: number} | {text: null; colours: number} => {
+    const {width, height} = image;
     const counts = new Map<string, number>();
-    for (let i = 0; i < data.length; i += 4) {
-        const key = colourKey(data, i);
-        counts.set(key, (counts.get(key) ?? 0) + 1);
+    for (const {data} of layers?.map(layer => layer.image) ?? [image]) {
+        for (let i = 0; i < data.length; i += 4) {
+            const key = colourKey(data, i);
+            counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
     }
     const colours = [...counts.keys()].filter(key => key !== 'transparent');
     if (colours.length > MAX_COLOURS) return {text: null, colours: colours.length};
@@ -66,20 +101,18 @@ export const toPixelText = (image: PixelImage, meta: PixelMeta = {}): {text: str
     }
     const free = SYMBOLS.filter(symbol => !used.has(symbol));
     for (const colour of colours) if (!symbolOf.has(colour)) symbolOf.set(colour, free.shift()!);
-    const rows: string[] = [];
-    for (let y = 0; y < height; y++) {
+    const rowsOf = ({data}: PixelImage): string[] => Array.from({length: height}, (_, y) => {
         let row = '';
         for (let x = 0; x < width; x++) row += symbolOf.get(colourKey(data, (y * width + x) * 4));
-        rows.push(row);
-    }
+        return row;
+    });
     const [cx, cy] = meta.rotationCenter ?? [width / 2, height];
     const text = [
         `# ${width}×${height} pixels; scale ${meta.scale ?? 1}; rotation center ${round(cx)},${round(cy)}`,
         'palette:',
         '  . = transparent',
         ...colours.map(colour => `  ${symbolOf.get(colour)} = ${colour}`),
-        '---',
-        ...rows
+        ...(layers ? layers.flatMap(layer => [layerLine(layer), ...rowsOf(layer.image)]) : ['---', ...rowsOf(image)])
     ].join('\n') + '\n';
     return {text, colours: colours.length};
 };
@@ -92,8 +125,8 @@ export class PixelSyntaxError extends Error {
     }
 }
 
-/** 字符画 → 位图 + 头一行里的旋转中心 */
-export const parsePixelText = (text: string): {image: PixelImage; meta: PixelMeta} => {
+/** 字符画 → 位图 + 头一行里的旋转中心。写了图层时 layers 是各层，image 只用来看尺寸。 */
+export const parsePixelText = (text: string): {image: PixelImage; meta: PixelMeta; layers?: PixelLayer[]} => {
     const lines = text.replace(/\r\n?/g, '\n').split('\n');
     const meta: PixelMeta = {};
     const palette = new Map<string, [number, number, number, number]>([['.', [0, 0, 0, 0]]]);
@@ -104,6 +137,7 @@ export const parsePixelText = (text: string): {image: PixelImage; meta: PixelMet
         const line = lines[index];
         const trimmed = line.trim();
         if (trimmed === '---') { index++; break; }
+        if (trimmed.startsWith('--- layer')) break;
         if (!trimmed) continue;
         if (trimmed.startsWith('#')) {
             const centre = /rotation center\s+(-?[\d.]+)\s*,\s*(-?[\d.]+)/i.exec(trimmed);
@@ -121,32 +155,47 @@ export const parsePixelText = (text: string): {image: PixelImage; meta: PixelMet
         palette.set(symbol, rgba);
         if (rgba[3] > 0) symbols.set(`#${rgba.slice(0, 3).map(hex2).join('')}${rgba[3] === 255 ? '' : hex2(rgba[3])}`, symbol);
     }
-    const rows = lines.slice(index).filter((line, i, all) => line.length || all.slice(i).some(Boolean)).map(line => line.replace(/\s+$/, ''));
-    while (rows.length && !rows[rows.length - 1]) rows.pop();
-    if (!rows.length) throw new PixelSyntaxError('no pixel rows after "---"', index + 1);
+    const body = lines.slice(index).map(line => line.replace(/\s+$/, ''));
+    while (body.length && !body[body.length - 1]) body.pop();
+    if (!body.length) throw new PixelSyntaxError('no pixel rows after "---"', index + 1);
     if (symbols.size > MAX_COLOURS) throw new PixelSyntaxError(`palette is limited to ${MAX_COLOURS} colours`, 1);
     if (meta.rotationCenter?.some(n => !Number.isFinite(n))) throw new PixelSyntaxError('rotation center must be finite', 1);
     if (meta.scale !== undefined && (!Number.isFinite(meta.scale) || meta.scale <= 0)) {
         throw new PixelSyntaxError('scale must be positive and finite', 1);
     }
+    const parts: {start: number; rows: string[]; layer: Omit<PixelLayer, 'image'> | null}[] = [];
+    body.forEach((row, i) => {
+        const layer = row.startsWith('--- ') ? parseLayerLine(row, index + i + 1) : null;
+        if (layer || !parts.length) parts.push({start: index + i + (layer ? 2 : 1), rows: layer ? [] : [row], layer});
+        else if (row || !parts[parts.length - 1].layer) parts[parts.length - 1].rows.push(row);
+    });
+    const [{rows}] = parts;
+    if (!rows.length) throw new PixelSyntaxError('no pixel rows in the first layer', index + 1);
     const width = [...rows[0]].length;
     if (!width) throw new PixelSyntaxError('pixel rows must not be empty', index + 1);
     const height = rows.length;
     if (width > 1024 || height > 1024) throw new PixelSyntaxError('pixel art is limited to 1024×1024', index + 1);
-    const data = new Uint8ClampedArray(width * height * 4);
-    rows.forEach((row, y) => {
-        const chars = [...row];
-        if (chars.length !== width) {
-            throw new PixelSyntaxError(`row has ${chars.length} pixels, expected ${width} (every row must be the same width)`, index + y + 1);
+    const images = parts.map(part => {
+        if (part.rows.length !== height) {
+            throw new PixelSyntaxError(`layer has ${part.rows.length} rows, expected ${height} (every layer is the whole picture)`, part.start);
         }
-        chars.forEach((ch, x) => {
-            const colour = palette.get(ch);
-            if (!colour) throw new PixelSyntaxError(`"${ch}" is not in the palette`, index + y + 1);
-            data.set(colour, (y * width + x) * 4);
+        const data = new Uint8ClampedArray(width * height * 4);
+        part.rows.forEach((row, y) => {
+            const chars = [...row];
+            if (chars.length !== width) {
+                throw new PixelSyntaxError(`row has ${chars.length} pixels, expected ${width} (every row must be the same width)`, part.start + y);
+            }
+            chars.forEach((ch, x) => {
+                const colour = palette.get(ch);
+                if (!colour) throw new PixelSyntaxError(`"${ch}" is not in the palette`, part.start + y);
+                data.set(colour, (y * width + x) * 4);
+            });
         });
+        return {width, height, data};
     });
     meta.palette = symbols;
-    return {image: {width, height, data}, meta};
+    return {image: images[0], meta, ...(parts[0].layer ? {layers: parts.map((part, i) =>
+        ({name: '', opacity: 1, blend: 'normal', clip: false, visible: true, ...part.layer, image: images[i]}))} : {})};
 };
 
 const parseColour = (value: string, line: number): [number, number, number, number] => {
@@ -226,14 +275,14 @@ export const fromStored = (stored: PixelImage, resolution: number, centre: [numb
 };
 
 /** 字符画 → 要存的位图（分辨率 2）和按图像像素计的旋转中心 */
-export const toStored = (image: PixelImage, scale: number, centre: [number, number]):
+export const toStored = (image: PixelImage, scale: number, centre: [number, number], checkOnly = false):
     {image: PixelImage; resolution: number; rotationCenter: [number, number]} => {
     const f = scale * STORED_RESOLUTION;
     if (!Number.isInteger(f) || f < 1 || f > 32) throw new PixelSyntaxError(`scale ${scale} is not supported (use 0.5, 1, 1.5, 2, …)`, 1);
     if (image.width * f > 8192 || image.height * f > 8192) {
         throw new PixelSyntaxError('scaled bitmap is limited to 8192×8192', 1);
     }
-    return {image: grow(image, f), resolution: STORED_RESOLUTION, rotationCenter: [centre[0] * f, centre[1] * f]};
+    return {image: checkOnly ? image : grow(image, f), resolution: STORED_RESOLUTION, rotationCenter: [centre[0] * f, centre[1] * f]};
 };
 /* ---------------- PNG ---------------- */
 

@@ -1,18 +1,15 @@
 import React, {useEffect, useRef} from 'react';
-import {matrixTo} from '../model/doc';
-import {Vec, apply, invert, vec} from '../model/geom';
-import {toDocument} from '../render/viewport';
+import {Vec, vec} from '../model/geom';
 import {Editor} from './useEditor';
 
 /**
  * 取色时跟着指针的放大镜。
  *
- * 矢量的取色工具和像素模式的取色工具都用它：圆里是指针周围放大的像素，正中那
+ * 圆里是指针周围放大的像素，正中那
  * 一格描了黑白两圈，就是点下去会取到的那个；外圈那道粗环涂的正是这个颜色，底下
  * 再贴一小块色值。光看光标尖分不清落在抗锯齿边上的哪个像素，取色要的是准。
  *
- * 像素从哪来跟取色一致：矢量读画布上画好的文档层（不含选框这些覆盖层，见
- * CostumeEditor 的 onCanvas），像素模式读正在改的那张位图本身（跟 sampleAt 一样）。
+ * 像素从哪来跟取色一致：读画布上画好的文档层（不含选框这些覆盖层，见 CostumeEditor 的 onCanvas）。
  * 所以正中那一格和点下去取到的永远是同一个像素。
  *
  * 跟 BrushCursor 一样是个 DOM 元素，指针事件直接改样式，不过 React。
@@ -71,11 +68,9 @@ const PickLoupe: React.FC<{
     /** 指针最后停在哪（画布坐标）；换到取色工具时指针还没动过，也得马上画出来。 */
     const last = useRef<Vec | null>(null);
 
-    const shown = editor.bitmap
-        ? editor.brush.tool === 'pick'
-        : editor.tool === 'eyedropper';
-    const latest = useRef({editor, shown});
-    latest.current = {editor, shown};
+    const shown = editor.tool === 'eyedropper';
+    const latest = useRef({shown});
+    latest.current = {shown};
 
     const sample = (screen: Vec): void => {
         const el = wrap.current;
@@ -83,17 +78,7 @@ const PickLoupe: React.FC<{
         if (!el || !canvas) {
             return;
         }
-        const {editor: now, shown: on} = latest.current;
-        let got: Peek | null = null;
-        if (on && now.bitmap) {
-            const inverse = invert(matrixTo(now.doc, now.bitmap.id));
-            const local = inverse ? apply(inverse, toDocument(now.view, screen)) : null;
-            got = local
-                ? peekPixels(now.bitmap.canvas, Math.floor(local.x), Math.floor(local.y), SPAN)
-                : null;
-        } else if (on) {
-            got = peek.current?.(screen, SPAN) ?? null;
-        }
+        const got = latest.current.shown ? peek.current?.(screen, SPAN) ?? null : null;
         if (!got) {
             el.classList.remove('is-on');
             return;
@@ -192,7 +177,7 @@ const PickLoupe: React.FC<{
             cancelAnimationFrame(second);
         };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [shown, editor.view, editor.doc, editor.bitmap]);
+    }, [shown, editor.view, editor.doc]);
 
     return (
         <div ref={wrap} className="p2-loupe" aria-hidden="true">

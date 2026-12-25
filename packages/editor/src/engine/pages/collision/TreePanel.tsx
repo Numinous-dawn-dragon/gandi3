@@ -22,7 +22,7 @@ export interface Scope {
 
 interface Props {
     targetId: string;
-    costumes: ReadonlyArray<{index: number; name: string; folder?: string; url: string | null}>;
+    costumes: ReadonlyArray<{index: number; name: string; folder?: string; asset: unknown}>;
     /** 当前看的那张造型（全名）。 */
     costume: string;
     scope: Scope;

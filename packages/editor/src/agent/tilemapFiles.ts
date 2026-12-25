@@ -37,7 +37,7 @@ const FIELDS = {
     'tilesets[].terrains[]': '{name, mode: "blob"|"edge"|"corner", tiles: {tile number: "n ne e se s sw w nw" (the sides and corners where this tile connects to the same terrain; "" for none)}, layout + at (instead of tiles: put a built-in layout with its top-left on tile at: nine 3x3, nine-inner 5x3, strip-h 3x1, strip-h4 4x1, strip-v 1x3, corner 4x4, edge 4x4, blob 7x7), outside: "same"|"empty", joins: [tile numbers that count as this terrain]}. mode blob looks at all eight neighbours (a corner only counts when both its sides connect); edge uses n e s w; corner uses nw ne sw se. Missing connections fall back to the closest tile. Listing terrains replaces them all.',
     'tilesets[].tiles': 'Sparse, by tile number (1 = top-left of the sheet): {name, collide: "solid"|"platform", shape, tags:[names], cast: "wall"|"object"|"none", props, span: [w,h] (a big tile covering w×h cells; it occupies one map cell, its foot), origin: [x,y] (offset of the foot, in pixels, e.g. [-32,-64]), frames, duration (ms per frame), step (1×1 tiles: next frame is this many tiles on), animColumns (big tiles: frames per row, 1 = vertical strip; default all in one row), animGap: [x,y] (cells between frames), phase: "random" (each map cell starts on a different frame; default all in sync)}. The frames of a big tile are same-sized blocks laid out from it like an atlas animation in Godot: a 2×1 plant with frames 4 uses tiles 1, 3, 5, 7. Shapes: full, half-b, half-t, half-l, half-r, slope-r, slope-l, slope-r-low, slope-r-high, slope-l-high, slope-l-low, ceil-r, ceil-l.',
     'maps[]': '{name, cols, rows, tileWidth, tileHeight, orientation: "ortho"|"iso"|"stagger"|"hex", origin: [x,y] (map point placed on the sprite, map units from the top-left, y down; may be negative or past the map edge; default map centre), props, layers, markers}',
-    'maps[].layers[]': '{name, legend, rows, visible, opacity 0-1, collide, parallax: [x,y], receive 0-100 (how much light it takes), cast (blocks light), tint, sort: "layer"|"row" ("row" interleaves this layer with the sprites in front of it by foot row, so characters walk behind trees and in front of each other)}. First layer is drawn lowest.',
+    'maps[].layers[]': '{name, legend, rows, visible, opacity 0-1, collide, parallax: [x,y], receive 0-100 (how much light it takes), cast (blocks light), tint, sort: "layer"|"row" ("row" interleaves this layer with the sprites in front of it by foot row, so characters walk behind trees and in front of each other), height (stage units above the ground, may be negative; only shows while a gandiCamera camera is tilted. Where neighbouring cells differ in height the wall between them is filled in automatically), side (costume of this sprite for that wall, tiled sideways and taken from its top edge; leave out = the tile picture itself, "_none_" = no wall), reflect 0-100 (mirrors the scene like water)}. First layer is drawn lowest.',
     'maps[].layers[].legend': 'char -> tile number (1 to the number of tiles the sheet cuts into, counted left to right, top to bottom; tiles need no entry in tilesets[].tiles), or {tile, tileset (name; default the first), flipH, flipV, transpose}, or {terrain (name), tileset}: those cells are painted with the terrain and its edges and corners join up by themselves.',
     'maps[].layers[].rows': 'One string per map row, one character per cell. "." and space are empty. Leave rows out to keep the cells already there.',
     'maps[].markers[]': '{type, name, x, y, width, height, props, sprite}; x and y are map units from the top-left, y down. Listing markers replaces them all.'
@@ -161,6 +161,9 @@ const readValue = (target: Any): Any => {
                 ...(layer.cast ? {cast: true} : {}),
                 ...(layer.tint ? {tint: layer.tint} : {}),
                 ...(layer.sort === 'row' ? {sort: 'row'} : {}),
+                ...(layer.height ? {height: layer.height} : {}),
+                ...(layer.side ? {side: layer.side} : {}),
+                ...(layer.reflect ? {reflect: layer.reflect} : {}),
                 // 生成层的格子是规则算的，写不回去
                 ...(layer.auto ? {generated: true} : layerText(map, layer, store.tilesets))
             })),
@@ -310,9 +313,9 @@ const cellOf = (map: Any, store: Any, item: Any): number => {
         (spec.flipV ? FLIP_V : 0) | (spec.transpose ? TRANSPOSE : 0)) >>> 0;
 };
 
-const LAYER_KEYS = ['visible', 'opacity', 'collide', 'parallax', 'receive', 'cast', 'tint', 'sort'];
+const LAYER_KEYS = ['visible', 'opacity', 'collide', 'parallax', 'receive', 'cast', 'tint', 'sort', 'height', 'side', 'reflect'];
 const LAYER_DEFAULTS: Record<string, unknown> = {visible: true, opacity: 1, collide: true, parallax: [1, 1],
-    receive: 100, cast: false, tint: null, sort: 'layer'};
+    receive: 100, cast: false, tint: null, sort: 'layer', height: 0, side: null, reflect: 0};
 
 /** 照文件把一套瓦片集的地形换掉：按名字对上的就地改（地图上已经拼好的格子还认得它），没写的删掉。 */
 const writeTerrains = (target: Any, tileset: Any, specs: Any[]): void => {

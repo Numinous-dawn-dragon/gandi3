@@ -1,11 +1,9 @@
 import React, {useEffect, useRef} from 'react';
-import {findNode, matrixTo} from '../model/doc';
-import {scaleOf} from '../model/geom';
 import {zoomOf} from '../render/viewport';
 import {Editor} from './useEditor';
 
 /**
- * 画笔 / 橡皮 / 铅笔在指针处画的那个圈。
+ * 画笔 / 橡皮在指针处画的那个圈。
  *
  * 是一个 DOM 元素，不画在覆盖层上：覆盖层重画一次要把烤好的文档层整张贴一遍，
  * 指针每动一下都这么来太贵；而挪一个 div 的 transform 连 React 都不用过 ——
@@ -15,23 +13,11 @@ import {Editor} from './useEditor';
  */
 const BrushCursor: React.FC<{editor: Editor}> = ({editor}) => {
     const ring = useRef<HTMLDivElement>(null);
-    const {bitmap, brush, view, doc, sizeFlash} = editor;
-    const tool = brush.tool;
-    // 矢量的画笔 / 橡皮也画这个圈：笔宽是文档单位，屏幕上多大跟着缩放走。
-    const vector = bitmap === null && (editor.tool === 'brush' || editor.tool === 'eraser');
-    const shown = vector || (bitmap !== null && (tool === 'brush' || tool === 'eraser' || tool === 'pencil'));
-
-    /* 笔尖在屏幕上多大：节点自己的缩放 × 视口缩放。 */
-    let diameter = 0;
-    if (vector) {
-        const size = editor.tool === 'eraser' ? editor.paintSizes.eraser : editor.paintSizes[editor.brushKind];
-        diameter = Math.max(2, size * zoomOf(view));
-    } else if (shown && bitmap) {
-        const node = findNode(doc, bitmap.id);
-        const scale = node ? scaleOf(matrixTo(doc, bitmap.id)) : 1;
-        const size = tool === 'pencil' ? brush.pencilSize : brush.size;
-        diameter = Math.max(2, size * scale * zoomOf(view));
-    }
+    const {view, sizeFlash} = editor;
+    const shown = editor.tool === 'brush' || editor.tool === 'eraser';
+    // 笔宽是文档单位，屏幕上多大跟着缩放走。
+    const size = editor.tool === 'eraser' ? editor.paintSizes.eraser : editor.paintSizes[editor.brushKind];
+    const diameter = shown ? Math.max(2, size * zoomOf(view)) : 0;
 
     useEffect(() => {
         const el = ring.current;
@@ -60,11 +46,10 @@ const BrushCursor: React.FC<{editor: Editor}> = ({editor}) => {
     if (!shown) {
         return null;
     }
-    const square = !vector && (brush.hard || tool === 'pencil');
     return (
         <div ref={ring} className="p2-brush-cursor" style={{opacity: 0}}>
             <div
-                className={`p2-brush-ring${square ? ' is-square' : ''}`}
+                className="p2-brush-ring"
                 style={{width: diameter, height: diameter, marginLeft: -diameter / 2, marginTop: -diameter / 2}}
             />
             {sizeFlash ? (

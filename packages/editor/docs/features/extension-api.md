@@ -5,6 +5,62 @@
 
 这一篇是给写扩展的人看的。
 
+## 让下拉菜单切换整块积木
+
+例如，给粒子指定位置时，选「跟随」要接一个角色，选「坐标」要接两个数值。在 `getInfo()` 里照常声明两个操作，再用顶层的 `blockVariants` 把它们放进一个入口。
+
+```js
+getInfo() {
+    const number = {type: Scratch.ArgumentType.NUMBER, defaultValue: 0};
+    return {
+        id: 'trailDemo',
+        name: '轨迹',
+        blocks: [
+            {opcode: 'follow', blockType: Scratch.BlockType.COMMAND,
+                text: '跟随角色 [WHO]', arguments: {WHO: {type: Scratch.ArgumentType.STRING}}},
+            {opcode: 'place', blockType: Scratch.BlockType.COMMAND,
+                text: '移到 x [X] y [Y]', arguments: {X: number, Y: number}}
+        ],
+        blockVariants: [[
+            {opcode: 'follow', label: '跟随', text: '[VARIANT] 角色 [WHO]'},
+            {opcode: 'place', label: '坐标', text: '[VARIANT] x [X] y [Y]'}
+        ]]
+    };
+}
+```
+
+两个方法仍由扩展实现。第一项出现在积木栏，其他项可以从菜单或搜索直接选中。切换后，代码模式和运行时调用所选的原操作。菜单不向方法多传一个参数。没有这一能力的旧宿主仍能读取原定义。
+
+- 每组至少两项，每个操作只能加入一组。使用同一种命令、读数、判断或事件类型，角色和舞台过滤范围、能否接下一个积木也要一致。动态积木和带分支的积木不能加入。
+- `label` 是选项名。`text` 里写一次 `[VARIANT]`，保留原来的全部插槽和展开段。省略 `text` 会把菜单放在原文案前面。多语言扩展在返回声明前翻译好这两处文字。
+- 同名且类型、菜单相同的输入会跟着切换。名字不一样时可写 `slots: {DIR: 'X'}`，让这一项的 DIR 对应另一项的 X。含义不同的同名参数也可以指定不同的名字。
+- 暂时隐藏的表达式随积木保存在作品中，运行时只计算当前形态的输入。纯源码只描述当前操作，重新用源码生成积木时不会生成未选形态的历史输入。
+- 同时需要多个可选参数时，见[可扩展参数](expandable-args.md)。为积木设置 `targetable: true` 时，可在展开段后继续添加作用对象，保留 `AS1` 给这个选择器。
+
+## 为长积木安排参数行
+
+在 `blocks` 里为单个命令添加 `layout`。下面的命令把位置和初速度分开，保留用量作为首行。运行时仍从 `args.X`、`args.VX` 等字段取值。
+
+```js
+const number = {type: Scratch.ArgumentType.NUMBER, defaultValue: 0};
+const emit = {
+    opcode: 'emit',
+    blockType: Scratch.BlockType.COMMAND,
+    text: '发射 [COUNT] 个 x [X] y [Y] x [VX] y [VY]',
+    arguments: {COUNT: {...number, defaultValue: 10}, X: number, Y: number, VX: number, VY: number},
+    layout: {
+        summary: '发射',
+        rows: [{before: 'X', label: '位置'}, {before: 'VX', label: '初速度'}]
+    }
+};
+```
+
+- `before` 使用参数名。该参数前的说明文字随参数换行，`label` 是可选的行标题。对需要翻译的积木，同时翻译标题和摘要。使用 `blockVariants` 时，在每个操作上分别声明适合自己的行。
+- `summary` 是积木栏中的单行名称。操作切换菜单仍可使用，拖出后恢复完整字段。仅需缩短积木栏时，可以只填 `layout: {summary: '动效层属性'}`，不写 `rows`。
+- `collapsed: true` 配合 `rows` 让工作区中的积木也默认显示摘要。带积木堆的积木只能分行或排成单行。
+- 默认尽量按列对齐。可设 `align: false`。行内按输入宽度在参数之间换行，默认阈值是 540 个工作区单位。用 `wrap: 420` 调整或用 `wrap: false` 只保留指定的换行。单个表达式过宽时仍会撑宽积木。
+- 对[可扩展参数](expandable-args.md)中没有分支的重复段，若每组从 `KEY` 开始，使用 `{before: 'KEY', repeat: true}`。它会匹配 `KEY1`、`KEY2` 等，每组独占一行，行右侧的减号可以单独删除这一组。
+
 ## 谁拿得到
 
 只有**非沙箱**扩展有这个命名空间：沙箱扩展跑在 worker 里，那里根本没有

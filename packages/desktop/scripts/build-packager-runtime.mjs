@@ -28,7 +28,6 @@ const importRuntimeHelper = async rel =>
 const [
     {preserveBitmapResolution},
     {normalizeLegacyImports},
-    {limitSVGTextureDimension},
     {monitorNameHelpers},
     {preserveLocalExtensionURL, accelerateExtensionPreparation},
     {isolateStageTheme},
@@ -39,7 +38,6 @@ const [
 ] = await Promise.all([
     importRuntimeHelper('bitmap-resolution.mjs'),
     importRuntimeHelper('legacy-imports.mjs'),
-    importRuntimeHelper('texture-dimension.mjs'),
     importRuntimeHelper('monitor-helpers.mjs'),
     importRuntimeHelper('extension-cache-url.mjs'),
     importRuntimeHelper('stage-theme.mjs'),
@@ -113,15 +111,12 @@ const aliases = {
     '@gandi-packager/gandi-runtime/compiler': path.join(runtimePkgRoot, 'src/compiler.ts'),
     '@/dock/tearOffBridge': path.join(runtimePkgRoot, 'src/tear-off-bridge.ts'),
     'scratch-vm': path.join(repoRoot, 'packages/vm/src/index.js'),
-    'hull.js': path.join(runtimePkgRoot, 'third-party/hull/hull.cjs'),
     'scratch-render': path.join(repoRoot, 'packages/render/src/index.js'),
     'scratch-storage': resolveDependency('scratch-storage'),
     'scratch-audio': resolveDependency('scratch-audio'),
     'scratch-svg-renderer': resolveDependency('@turbowarp/scratch-svg-renderer'),
     'scratch-render-fonts': resolveDependency('scratch-render-fonts'),
     '@gandi-vm/costume-metadata': path.join(repoRoot, 'packages/vm/src/serialization/tw-costume-import-export.js'),
-    three: resolveDependency('three'),
-    'lz-string': resolveDependency('lz-string'),
     buffer: resolveDependency('buffer/'),
     url: resolveDependency('url/')
 };
@@ -221,10 +216,17 @@ async function loaderModule(request, filename) {
 }
 
 const virtual = new Map();
+const rendererAdapters = {
+    './costume-preload': path.join(desktopDir, 'src/packagerRuntime/costumePreload.ts'),
+    './tilemap-packaged': path.join(desktopDir, 'src/packagerRuntime/packagedTilesets.ts')
+};
 const dependencyPlugin = {
     name: 'gandi3-packager-runtime-adapter',
     enforce: 'pre',
     async resolveId(request, importer) {
+        // gandi-runtime 里这两个文件读旧渲染器的内部字段，换成本仓库的
+        const own = rendererAdapters[request];
+        if (own && importer?.replaceAll('\\', '/').endsWith('/gandi-runtime/src/driver.ts')) return own;
         if (!importer || !request.includes('!')) return null;
         const resource = request.slice(request.lastIndexOf('!') + 1);
         if (request.includes('ify-loader')) return this.resolve(resource, importer, {skipSelf: true});
@@ -248,7 +250,6 @@ const dependencyPlugin = {
         if (normalizedId.endsWith('/packages/vm/src/import/load-sound.js')) return {code: retainCompilerMedia(code, 'sound'), map: null};
         if (normalizedId.endsWith('/packages/vm/src/serialization/sb3.js')) return {code: labelCompilerAssets(code), map: null};
         if (normalizedId.endsWith('/packages/vm/src/compiler/irgen.js')) return {code: preserveCompilerTreeHooks(code), map: null};
-        if (normalizedId.endsWith('/packages/render/src/SVGSkin.js')) return {code: limitSVGTextureDimension(code), map: null};
         if (normalizedId.endsWith('/@turbowarp/scratch-svg-renderer/src/tw-svg-sandbox.js')) return {code: patchOpaqueSvgSandbox(code), map: null};
         if (normalizedId.endsWith('/packages/vm/src/extension-support/extension-load-helper.js')) {
             return {code: accelerateExtensionPreparation(preserveLocalExtensionURL(code)), map: null};
@@ -298,7 +299,7 @@ const viteOptions = () => ({
             fileName: () => 'runtime.js'
         },
         commonjsOptions: {
-            include: [/node_modules/, /hull\.cjs$/, /packages[\\/]vm/, /packages[\\/]render/],
+            include: [/node_modules/, /packages[\\/]vm/, /packages[\\/]render/],
             transformMixedEsModules: true,
             requireReturnsDefault: 'auto'
         },
@@ -351,9 +352,6 @@ const files = readdirSync(outDir)
     }));
 
 const desktopPkg = JSON.parse(readFileSync(path.join(desktopDir, 'package.json'), 'utf8'));
-const hullNotice = ['SOURCE.txt', 'LICENSE']
-    .map(name => readFileSync(path.join(runtimePkgRoot, 'third-party/hull', name), 'utf8'))
-    .join('\n\n');
 const vmLicense = existsSync(path.join(repoRoot, 'packages/vm/LICENSE'))
     ? readFileSync(path.join(repoRoot, 'packages/vm/LICENSE'), 'utf8').trimEnd()
     : '';
@@ -389,8 +387,7 @@ const manifest = {
     notices: [
         `Gandi 3 runtime built from kukemc/gandi3 (${desktopPkg.version || '0.1.0'}).`,
         rootLicense,
-        vmLicense,
-        hullNotice
+        vmLicense
     ].filter(Boolean).join('\n\n'),
     distribution: 'verified'
 };

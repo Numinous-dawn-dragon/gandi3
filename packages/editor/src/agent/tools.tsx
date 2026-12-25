@@ -21,6 +21,9 @@ import {rememberAsset, rememberSprite} from '@/trash/bin';
 import {blankStage} from '@/scenes/scenes';
 import {assertScenePermission, listScenes, runSceneEdit, sceneOverview} from './scenes';
 import {addExtension} from './extensionTools';
+import {compileUI} from './compileUI';
+import {solidFiles} from '@/solid/io/costume';
+import {inputFile} from './inputFile';
 import {discoverExtensions, discoverExtension, discoverExtensionSources, type ExtensionDiscoveryOptions} from './extensionDiscovery';
 import {discoverExtensionBlocks, type ExtensionBlocksOptions} from './extensionDiscoveryBlocks';
 import {applyPatch} from './applyPatch';
@@ -182,6 +185,8 @@ const guardEffects = (): void => {
 };
 
 export const files = new VirtualFiles(() => [...vmProjectSources(engine.vm, {
+    compileUI,
+    solid: solidFiles,
     // 真实编辑器里的积木和已装扩展：不传的话扩展积木在 MCP 里一律认不出来
     schema: cachedRuntimeSchema,
     codeFilesChanged: notifyCodeFilesChanged,
@@ -191,7 +196,7 @@ export const files = new VirtualFiles(() => [...vmProjectSources(engine.vm, {
         const map = tilemapSource(target, prefix, guard);
         return map ? [...rigSources(target, prefix, guard), map] : rigSources(target, prefix, guard);
     }
-}), ...effectSources(guardEffects)].map(file => ({...file, canWrite: () => canWriteFile(file.id) && (file.canWrite?.() ?? true),
+}), inputFile(engine.vm), ...effectSources(guardEffects)].map(file => ({...file, canWrite: () => canWriteFile(file.id) && (file.canWrite?.() ?? true),
     // 只读视图（颜色太多的字符画）仍可删：删除的权限不看它能不能写，但协作权限照旧
     ...(file.canRemove ? {canRemove: () => canWriteFile(file.id) && file.canRemove!()} : {})})),
 async (path: string, content: string, commitGuard): Promise<string | void> => {
@@ -216,7 +221,7 @@ async (path: string, content: string, commitGuard): Promise<string | void> => {
     return createVmResource(engine.vm, path, content, () => {
         if (joining()) return false;
         return !collab() || hasPerm(permForNewPath(path));
-    }, undefined, {schema: cachedRuntimeSchema, codeFilesChanged: notifyCodeFilesChanged, commitGuard});
+    }, undefined, {schema: cachedRuntimeSchema, codeFilesChanged: notifyCodeFilesChanged, commitGuard, compileUI, solid: solidFiles});
 });
 
 // view 画装配文件：造型上叠碰撞框、光源范围、发射区

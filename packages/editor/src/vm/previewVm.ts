@@ -86,7 +86,7 @@ export const createPreviewVm = (options: {renderer?: boolean} = {}): PreviewVm =
             if (renderer) {
                 // WebGL 上下文一页只给十几个，预览一次用一个，得马上还回去
                 try {
-                    renderer.gl?.getExtension?.('WEBGL_lose_context')?.loseContext();
+                    renderer.engine?.destroy();
                 } catch {
                     // 已经丢了
                 }

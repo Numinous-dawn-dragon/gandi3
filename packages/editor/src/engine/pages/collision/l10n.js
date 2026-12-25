@@ -78,6 +78,12 @@ const EN = {
 
     /* 右栏：选中那一件 */
     '位置': 'Position',
+    '相对造型旋转中心，X 正值向右': 'Positive X moves right from the costume rotation center',
+    '位置框的 Y 正值向上，本地偏移 dy 正值向下': 'Positive Y moves up here. Positive local dy moves down.',
+    '以造型旋转中心为原点，按舞台方向输入': 'Use stage axes from the costume rotation center',
+    '本地偏移': 'Local offset',
+    '本地偏移从造型旋转中心量起，+X 向右，+Y 向下': 'Local offsets start at the costume rotation center. +X goes right and +Y goes down.',
+    '顶点相对碰撞体中心，+X 向右，+Y 向下': 'Vertices use the collider center as origin. +X goes right and +Y goes down.',
     '半径': 'Radius',
     '横': 'X',
     '纵': 'Y',

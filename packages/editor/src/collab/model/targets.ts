@@ -78,6 +78,8 @@ export interface CostumeRecord {
     libraryId?: string;
     /** 在所属角色里的文件夹（路径用 / 分隔），不在文件夹里就没有这个键 */
     folder?: string;
+    /** 立体造型，格式见渲染器的 stage/solid/data.js。 */
+    solid?: Any;
 }
 
 export interface SoundRecord {
@@ -283,6 +285,9 @@ export const readCostumes = (t: Any, fis: string[]): Record<string, CostumeRecor
         }
         if (c.folder) {
             rec.folder = c.folder;
+        }
+        if (c.solid) {
+            rec.solid = c.solid;
         }
         if (typeof src.rotationCenterX === 'number') {
             rec.rotationCenterX = round(src.rotationCenterX);

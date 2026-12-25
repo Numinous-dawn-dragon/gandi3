@@ -21,5 +21,7 @@ deploy.local
 #
 # 文件很大，不进仓库；部署时单独上传。
 public/soundfonts/musescore-general.sf2
+# 智能识别的模型和运行时，约 150 MB，用 scripts/fetch-models.mjs 下载。
+/models/
 # 以 --base=/editor/ 构建的公网产物
 dist-editor/

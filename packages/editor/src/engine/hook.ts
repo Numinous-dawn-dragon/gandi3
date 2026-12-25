@@ -4,6 +4,7 @@ import * as objects from './objects';
 import {installCollisionEditor} from './pages/collision/register.js';
 import {installFxRigPage} from './pages/fx/register';
 import {installEffectsRigPage} from '@/particles/rigPage';
+import {installStandSection} from './standSection';
 import {installAnimationRigPage} from '@/animation/register';
 import {openRigPage} from './rigSession';
 import {stats} from './stats';
@@ -136,6 +137,8 @@ export const mountEngineHook = (): (() => void) => {
     const offFx = installFxRigPage();
     // 粒子编辑器在装配里单独一页「粒子效果」（粒子扩展装了才有）
     const offEffects = installEffectsRigPage();
+    // 镜头倾斜时怎么摆：作品里装了相机才有
+    const offStand = installStandSection();
     // 动画页是内置的（动画是 VM 的内置功能，同瓦片地图）
     const offAnimation = installAnimationRigPage();
     // 编辑器起来之前就跑过的脚本排在队里
@@ -160,6 +163,7 @@ export const mountEngineHook = (): (() => void) => {
         offCollision();
         offFx();
         offEffects();
+        offStand();
         offAnimation();
         delete w.__gandi3Engine;
         delete w.__gandi3EngineNotify;

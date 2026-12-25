@@ -590,9 +590,11 @@ export const installCollisionEditor = () => {
                     return selfIntersects(pts) ? '轮廓自己缠在一起了' : null;
                 }},
             {kind: 'group', label: '中心', when: d => d.source !== 'costume', children: [
-                {kind: 'number', key: 'dx', label: 'x', min: -4000, max: 4000},
-                {kind: 'number', key: 'dy', label: 'y', min: -4000, max: 4000}
+                {kind: 'number', key: 'dx', label: 'dx →', min: -4000, max: 4000},
+                {kind: 'number', key: 'dy', label: 'dy ↓', min: -4000, max: 4000}
             ]},
+            {kind: 'note', text: '本地偏移从造型旋转中心量起，+X 向右，+Y 向下', when: d => d.source !== 'costume'},
+            {kind: 'note', text: '顶点相对碰撞体中心，+X 向右，+Y 向下', when: d => d.source === 'polygon'},
             {kind: 'group', label: '尺寸', when: d => d.source === 'box' || d.source === 'capsule', children: [
                 {kind: 'number', key: 'width', label: '宽', min: 1, max: 4000},
                 {kind: 'number', key: 'height', label: '高', min: 1, max: 4000}

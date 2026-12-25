@@ -1,4 +1,5 @@
 // Actual localMcp + operation + confirmation queue; memory sockets only, no services.
+import {sendParts, Transfers} from '../../../../cli/lib/transfer.mjs';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {EventEmitter} from 'node:events';
@@ -25,26 +26,32 @@ const bundled = await build({stdin: {contents: `export * from './src/agent/local
     export * from './src/agent/approvalStatus'; export * from './src/ui/ask';`, resolveDir: root},
     bundle: true, platform: 'node', format: 'esm', write: false, logLevel: 'silent', jsx: 'automatic',
     plugins: [{name: 'fixture', setup(b) {
+        b.onResolve({filter: /^(?:@\/(?:settings|client\/(?:mode|sourcePolicy)|ui\/(?:askChoice|openWindow))|\.\/(?:activity|blockFlash|deviceConnection|deviceTrust|sessionContinuity))$/},
+            a => ({path: a.path, namespace: 'stub'}));
         b.onResolve({filter: /^(?:@\/vm\/engine|@\/i18n|@\/ui\/toast|\.\/tools|\.\/virtualFiles|react-dom\/client|react(?:\/jsx-runtime)?|\.\/ConfirmDialog)$/}, a => ({path: a.path, namespace: 'stub'}));
         b.onLoad({filter: /.*/, namespace: 'stub'}, a => ({contents:
             a.path === '@/vm/engine' ? 'export const engine={vm:globalThis.__approvalFixture.vm};' :
             a.path === '@/i18n' ? 'export const t=x=>x; export const tm=x=>x;' :
             a.path === '@/ui/toast' ? 'export const toast={success(){},warn(){},error(){}};' :
-            a.path === './tools' ? 'export const callTool=(...args)=>globalThis.__approvalFixture.run(...args);' :
+            a.path === './tools' ? 'export const files={sourceList:()=>[]}; export const callTool=(...args)=>globalThis.__approvalFixture.run(...args);' :
             a.path === './virtualFiles' ? 'export class FileError extends Error {constructor(code,message,path,details){super(message);Object.assign(this,{code,path,details});}}' :
             a.path === 'react' ? 'export const useSyncExternalStore=()=>{};' :
             a.path === 'react/jsx-runtime' ? 'export const jsx=(type,props)=>({type,props}); export const jsxs=jsx;' :
             a.path === 'react-dom/client' ? 'export const createRoot=()=>({render:node=>globalThis.__approvalFixture.nodes.push(node)});' :
-            'export default function ConfirmDialog(){}'}));
+            a.path === './ConfirmDialog' ? 'export default function ConfirmDialog(){}' :
+            `export const clientBridge=()=>null,isSourceReadOnly=()=>false,getSettings=()=>({}),askChoice=()=>{},openWindow=()=>{},
+                activityStart=()=>{},activityEnd=()=>{},activityTouched=()=>{},captureBlocks=()=>null,showBlockChanges=()=>{},
+                authorizeDeviceOperation=()=>{},noteAgentWrite=()=>{},connectDeviceBridge=()=>{},revokeDeviceAuthorization=()=>{},
+                getDeviceAuthorizationURL=()=>'',authorizeWebsite=()=>{},usesWebsiteAuthorization=()=>false,hasWebsiteAuthorization=()=>false;`}));
     }}]});
 const api = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].contents).toString('base64'));
 const turn = () => new Promise(resolve => setImmediate(resolve));
-const pair = () => {
+const pair = (parts = false) => {
     api.pairLocalMcp('e'.repeat(48));
     const socket = sockets.at(-1);
     socket.onopen();
     const generation = api.projectOperationState().generation;
-    socket.receive({type: 'paired', generation, session: 'bound'});
+    socket.receive({type: 'paired', parts, generation, session: 'bound'});
     return {socket, generation};
 };
 const request = (f, id) => f.socket.receive({type: 'request', id, method: 'add_extension', args: {extensionId: 'pen', approved: true},
@@ -117,5 +124,40 @@ fixture.run = async () => ({content: '中'.repeat(5 * 1024 * 1024)});
     assert.equal(response.error.code, 'E_RESPONSE_SIZE');
     assert.equal(response.error.details.outcome, 'unknown');
     assert.equal(response.result, undefined);
+}
+api.disconnectLocalMcp();
+{
+    const {socket, generation} = pair(true);
+    let writes = 0;
+    const content = 'A'.repeat(13 * 1024 * 1024);
+    fixture.run = async (method, args) => {
+        if (method === 'read_file') return {content};
+        assert.equal(method, 'write_file');
+        assert.ok(args.content === content);
+        writes++;
+        return {content};
+    };
+    const frames = [];
+    const request = {type: 'request', id: 91, generation, session: 'bound', method: 'write_file', args: {content}};
+    await sendParts({send: text => frames.push(JSON.parse(text))}, 91, JSON.stringify(request), () => {});
+    for (const frame of frames.slice(0, -1)) socket.receive(frame);
+    assert.equal(writes, 0);
+    socket.receive(frames.at(-1));
+    await turn();
+    assert.equal(writes, 1);
+    socket.receive({...request, id: 92, method: 'read_file', args: {}});
+    await turn();
+    const incoming = new Transfers();
+    for (const id of [91, 92]) {
+        let response;
+        for (const frame of socket.sent.filter(f => f.type === 'part' && f.id === id)) response = incoming.accept(frame, 'response');
+        assert.ok(response.result.content === content);
+    }
+    socket.receive({...frames[0], id: 93});
+    socket.receive({type: 'cancel', id: 93});
+    socket.receive({...frames[1], id: 93});
+    assert.equal(socket.readyState, 3);
+    assert.equal(writes, 1);
+    api.disconnectLocalMcp();
 }
 console.log('Approval progress: trusted UI phases, acceptance/rejection, cancellation, reset, disconnect, queued waits and full response UTF8 envelope cap passed');

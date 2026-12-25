@@ -15,6 +15,18 @@ const category = (id, infos, menuInfo = {}) => ({id, blocks: infos.map(info => (
 const runtime = (...categories) => ({_blockInfo: categories});
 const command = (opcode, extra = {}) => ({opcode, blockType: 'command', text: 'move [X]', arguments: {}, ...extra});
 
+test('searchable variant metadata only names the selected opcode and does not add an argument', () => {
+    const variantGroup = [
+        {opcode: 'pause', label: 'pause', text: '[VARIANT] animation'},
+        {opcode: 'resume', label: 'resume', text: '[VARIANT] animation'}
+    ];
+    const data = runtime(category('demo', variantGroup.map(({opcode}) => command(opcode, {variantGroup}))));
+    const {blocks} = read(data, 'demo');
+    assert.equal(blocks[1].metadata.variant.text, 'resume animation');
+    assert.ok(!JSON.stringify(blocks[1]).includes('pause'));
+    assert.ok(!blocks[1].arguments?.VARIANT);
+});
+
 test('exact ID, local/full opcodes, scalar arguments, menu refs, shapes and branches', () => {
     const input = runtime(category('same', [command('bad')]), category('same_under', [command('go', {
         shape: 'stack', branchCount: 2, terminal: false, hideFromPalette: true,

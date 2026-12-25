@@ -11,6 +11,7 @@ interface ImportMetaEnv {
     readonly VITE_COLLAB_URL?: string;
     readonly VITE_GANDI_COLLAB_INVITE_BASE?: string;
     readonly VITE_GANDI_WORKSHOP?: string;
+    readonly VITE_GANDI_MODELS?: string;
 }
 
 // The engine packages ship no types; they are used through thin wrappers in

@@ -439,6 +439,10 @@ const hooks = {
         notifyCodeFilesChanged();
     },
     onCodeFilesChanged: (fn: () => void) => onCodeFilesChanged(fn),
+    afterSolid: (targetId: string, costumeId: string): void => {
+        vm().emit('SOLID_REPLACED', targetId, costumeId);
+        vm().runtime.requestRedraw();
+    },
     afterExtensionStorage: (targetId: string): void => {
         void import('@/engine/objects').then(m => {
             applyingExt = true;

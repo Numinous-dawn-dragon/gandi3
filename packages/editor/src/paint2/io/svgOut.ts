@@ -565,7 +565,7 @@ const backdropSigma = (node: SceneNode, parent: Mat): number => {
 };
 
 const idAttr = (node: SceneNode): string =>
-    (node.id ? ` data-p2-id="${escape(node.id)}"` : '');
+    (node.id ? ` data-p2-id="${escape(node.id)}"` : '') + (node.name ? ` data-p2-name="${escape(node.name)}"` : '');
 
 /**
  * 节点作为一个整体的外观：不透明度、混合模式、效果（备注和滤镜）、背景模糊的 σ。

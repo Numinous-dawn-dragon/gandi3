@@ -1,5 +1,6 @@
 // Large-project behaviour of the virtual file layer: metadata-only listing with filters before any stamp/read,
 // cooperative yielding and cancellation, trusted-epoch queries, costume/sound deletion, score validation/format.
+import {randomBytes, createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -72,6 +73,17 @@ await check('list: yields to the event loop and honours cancellation', async () 
 // ---------- 2. real VM ----------
 const vm = makeVM();
 await vm.loadProject(fs.readFileSync(path.resolve(root, '../vm/test/fixtures/default.sb3')));
+await check('native SB3 larger than a frame survives export and base64 decoding', async () => {
+    const asset = {fileName: 'a'.repeat(32) + '.wav', fileContent: randomBytes(10 * 1024 * 1024)};
+    const source = Object.create(vm);
+    source.serializeAssets = () => [...vm.serializeAssets(), asset];
+    const context = {check() {}, signal: new AbortController().signal, generation: 1};
+    const result = await api.exportProjectSb3(source, {context, assertBound() {}, assertCanRead() {}});
+    assert.ok(result.bytes > 8 * 1024 * 1024 && result.content.length > 12 * 1024 * 1024);
+    const decoded = api.decodeBase64(result.content);
+    assert.equal(decoded.length, result.bytes);
+    assert.equal(createHash('sha256').update(decoded).digest('hex'), result.sha256);
+});
 const scoreCalls = [];
 const codec = {
     png: async () => ({width: 1, height: 1, data: Uint8ClampedArray.of(255, 0, 0, 255)}),
@@ -552,7 +564,7 @@ await check('export preflight: already-compressed assets over the output limit f
     const ctx = {check() {}, signal: new AbortController().signal, generation: 1};
     await assert.rejects(api.exportProjectSb3(vmStub, {context: ctx, assertBound() {}, assertCanRead() {}, maxBytes: 1024 * 1024}),
         error => error.code === 'E_EXPORT_SIZE' && error.details?.stage === 'preflight' && /already-compressed/.test(error.message) &&
-            /30 s/.test(error.message) && error.details.compressedAssetBytes === 3 * 600 * 1024);
+            /--timeout/.test(error.message) && error.details.compressedAssetBytes === 3 * 600 * 1024);
     assert.equal(saved, 0, 'the zip was never started');
 });
 

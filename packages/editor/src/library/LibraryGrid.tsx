@@ -1,4 +1,7 @@
 import {createParticles} from '@/particles/store';
+import {importDrop, type DroppedFile} from './dropFiles';
+import {LuArrowLeft, LuArrowRight, LuArrowUp, LuChevronRight, LuFolder} from 'react-icons/lu';
+import type {Explorer} from './useExplorer';
 import React, {
     forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo,
     useRef, useState
@@ -159,6 +162,7 @@ export interface LibraryGridProps {
     entries: EntryView[];
     /** 分段表；不给就按下面的 `grouped` 从 `entries` 里推。 */
     sections?: GridSection[];
+    explorer?: Explorer;
     sectionOn?: SectionHandlers;
     /** 正在改名的那个文件夹段。 */
     renamingFolder?: string | null;
@@ -203,7 +207,7 @@ export interface LibraryGridProps {
     onDragStart: (e: React.DragEvent, entry: EntryView) => void;
     onDragEnd: () => void;
     /** 桌面文件拖进来；`folder` 是松手时压着的那一段。 */
-    onDropFiles: (files: File[], folder?: string) => void;
+    onDropFiles: (files: DroppedFile[], folder?: string) => void;
     onScroll: (top: number) => void;
     initialScrollTop: number;
     empty: React.ReactNode;
@@ -478,7 +482,7 @@ const groupTitle = (key: string): string => {
 /* ---- 网格 ------------------------------------------------------------------ */
 
 const LibraryGrid = forwardRef<GridHandle, LibraryGridProps>(({
-    entries, sections, sectionOn, renamingFolder, grouped, groupCounts, scopeTitle, scopeCount,
+    entries, sections, sectionOn, renamingFolder, grouped, groupCounts, scopeTitle, scopeCount, explorer,
     view, sortLabel, onSortMenu, filterKey,
     selectedId, selection, renamingId, leaving, dragId, dragIds, playingId,
     onSelect, onClick, onBlankClick, onOpen, onRenameStart, onRenameCommit, onRenameCancel,
@@ -823,17 +827,9 @@ const LibraryGrid = forwardRef<GridHandle, LibraryGridProps>(({
                 return;
             }
             e.preventDefault();
-            const files = Array.from(e.dataTransfer.files ?? []);
-            if (files.length) {
-                /*
-                 * 压在某一段上松手 = 导进那个文件夹；文件段不是文件夹，按缺省来。顶行那个
-                 * 落点的键不是路径（见 ROOT_DROP），得翻回根，不然会建出一个名字见不得人的
-                 * 文件夹。
-                 */
-                const folder = over === ROOT_DROP ? '' : over;
-                onDropFiles(files,
-                    folder !== null && !isPseudoGroup(folder) ? folder : undefined);
-            }
+            const folder = over === ROOT_DROP ? '' : over;
+            void importDrop(e.dataTransfer, onDropFiles,
+                folder !== null && !isPseudoGroup(folder) ? folder : undefined);
         }
     };
 
@@ -938,7 +934,7 @@ const LibraryGrid = forwardRef<GridHandle, LibraryGridProps>(({
         </button>
     );
 
-    const renameFolderInput = (sec: GridSection): React.ReactNode => (
+    const renameFolderInput = (sec: Pick<GridSection, 'title' | 'key'>): React.ReactNode => (
         <input
             className="lib-sec-rename"
             defaultValue={sec.title}
@@ -1112,15 +1108,27 @@ const LibraryGrid = forwardRef<GridHandle, LibraryGridProps>(({
                     sec.current ? ' is-current' : ''}${
                     dragFolder === sec.key ? ' is-dragging' : ''}`}
                 style={sec.depth > 0 ? {marginLeft: sec.depth * INDENT_PX} : undefined}
-                {...(sectionOn ? sectionDropProps(sec.key) : {})}
+                {...(sectionOn && !explorer ? sectionDropProps(sec.key) : {})}
             >
-                {sectionHead(sec, firstHead)}
+                {!explorer && sectionHead(sec, firstHead)}
                 {body}
             </div>
         );
         firstHead = false;
     }
 
+    const openDirectory = (path: string): void => {
+        // The clicked folder disappears on navigation. Keep Alt+arrow shortcuts in this panel.
+        host.current?.closest<HTMLElement>('.lib')?.focus({preventScroll: true});
+        explorer?.open(path);
+    };
+    const crumbs: string[] = [];
+    if (explorer) {
+        for (let path = explorer.path; path !== 'all'; path = folderParent(path) || 'all') {
+            crumbs.unshift(path);
+        }
+        crumbs.unshift('all');
+    }
     return (
         <div
             ref={host}
@@ -1137,21 +1145,72 @@ const LibraryGrid = forwardRef<GridHandle, LibraryGridProps>(({
                     return;
                 }
                 const el = e.target as HTMLElement;
-                if (el.closest('[data-entry-id], button, input, .lib-sec')) {
+                if (el.closest('[data-entry-id], button, input, .lib-sec, .lib-directory')) {
                     return;
                 }
                 onBlankClick?.();
             }}
             onContextMenu={e => {
                 // 瓦片和段头自己接住的不会到这儿；到这儿的是空白处和顶行。
-                if ((e.target as HTMLElement).closest('[data-entry-id],.lib-sec.is-head')) {
+                if ((e.target as HTMLElement).closest('[data-entry-id],.lib-sec.is-head,.lib-directory')) {
                     return;
                 }
                 onBlankMenu(e);
             }}
             {...dropProps}
         >
-            {sectionOn && secs.length ? (
+            {explorer && sectionOn ? (
+                <>
+                    <nav className="lib-sec lib-sec-top lib-explorer-nav" aria-label={t('资源管理器布局')}>
+                        <button type="button" className="lib-tool" title={t('后退')} disabled={!explorer.back} onClick={explorer.back}><LuArrowLeft /></button>
+                        <button type="button" className="lib-tool" title={t('前进')} disabled={!explorer.forward} onClick={explorer.forward}><LuArrowRight /></button>
+                        <button type="button" className="lib-tool" title={t('上一级')} disabled={!explorer.up} onClick={explorer.up}><LuArrowUp /></button>
+                        <div className="lib-crumbs">
+                            {crumbs.map((path, i) => (
+                                <React.Fragment key={path}>
+                                    {i > 0 && <LuChevronRight size={14} />}
+                                    <button type="button" onClick={() => openDirectory(path)}
+                                        aria-current={path === explorer.path ? 'page' : undefined}
+                                        ref={el => { if (el && path === explorer.path) el.parentElement!.scrollLeft = el.parentElement!.scrollWidth; }}
+                                        {...sectionDropProps(path === 'all' ? ROOT_DROP : path, path === 'all' ? '' : path)}>
+                                        {path === 'all' ? t('全部资源') : path === explorer.path ? scopeTitle : folderBase(path)}
+                                    </button>
+                                </React.Fragment>
+                            ))}
+                        </div>
+                        {sortButton}
+                    </nav>
+                    {explorer.children.length > 0 && (
+                        <div className={`lib-grid lib-directories${view === 'list' ? ' is-list' : ''}`}>
+                            {explorer.children.map(path => (
+                                <div key={path} className={`lib-directory${dropKey === path ? ' is-drop' : ''}`}
+                                    role="button" tabIndex={0} title={folderBase(path)} data-lib-folder={path}
+                                    draggable={renamingFolder !== path}
+                                    onDragStart={e => {
+                                        startFolderDrag(e, path, sectionOn.folderEntries?.(path) ?? []);
+                                        setDragFolder(path);
+                                    }}
+                                    onDragEnd={() => setDragFolder(null)}
+                                    onClick={onBlankClick}
+                                    onDoubleClick={() => { if (!renamingFolder) openDirectory(path); }}
+                                    onKeyDown={e => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            openDirectory(path);
+                                        }
+                                    }}
+                                    onContextMenu={e => sectionOn.onMenu(e, path)}
+                                    {...sectionDropProps(path)}>
+                                    <LuFolder />
+                                    {renamingFolder === path ? renameFolderInput({key: path, title: folderBase(path)}) :
+                                        <span>{folderBase(path)}</span>}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </>
+            ) : sectionOn && secs.length ? (
                 /* 顶行也是落点：把一个子文件夹拖到这儿 = 移回根，跟左树的「全部资源」一样。 */
                 <div
                     className={`lib-sec lib-sec-top${dropKey === ROOT_DROP ? ' is-drop' : ''}`}
@@ -1175,7 +1234,7 @@ const LibraryGrid = forwardRef<GridHandle, LibraryGridProps>(({
             >
                 {blocks}
             </div>
-            {entries.length === 0 && secs.length === 0 ? empty : null}
+            {entries.length === 0 && secs.length === 0 && !explorer?.children.length ? empty : null}
         </div>
     );
 });

@@ -35,7 +35,7 @@ export const useDataPreview = (doc: Doc, targetId: string | null, enabled: boole
     useEffect(() => {
         if (!enabled || !targetId || !doc.costumeUI) return;
         const layers = Object.keys(doc.costumeUI.layers).map(id => bindingOf(doc, id));
-        const active = layers.some(layer => layer.kind || layer.binding);
+        const active = layers.some(layer => layer.kind || layer.binding || layer.slotContent || layer.motion);
         const isTemplate = !layers.some(layer => layer.binding?.source && layer.binding.source !== 'item');
         const rt = engine.vm.runtime as any;
         const owner = active && targetById(targetId);
@@ -68,7 +68,11 @@ export const useDataPreview = (doc: Doc, targetId: string | null, enabled: boole
                 const changed = ui.step(0, ctx);
                 const errors = [...ui.bindings].filter(n => n.bindingError && !(isTemplate &&
                     (!n.binding.source || n.binding.source === 'item')));
-                const error = [...new Set(errors.map(n => (n.origin || n.p.name) + ' · ' + n.bindingError))].slice(0, 4).join('\n');
+                const messages = errors.map(n => (n.origin || n.p.name) + ' · ' + n.bindingError);
+                for (const n of ui.nodes.values()) {
+                    if (n.slotError || n.motionError) messages.push((n.origin || n.p.name) + ' · ' + (n.slotError || n.motionError));
+                }
+                const error = [...new Set(messages)].slice(0, 4).join('\n');
                 if (changed || error !== lastError) {
                     lastError = error;
                     const image = document.createElement('canvas');

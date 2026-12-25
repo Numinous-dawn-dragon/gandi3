@@ -1,7 +1,6 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
-import {engine, useStageSize} from '@/vm/engine';
-import {toast} from '@/ui/toast';
+import {engine, useStageSize, type GraphicsState} from '@/vm/engine';
 import {
     getSettings, ratioFor, setSetting, stageSizeFrom, useSettings
 } from '@/settings';
@@ -271,18 +270,18 @@ const StagePanel: React.FC = () => {
     useEffect(() => onLeaseChanged(setLeased), []);
 
     /*
-     * 舞台画面停了（浏览器收走了 WebGL 上下文）。一般一两秒就恢复，那种不必惊动人；
+     * 舞台画面停了（浏览器收走了显卡）。一般一两秒就恢复，那种不必惊动人；
      * 过了几秒还没回来，就说清楚：画面停了，作品还在跑。
      */
-    const [renderLost, setRenderLost] = useState(false);
+    const [graphics, setGraphics] = useState<GraphicsState>('ready');
     useEffect(() => {
         let timer = 0;
-        const off = engine.onRenderLostChanged(lost => {
+        const off = engine.onGraphicsChanged(state => {
             window.clearTimeout(timer);
-            if (lost) {
-                timer = window.setTimeout(() => setRenderLost(true), 3000);
+            if (state === 'lost') {
+                timer = window.setTimeout(() => setGraphics('lost'), 3000);
             } else {
-                setRenderLost(false);
+                setGraphics(state);
             }
         });
         return () => {
@@ -312,7 +311,7 @@ const StagePanel: React.FC = () => {
             try {
                 const r = engine.vm.renderer as {dirty?: boolean; draw?: () => void} | undefined;
                 if (r) {
-                    // RenderWebGL.draw() 在 dirty 为 false 时会直接早退；跨文档迁移清空了
+                    // 渲染器在画面没变时不画；跨文档迁移清空了
                     // WebGL swapchain，必须显式标脏才会真正重画这一帧。
                     r.dirty = true;
                     r.draw?.();
@@ -788,18 +787,20 @@ const StagePanel: React.FC = () => {
                     <TargetHighlight />
                     {/* 资源库的图片拖过来时的浮标：说清楚松手会发生什么。 */}
                     {libOver ? <div className="stage-drop-hint">{libOver}</div> : null}
-                    {renderLost ? (
+                    {graphics === 'missing' ? (
+                        <div className="stage-render-lost">
+                            <b>{t('舞台无法显示画面')}</b>
+                            <span>{t('需要支持 WebGPU 或 WebGL 2 的浏览器，并开启硬件加速。')}</span>
+                        </div>
+                    ) : null}
+                    {graphics === 'lost' ? (
                         <div className="stage-render-lost">
                             <b>{t('画面停止更新')}</b>
                             <span>{t('浏览器回收了显卡资源，作品仍在运行。')}</span>
                             <button
                                 type="button"
                                 className="settings-button"
-                                onClick={() => {
-                                    if (!engine.restoreRenderer()) {
-                                        toast.warn(t('浏览器暂时不让恢复，请保存后刷新页面'));
-                                    }
-                                }}
+                                onClick={() => engine.restoreRenderer()}
                             >{t('重新载入画面')}</button>
                         </div>
                     ) : null}

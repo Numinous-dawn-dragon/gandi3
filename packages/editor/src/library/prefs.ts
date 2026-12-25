@@ -22,9 +22,10 @@ export interface LibraryPrefs {
     unusedOnly: boolean;
     sort: LibrarySort;
     view: LibraryView;
+    explorer: boolean;
 }
 
-const DEFAULTS: LibraryPrefs = {filter: 'all', unusedOnly: false, sort: 'name', view: 'grid'};
+const DEFAULTS: LibraryPrefs = {filter: 'all', unusedOnly: false, sort: 'name', view: 'grid', explorer: false};
 
 const FILTERS: LibraryFilter[] = ['all', 'image', 'sound', 'script', 'particle', 'file'];
 const SORTS: LibrarySort[] = ['name', 'type', 'uses'];
@@ -39,6 +40,7 @@ const read = (): LibraryPrefs => {
         const got = JSON.parse(raw) as Partial<LibraryPrefs>;
         // 逐项校验：存档里的值不认识（旧版本、手改）就退回默认，别把面板炸掉。
         return {
+            explorer: got.explorer === true,
             filter: FILTERS.includes(got.filter as LibraryFilter) ? got.filter as LibraryFilter : DEFAULTS.filter,
             unusedOnly: typeof got.unusedOnly === 'boolean' ? got.unusedOnly : DEFAULTS.unusedOnly,
             sort: SORTS.includes(got.sort as LibrarySort) ? got.sort as LibrarySort : DEFAULTS.sort,

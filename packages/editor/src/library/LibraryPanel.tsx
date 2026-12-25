@@ -16,6 +16,9 @@ import {BACKDROPS, COSTUMES, SOUNDS, type LibraryItem} from '@/libraries';
 import {playPreview, stopPreview} from '@/libraries/preview';
 import {icons} from './bits';
 import {startLibraryDrag} from './dnd';
+import type {DroppedFile} from './dropFiles';
+import {LuFolderOpen} from 'react-icons/lu';
+import {useExplorer} from './useExplorer';
 import {folderBase, folderDepth, folderParent} from './folders';
 import LibraryGrid, {
     FILE_GROUP, PARTICLE_GROUP, SCRIPT_GROUP, canMoveFolder, isPseudoGroup,
@@ -218,6 +221,7 @@ const LibraryPanel: React.FC = () => {
     const snapshot = useLibrary();
     const session = useLibrarySession();
     const prefs = useLibraryPrefs();
+    const explorer = useExplorer(prefs.explorer, session.folder, snapshot.folders);
     const {currentId: currentSceneId} = useScenes();
     const deferredQuery = useDeferredValue(session.query);
 
@@ -325,6 +329,15 @@ const LibraryPanel: React.FC = () => {
      */
     const {ordered, sections} = useMemo(() => {
         const sorted = sortEntries(filtered, prefs.sort);
+        if (prefs.explorer) {
+            const scope = session.folder;
+            const ordered = sorted.filter(entry => {
+                const folder = groupKeyOf(entry);
+                if (scope === 'all') return !folder || isPseudoGroup(folder) || !!deferredQuery.trim();
+                return folder === scope || (!!scope && !!deferredQuery.trim() && folder.startsWith(scope + '//'));
+            });
+            return {ordered, sections: [] as GridSection[]};
+        }
         const own = new Map<string, EntryView[]>();
         for (const e of sorted) {
             const key = groupKeyOf(e);
@@ -408,14 +421,14 @@ const LibraryPanel: React.FC = () => {
             push(PARTICLE_GROUP, i18nT('粒子'), 0, particles, false);
         }
         return {ordered: flat, sections: out};
-    }, [filtered, filtering, prefs.sort, snapshot, session.collapsed, session.folder]);
+    }, [filtered, filtering, prefs.sort, prefs.explorer, deferredQuery, snapshot, session.collapsed, session.folder]);
 
     /*
      * 折叠和选中不进这个键：它们只该换内容，不该把滚动位置甩回顶上 —— 「点左树跳到
      * 那一段」正是靠滚动位置活着的。
      */
     const filterKey = `${prefs.filter}|${prefs.unusedOnly ? 1 : 0}|${prefs.sort}|${prefs.view}|${
-        deferredQuery.trim().toLowerCase()}`;
+        deferredQuery.trim().toLowerCase()}|${prefs.explorer ? session.folder : 'grouped'}`;
 
     const selected = session.selectedId ? snapshot.byId.get(session.selectedId) ?? null : null;
     const selectedUsages = useMemo(
@@ -486,6 +499,7 @@ const LibraryPanel: React.FC = () => {
             return;
         }
         lastJump.current = session.folder;
+        if (prefs.explorer) return;
         if (clickedSection.current === session.folder) {
             clickedSection.current = null;
             return;
@@ -496,7 +510,7 @@ const LibraryPanel: React.FC = () => {
         }
         expandPath(session.folder);
         grid.current?.scrollToSection(session.folder, softJump.current ? 'nearest' : 'top');
-    }, [session.folder]);
+    }, [session.folder, prefs.explorer]);
     useEffect(() => {
         softJump.current = false;
     });
@@ -798,7 +812,7 @@ const LibraryPanel: React.FC = () => {
         if (made) {
             expandPath(parent);
             // 选中它就会跳过去；只滚到看得见为止，已经在眼前就不动。
-            softly(setFolder)(made);
+            softly(setFolder)(explorer && at === 'grid' ? parent || 'all' : made);
             setRenamingFolder({path: made, at});
         }
     };
@@ -920,9 +934,14 @@ const LibraryPanel: React.FC = () => {
     /** 矮条模式：chips 和视图收进这个菜单。 */
     const moreMenu = (): ContextMenuItem[] => [
         {
+            label: i18nT('资源管理器布局'),
+            hint: explorer ? i18nT('开') : i18nT('关'),
+            onClick: () => setLibraryPref('explorer', !explorer)
+        },
+        ...(explorer ? [] : [{
             label: allCollapsed ? i18nT('全部展开') : i18nT('全部折叠'),
             onClick: toggleAllSections
-        },
+        }]),
         ...FILTERS.map(f => ({
             border: f === 'all',
             label: FILTER_LABEL[f],
@@ -1269,6 +1288,13 @@ const LibraryPanel: React.FC = () => {
             return;
         }
         const inInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+        if (explorer && !inInput && e.altKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp'].includes(e.key)) {
+            e.preventDefault();
+            e.stopPropagation();
+            const go = e.key === 'ArrowLeft' ? explorer.back : e.key === 'ArrowRight' ? explorer.forward : explorer.up;
+            go?.();
+            return;
+        }
         // 焦点在工具条 / 树 / 详情的按钮上：Enter 和空格是它自己的，不能变成「打开选中项」。
         if (!inInput && (target.tagName === 'BUTTON' || target.tagName === 'SELECT')) {
             return;
@@ -1296,7 +1322,7 @@ const LibraryPanel: React.FC = () => {
         if (folderRow && (isRenameKey(e) || isDeleteKey(e))) {
             const path = folderRow.dataset.libFolder ?? '';
             if (isRenameKey(e)) {
-                setRenamingFolder({path, at: 'tree'});
+                setRenamingFolder({path, at: folderRow.classList.contains('lib-directory') ? 'grid' : 'tree'});
             } else {
                 deleteFolder(path);
             }
@@ -1454,7 +1480,7 @@ const LibraryPanel: React.FC = () => {
     const currentFolder = session.folder === 'all' || isPseudoGroup(session.folder) ?
         '' : session.folder;
 
-    const onDropFiles = useCallback((files: File[], folder?: string) => {
+    const onDropFiles = useCallback((files: DroppedFile[], folder?: string) => {
         void importFiles(files, folder ?? currentFolder);
     }, [currentFolder]);
 
@@ -1493,8 +1519,10 @@ const LibraryPanel: React.FC = () => {
                 openMenu(e, blankMenu());
                 return;
             }
-            clickedSection.current = key;
-            setFolder(key);
+            if (!explorer) {
+                clickedSection.current = key;
+                setFolder(key);
+            }
             openMenu(e, folderMenu(key, 'grid'));
         },
         onNewChild: key => newChildFolder(key, 'grid'),
@@ -1694,7 +1722,7 @@ const LibraryPanel: React.FC = () => {
                     <div className="lib-empty-note">{i18nT('把图片或声音拖到这里，或点右上角「导入」')}</div>
                 </>
             ) : (
-                <div>{i18nT('没有符合条件的资源')}</div>
+                <div>{explorer && !filtering ? i18nT('此文件夹为空') : i18nT('没有符合条件的资源')}</div>
             )}
         </div>
     );
@@ -1708,6 +1736,7 @@ const LibraryPanel: React.FC = () => {
             ref={root}
             className={`lib${snipOver ? ' is-snippet-drop' : ''}`}
             data-snippet-drop=""
+            data-folder-navigation={explorer ? '' : undefined}
             tabIndex={0}
             aria-label={i18nT('资源')}
             aria-activedescendant={selected ? `lib-tile-${selected.id}` : undefined}
@@ -1799,6 +1828,11 @@ const LibraryPanel: React.FC = () => {
                         onClick={() => setLibraryPref('unusedOnly', !prefs.unusedOnly)}
                     >{i18nT('未使用 · {unused}', {unused: snapshot.counts.unused})}</button>
                     <div className="lib-bar-spacer" />
+                    <button type="button" className={`lib-tool lib-explorer-toggle${explorer ? ' is-on' : ''}`}
+                        title={i18nT('资源管理器布局')} aria-label={i18nT('资源管理器布局')} aria-pressed={!!explorer}
+                        onClick={() => setLibraryPref('explorer', !explorer)}>
+                        <LuFolderOpen />
+                    </button>
                     <div className="lib-views" role="radiogroup" aria-label={i18nT('视图')}>
                         {(['grid', 'list'] as LibraryView[]).map(v => (
                             <button
@@ -1822,7 +1856,7 @@ const LibraryPanel: React.FC = () => {
                     folder={session.folder}
                     collapsed={session.collapsed}
                     renamingPath={renamingFolder?.at === 'tree' ? renamingFolder.path : null}
-                    onSelect={setFolder}
+                    onSelect={explorer?.open ?? setFolder}
                     onToggle={toggleExpanded}
                     onNewFolder={() => newChildFolder('', 'tree')}
                     onFolderMenu={(e, path) => openMenu(e, folderMenu(path, 'tree'))}
@@ -1834,15 +1868,17 @@ const LibraryPanel: React.FC = () => {
                     onDropEntry={onDropEntryInFolder}
                     onDropUsage={onDropUsageOnFolder}
                     onDropFolder={softly(moveFolderInto)}
+                    onDropFiles={onDropFiles}
                     folderEntries={folderEntries}
                 />
                 <LibraryGrid
                     ref={grid}
                     entries={ordered}
-                    sections={sections}
+                    explorer={explorer}
+                    sections={explorer ? undefined : sections}
                     sectionOn={sectionOn}
                     renamingFolder={renamingFolder?.at === 'grid' ? renamingFolder.path : null}
-                    scopeTitle={i18nT('全部资源')}
+                    scopeTitle={explorer ? scopeTitle : i18nT('全部资源')}
                     scopeCount={filtered.length}
                     view={prefs.view}
                     sortLabel={i18nT(SORT_LABEL[prefs.sort])}

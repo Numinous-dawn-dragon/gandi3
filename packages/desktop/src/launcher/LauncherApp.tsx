@@ -384,7 +384,9 @@ const LauncherApp: React.FC = () => {
             const token = extractInviteLinkToken(clip ?? '');
             if (!token || dismissedClipboardTokens.current.has(token)) return;
             const sess = collabSessionRef.current;
-            const preview = await desktopCollabApi.previewInvite(collabServerUrl, token, sess?.token ?? null);
+            if (!sess?.token) return;
+            const preview = await desktopCollabApi.previewInvite(collabServerUrl, token, sess.token);
+            if (collabSessionRef.current?.token !== sess.token) return;
             // 自己已是成员（包括刚复制自己房间邀请链接的所有者）不重复打扰弹窗
             if (preview.alreadyMember) {
                 dismissedClipboardTokens.current.add(token);

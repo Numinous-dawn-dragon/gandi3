@@ -139,7 +139,7 @@ export const duplicateLayerOp = (spriteId: string, target: Any, map: Tilemap, la
     tm.paint(target, made, cells);
     tm.updateLayer(target, map, made, {
         opacity: layer.opacity, collide: layer.collide, sort: layer.sort, receive: layer.receive, cast: layer.cast,
-        tint: clone(layer.tint ?? null), parallax: clone(layer.parallax)
+        tint: clone(layer.tint ?? null), parallax: clone(layer.parallax), height: layer.height, side: layer.side, reflect: layer.reflect
     });
     // 新层加在最上面：挪到原来那层的正上方
     const from = map.layers.indexOf(made);
@@ -282,7 +282,7 @@ export const duplicateMapOp = (spriteId: string, target: Any, map: Tilemap, name
         tm.updateLayer(target, made, target2, {
             visible: layer.visible, opacity: layer.opacity, collide: layer.collide, sort: layer.sort,
             receive: layer.receive, cast: layer.cast, locked: layer.locked, tint: clone(layer.tint ?? null),
-            parallax: clone(layer.parallax)
+            parallax: clone(layer.parallax), height: layer.height, side: layer.side, reflect: layer.reflect
         });
     });
     for (const marker of markersOf(map)) {
@@ -380,6 +380,16 @@ const tileBefore = (tileset: Tileset, index: number, patch: Record<string, unkno
         out[key] = key in info ? clone(info[key]) : null;
     }
     return out;
+};
+
+export const applyTileOriginOp = (spriteId: string, target: Any, tileset: Tileset, ids: number[], origin: [number, number]): void => {
+    if (!ids.length) return;
+    const tm = manager();
+    const before = ids.map(id => [id, tileset.tiles[id]?.origin?.slice() ?? null]);
+    const after = ids.map(id => [id, origin]);
+    const redo = (): void => tm.setTileOrigins(target, tileset, after);
+    redo();
+    pushOp(spriteId, {kind: 'op', undo: () => tm.setTileOrigins(target, tileset, before), redo});
 };
 
 /**

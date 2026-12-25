@@ -1,0 +1,202 @@
+.gui-motion .gm-panel, .gm-tuning {
+    --gm-tint: color-mix(in srgb, var(--g-accent) 12%, transparent);
+    --gm-quiet: color-mix(in srgb, var(--g-text) 5%, transparent);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    min-width: 0;
+}
+.gui-motion .gm-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding-block: 5px;
+}
+.gui-motion .gm-panel :is(button, input, select), .gm-tuning .gm-slider input {
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    height: 25px;
+    margin: 0;
+    padding: 0 4px;
+    font: inherit;
+    border-radius: 5px;
+}
+.gui-motion .gm-panel button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: auto;
+    padding-inline: 5px;
+    border: 0;
+    background: transparent;
+    color: var(--g-text-dim);
+}
+.gui-motion .gm-panel button svg { width: 14px; height: 14px; flex-shrink: 0; }
+.gui-motion .gm-panel button:disabled { opacity: .4; }
+.gui-motion .gm-panel button:is([aria-pressed=true], [aria-expanded=true], :hover:not(:disabled)),
+.gui-motion .gm-panel .gm-enable {
+    color: var(--g-accent);
+    background: var(--gm-tint);
+}
+.gui-motion .gm-panel p, .gm-tuning p {
+    font-size: 11px;
+    color: var(--g-text-dim);
+    line-height: 1.5;
+    margin: 2px 0;
+}
+.gm-state, .gm-custom, .gm-heading, .gui-motion-seek { display: flex; align-items: center; gap: 2px; }
+.gui-motion .gm-state :is(input, select), .gm-custom input { flex: 1 1 0; }
+.gm-custom button { white-space: nowrap; }
+.gm-preview {
+    overflow: hidden;
+    border: 1px solid var(--g-border);
+    border-radius: 8px;
+    background: var(--g-panel);
+}
+.gui-motion .gm-panel .gm-stage, .gui-motion .gm-panel .gm-stage:hover:not(:disabled) {
+    display: block;
+    padding: 0;
+    width: 100%;
+    height: auto;
+    position: relative;
+    border-radius: 0;
+    background-color: var(--g-page);
+    background-image: radial-gradient(color-mix(in srgb, var(--g-text) 14%, transparent) .75px, transparent .9px);
+    background-size: 9px 9px;
+}
+.gm-stage canvas { display: block; width: 100%; height: auto; }
+.gm-stage .gm-target {
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    padding: 1px 4px;
+    max-width: 60%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background: color-mix(in srgb, var(--g-panel) 86%, transparent);
+    color: var(--g-text-dim);
+    border-radius: 4px;
+    font-size: 10px;
+}
+.gm-stage:hover .gm-target { color: var(--g-accent); }
+.gui-motion-seek { padding: 2px 5px 2px 2px; border-top: 1px solid var(--g-border); }
+.gui-motion .gui-motion-seek button { width: 23px; height: 22px; }
+.gui-motion-seek output { margin-left: auto; font-size: 11px; white-space: nowrap; }
+.gui-motion-seek output small { font-size: inherit; color: var(--g-text-dim); }
+.gm-curve {
+    position: relative;
+    padding-block: 1px;
+    background: var(--gm-quiet);
+    color: var(--g-text-dim);
+    border-radius: 6px;
+}
+.gm-curve svg { width: 100%; height: auto; display: block; }
+.gui-motion .gm-panel .gm-curve input {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    padding: 0;
+    opacity: 0;
+    cursor: ew-resize;
+}
+.gm-curve:has(:focus-visible), .gm-curve:hover { outline: 1px solid var(--g-accent); }
+.gm-timing, .gm-properties, .gm-tuning { display: grid; gap: 4px; }
+.gm-tuning:empty { display: none; }
+.gm-heading { min-height: 21px; }
+.gui-motion .gm-heading strong {
+    flex: none;
+    font-weight: 600;
+    font-size: 12px;
+    margin: 0 auto 0 0;
+    color: var(--g-text);
+}
+.gui-motion .gm-panel .gm-heading :is(select, button) { width: auto; max-width: 58%; height: 22px; }
+.gui-motion .gm-modes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 2px;
+    gap: 2px;
+    border-radius: 6px;
+    background: var(--gm-quiet);
+}
+.gui-motion .gm-modes button { height: 22px; padding-inline: 2px; }
+.gui-motion .gm-modes button[aria-pressed=true] {
+    box-shadow: 0 1px 3px #0001;
+    background: var(--g-panel);
+    font-weight: 600;
+    color: var(--g-accent);
+}
+.gm-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.gui-motion .gm-panel .gm-times label {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px;
+    margin: 0;
+    align-items: center;
+    font: inherit;
+    color: var(--g-text-dim);
+}
+.gm-number { display: block; min-width: 0; position: relative; }
+.gm-number > span {
+    position: absolute;
+    inset-inline-end: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 10px;
+    color: var(--g-text-dim);
+    pointer-events: none;
+}
+.gui-motion .gm-panel .gm-number input, .gm-slider .gm-number input[type=number] {
+    box-sizing: border-box;
+    appearance: textfield;
+    text-align: center;
+    padding-inline: 2px;
+}
+.gm-number input::-webkit-inner-spin-button, .gm-number input::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+}
+.gui-motion .gm-panel .gm-number:has(> span) input { padding-inline-end: 12px; }
+.gm-slider {
+    display: grid;
+    grid-template-columns: minmax(2.1em, auto) minmax(24px, 1fr) 43px;
+    align-items: center;
+    gap: 6px;
+    color: var(--g-text-dim);
+}
+.gm-tuning .gm-slider input[type=range] {
+    appearance: none;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    height: 22px;
+    border-radius: 0;
+    accent-color: var(--g-accent);
+    cursor: ew-resize;
+    background: linear-gradient(to right, var(--g-accent) var(--gm-percent), var(--g-border) var(--gm-percent)) center / 100% 3px no-repeat;
+}
+.gm-slider input[type=range]::-webkit-slider-thumb {
+    appearance: none;
+    width: 11px;
+    height: 11px;
+    border-radius: 100%;
+    border: 1px solid var(--g-panel);
+    background: var(--g-accent);
+    box-shadow: 0 0 0 1px var(--g-accent);
+}
+.gm-slider input[type=range]::-moz-range-thumb { width: 11px; height: 11px; background: var(--g-accent); }
+.gm-properties { padding-top: 6px; border-top: 1px solid var(--g-border); }
+.gm-property {
+    display: grid;
+    grid-template-columns: minmax(4em, 1fr) minmax(48px, 1.15fr) 23px 21px;
+    align-items: center;
+    gap: 2px;
+}
+.gm-property > span:first-child {
+    color: var(--g-text-dim);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+.gui-motion .gm-property[data-custom=true] button[aria-pressed] { color: var(--g-accent); }

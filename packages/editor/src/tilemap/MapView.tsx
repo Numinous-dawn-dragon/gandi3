@@ -1,7 +1,7 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {engine} from '@/vm/engine';
 import {leaseStage} from '@/stage/stageLease';
-import {holdProjection, releaseProjection} from '@/stage/heldProjection';
+import {holdProjection, projectionAt, releaseProjection} from '@/stage/heldProjection';
 import {setHandedBack} from '@/stage/leaseState';
 import {t} from '@/i18n';
 import {onThemeApplied} from '@/themes/apply';
@@ -17,6 +17,7 @@ import {
 import {sessionOf, update, type Selection, type Session} from './session';
 import {isFlat, markersOf, updateMarker} from './api';
 import {addObjectOp, objectChangedOp, snapshotObject} from './ops';
+import {Finder, PixelStroke, cancelStroke, colourAt, layerShift, pixelStep, settleStroke, tipOf, type Pen, type Problem} from './pixels';
 
 /**
  * 地图页中间那块：真实的舞台（借来的，见 stage/stageLease.ts）加一层画格线和工具预览的画布。
@@ -79,6 +80,8 @@ export interface MapViewOptions {
     markSprite?: string | null;
     /** 不画标记，也点不中它们。 */
     hideMarkers?: boolean;
+    /** 画像素工具手上的笔；不能画像素时不给。 */
+    pixel?: {pen: Pen; onColour: (colour: string) => void; say: (problem: Problem) => void};
 }
 
 // 一千格见方的地图也要能整张看全（实测 136 万格一帧 1.2 毫秒，不用另做缩略图）
@@ -86,6 +89,8 @@ const MIN_ZOOM = 0.02;
 const MAX_ZOOM = 24;
 /** 一格在屏幕上小于这么多像素就不画格线：挤成一片灰，什么也看不出。 */
 const GRID_MIN_PX = 5;
+/** 瓦片图的一个像素在屏幕上到这么大，才画像素网格。 */
+const PIXEL_GRID_MIN_PX = 6;
 /** 工具预览一次最多画这么多格的瓦片影子，再多只画外框。 */
 const GHOST_LIMIT = 600;
 
@@ -95,7 +100,7 @@ const spriteImages = new Map<string, HTMLImageElement>();
 type Quad = Array<[number, number]>;
 
 interface Drag {
-    kind: 'pan' | 'paint' | 'erase' | 'line' | 'rect' | 'pick' | 'select' | 'move' | 'terrain' | 'objmove' | 'objnew' | 'tint';
+    kind: 'pan' | 'paint' | 'erase' | 'line' | 'rect' | 'pick' | 'select' | 'move' | 'terrain' | 'objmove' | 'objnew' | 'tint' | 'pixel' | 'ink';
     /** 染色工具：这一笔染成几号（0 是去掉）。 */
     tintIndex?: number;
     /** 矩形、直线、油漆桶这一笔画的不是瓦片：是手上的地形，或者手上的染色。 */
@@ -107,6 +112,7 @@ interface Drag {
     c: number;
     r: number;
     stroke: Stroke | null;
+    pixels?: PixelStroke;
     brush: Brush | null;
     shift: boolean;
     selection?: Selection;
@@ -140,6 +146,9 @@ const MapView: React.FC<MapViewProps> = props => {
     const hover = useRef<{c: number; r: number} | null>(null);
     /** 指针离哪个格子角最近（四角地形是按角刷的）。 */
     const hoverVertex = useRef<{c: number; r: number} | null>(null);
+    /** 画像素：指针在当前图层的地图坐标里的哪里，和上次量到的一个像素多大。 */
+    const hoverPoint = useRef<[number, number] | null>(null);
+    const pixelSize = useRef<[number, number] | null>(null);
     const lastPainted = useRef<{c: number; r: number} | null>(null);
     const spaceHeld = useRef(false);
     const projection = useRef<Any>(null);
@@ -263,10 +272,7 @@ const MapView: React.FC<MapViewProps> = props => {
             return undefined;
         }
         const apply = (): void => {
-            const hw = size.w / 2 / zoom;
-            const hh = size.h / 2 / zoom;
-            projection.current = renderer.exports.twgl.m4.ortho(
-                session.camX - hw, session.camX + hw, session.camY - hh, session.camY + hh, -1, 1);
+            projection.current = projectionAt(session.camX, session.camY, size.w / zoom, size.h / zoom);
             /*
              * 不能「每帧看一眼、被换掉就写回来」：作品里的镜头扩展每走一步都写投影，VM 一秒 60 步、
              * 显示器一秒 240 帧，两边轮流赢，画面一秒闪 240 次。改成由这一页说了算，见 heldProjection。
@@ -320,6 +326,20 @@ const MapView: React.FC<MapViewProps> = props => {
     const mapToView = (mx: number, my: number): [number, number] => {
         const s = manager().toStage(P.current.target, P.current.map, mx, my);
         return geo.current.stageToView(s[0], s[1]);
+    };
+    /** 视图坐标 ↔ 当前图层的地图坐标：视差层画出来的位置和地图差一截。 */
+    const layerPointAtView = (vx: number, vy: number): [number, number] => {
+        const {target: owner, map: m, layer} = P.current;
+        const [x, y] = geo.current.viewToStage(vx, vy);
+        const [dx, dy] = layer ? layerShift(owner, m, layer) : [0, 0];
+        const p = manager().toMap(owner, m, x - dx, y - dy);
+        return [p[0], p[1]];
+    };
+    const layerToView = (mx: number, my: number): [number, number] => {
+        const {target: owner, map: m, layer} = P.current;
+        const s = manager().toStage(owner, m, mx, my);
+        const [dx, dy] = layer ? layerShift(owner, m, layer) : [0, 0];
+        return geo.current.stageToView(s[0] + dx, s[1] + dy);
     };
     /** 视图里这一点落在哪个物件上：点状的看离得近不近，区域看在不在框里；后放的在上面。 */
     const objectAtView = (vx: number, vy: number): MapObject | null => {
@@ -828,6 +848,10 @@ const MapView: React.FC<MapViewProps> = props => {
             c.stroke();
             c.restore();
         };
+        if (tool === 'pixel') {
+            drawPixels(c);
+            return;
+        }
         // 矩形、直线画的是地形或染色时，手上那块瓦片不会落下去，预览也不能画它
         const filling = d?.fill ?? null;
         const brush = !filling && (tool === 'brush' || tool === 'line' || tool === 'rect' || tool === 'bucket') && p.layer ?
@@ -921,6 +945,85 @@ const MapView: React.FC<MapViewProps> = props => {
                 outline(h.c, h.r, h.c, h.r, tool === 'picker' ? accent : '#fff');
             }
         }
+    };
+
+    /** 像素网格，和笔尖盖住的那几格。 */
+    const drawPixels = (c: CanvasRenderingContext2D): void => {
+        const {options, layer, target: owner, map: m} = P.current;
+        const at = hoverPoint.current;
+        if (!options?.pixel || !layer) {
+            return;
+        }
+        const {pen} = options.pixel;
+        const hit = at && new Finder(owner, m, layer).at(...at);
+        pixelSize.current = (hit && pixelStep(owner, m, hit.tileset)) ?? pixelSize.current;
+        if (!pixelSize.current) {
+            return;
+        }
+        const [sx, sy] = pixelSize.current;
+        const zero = layerToView(0, 0);
+        const size1 = (x: number, y: number): number => {
+            const p = layerToView(x, y);
+            return Math.hypot(p[0] - zero[0], p[1] - zero[1]);
+        };
+        const used = layer.data().bounds();
+        if (used && Math.min(size1(sx, 0), size1(0, sy)) >= PIXEL_GRID_MIN_PX) {
+            const seen = [[0, 0], [size.w, 0], [0, size.h], [size.w, size.h]].map(([x, y]) => layerPointAtView(x, y));
+            const x0 = Math.max(used.c0 * m.tileWidth, Math.min(...seen.map(p => p[0])));
+            const x1 = Math.min(used.c1 * m.tileWidth, Math.max(...seen.map(p => p[0])));
+            const y0 = Math.max(used.r0 * m.tileHeight, Math.min(...seen.map(p => p[1])));
+            const y1 = Math.min(used.r1 * m.tileHeight, Math.max(...seen.map(p => p[1])));
+            c.beginPath();
+            for (let x = Math.ceil(x0 / sx) * sx; x <= x1 && y1 > y0; x += sx) {
+                c.moveTo(...layerToView(x, y0));
+                c.lineTo(...layerToView(x, y1));
+            }
+            for (let y = Math.ceil(y0 / sy) * sy; y <= y1 && x1 > x0; y += sy) {
+                c.moveTo(...layerToView(x0, y));
+                c.lineTo(...layerToView(x1, y));
+            }
+            c.lineWidth = 1;
+            c.strokeStyle = 'rgba(0,0,0,0.16)';
+            c.stroke();
+            c.strokeStyle = 'rgba(255,255,255,0.12)';
+            c.stroke();
+        }
+        if (!at || !hit) {
+            return;
+        }
+        const [gx, gy] = [Math.floor(at[0] / sx), Math.floor(at[1] / sy)];
+        const cells = tipOf(pen.size);
+        const has = new Set(cells.map(cell => cell.join()));
+        if (!pen.erase && !drag.current) {
+            c.beginPath();
+            for (const [x, y] of cells) {
+                [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(([dx, dy], i) => {
+                    const p = layerToView((gx + x + dx) * sx, (gy + y + dy) * sy);
+                    c[i ? 'lineTo' : 'moveTo'](...p);
+                });
+                c.closePath();
+            }
+            c.fillStyle = pen.colour;
+            c.fill();
+        }
+        // 只描外沿
+        c.beginPath();
+        for (const [x, y] of cells) {
+            for (const [nx, ny, ax, ay, bx, by] of [[0, -1, 0, 0, 1, 0], [1, 0, 1, 0, 1, 1], [0, 1, 1, 1, 0, 1], [-1, 0, 0, 1, 0, 0]]) {
+                if (!has.has(`${x + nx},${y + ny}`)) {
+                    c.moveTo(...layerToView((gx + x + ax) * sx, (gy + y + ay) * sy));
+                    c.lineTo(...layerToView((gx + x + bx) * sx, (gy + y + by) * sy));
+                }
+            }
+        }
+        c.lineCap = 'square';
+        c.strokeStyle = 'rgba(0,0,0,0.6)';
+        c.lineWidth = 3;
+        c.stroke();
+        c.strokeStyle = pen.erase ? cssVar('--g-danger', '#fa594c') : '#fff';
+        c.lineWidth = 1.25;
+        c.stroke();
+        c.lineCap = 'butt';
     };
 
     const redraw = useRef(draw);
@@ -1049,6 +1152,18 @@ const MapView: React.FC<MapViewProps> = props => {
         }
     };
 
+    /** 取瓦片图上的颜色；点在透明处不变。 */
+    const pickInk = (at: [number, number]): void => {
+        const p = P.current;
+        const hit = p.layer && new Finder(p.target, p.map, p.layer).at(...at);
+        const colour = hit && colourAt(hit);
+        if (colour) {
+            p.options?.pixel?.onColour(colour);
+        }
+    };
+    // 画到一半换了角色、关了面板：收不到松手了
+    useEffect(() => settleStroke, []);
+
     const onPointerDown = (e: React.PointerEvent): void => {
         const p = P.current;
         const v = localPt(e);
@@ -1087,6 +1202,29 @@ const MapView: React.FC<MapViewProps> = props => {
                 update(p.spriteId, {objectId: null});
                 drag.current = {...base, kind: 'objnew', mx: point.x, my: point.y, nx: point.x, ny: point.y};
             }
+            return;
+        }
+        if (tool === 'pixel') {
+            const held = p.options?.pixel;
+            if (!held || !p.layer) {
+                return;
+            }
+            const point = hoverPoint.current = layerPointAtView(v.x, v.y);
+            const hit = new Finder(p.target, p.map, p.layer).at(...point);
+            if (hit && hit.tileset.id !== p.session.tilesetId) {
+                // 选项条上的颜色、左卡片的瓦片跟着换成正在画的这一套
+                update(p.spriteId, {tilesetId: hit.tileset.id});
+            }
+            if (e.button === 2 || e.altKey) {
+                drag.current = {...base, kind: 'ink'};
+                pickInk(point);
+                return;
+            }
+            const pixels = new PixelStroke(p.target, p.map, p.layer, held.pen,
+                hit && pixelStep(p.target, p.map, hit.tileset), held.say);
+            drag.current = {...base, kind: 'pixel', pixels};
+            pixels.to(...point);
+            redraw.current();
             return;
         }
         if (e.altKey && e.button === 0 && tool !== 'select') {
@@ -1211,6 +1349,21 @@ const MapView: React.FC<MapViewProps> = props => {
         const v = localPt(e);
         const at = cellAtView(v.x, v.y);
         const d = drag.current;
+        if (p.session.tool === 'pixel' && d?.kind !== 'pan') {
+            const point = hoverPoint.current = layerPointAtView(v.x, v.y);
+            if (d?.kind === 'ink') {
+                pickInk(point);
+            } else {
+                d?.pixels?.to(...point);
+            }
+            if (!hover.current || hover.current.c !== at.c || hover.current.r !== at.r) {
+                hover.current = {c: at.c, r: at.r};
+                reportHover(at.c, at.r, at.x, at.y);
+            }
+            setCursor(spaceHeld.current ? 'grab' : 'crosshair');
+            redraw.current();
+            return;
+        }
         if (d && d.kind === 'objmove' && d.object) {
             const raw = mapPointAtView(v.x, v.y, false);
             let x = (d.ox ?? 0) + (raw.x - (d.mx ?? 0));
@@ -1316,6 +1469,11 @@ const MapView: React.FC<MapViewProps> = props => {
         }
         if (d.kind === 'pan') {
             setCursor(spaceHeld.current ? 'grab' : 'crosshair');
+            return;
+        }
+        if (d.kind === 'pixel' || d.kind === 'ink') {
+            d.pixels?.end();
+            redraw.current();
             return;
         }
         if (d.kind === 'objmove') {
@@ -1481,9 +1639,16 @@ const MapView: React.FC<MapViewProps> = props => {
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
+                onPointerCancel={() => {
+                    if (drag.current?.kind === 'pixel') {
+                        drag.current = null;
+                        cancelStroke();
+                    }
+                }}
                 onPointerLeave={() => {
                     if (!drag.current) {
                         hover.current = null;
+                        hoverPoint.current = null;
                         P.current.onHover(null);
                         redraw.current();
                     }

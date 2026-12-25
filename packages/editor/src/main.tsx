@@ -16,6 +16,11 @@ import('./boot')
     .then(({boot}) => boot(host))
     .then(booted, error => showFatal(error));
 
+// Only the separate local CLI distribution has this entry. Never attach it to the interactive editor.
+if (import.meta.env.MODE === 'cli' && location.origin === 'https://build.gandi.invalid') {
+    import('./agent/localBuild').then(({startBuild}) => startBuild());
+}
+
 // 「积木坑」（查找替换的积木输入控件）的自测板：只有地址里带 ?wellDemo=1 才装。
 // 正式界面里不存在这块东西，见 search/replace/WellDemo.tsx。
 if (new URLSearchParams(window.location.search).has('wellDemo')) {

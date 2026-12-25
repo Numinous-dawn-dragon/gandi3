@@ -1,14 +1,16 @@
 import React from 'react';
 import {
     LuDices, LuFlipHorizontal2, LuFlipVertical2, LuGrid3X3, LuMapPin, LuMaximize, LuMinus, LuMousePointer2,
-    LuPlus, LuRedo2, LuRotateCw, LuTag, LuTrash2, LuUndo2
+    LuListPlus, LuPlus, LuRedo2, LuRotateCw, LuTag, LuTrash2, LuUndo2
 } from 'react-icons/lu';
 import {NumberField} from '@/paint2/ui/bits';
 import {icons as paintIcons} from '@/paint2/ui/icons';
 import {Segmented} from '@/paint2/ui/bits';
+import {ColourSwatch} from '@/ui/ColourPicker';
 import {t} from '@/i18n';
-import {isFlat, type Terrain, type Tilemap, type TilemapStore} from '../api';
+import {isFlat, type Terrain, type Tilemap, type TilemapStore, type Tileset} from '../api';
 import {redo, undo} from '../edit';
+import {coloursOf} from '../pixels';
 import {update, type Session} from '../session';
 import {SHAPE_LIST, ShapeIcon} from '../shapes';
 import {setUi, type Collide, type Ui, type UiTool} from './state';
@@ -92,10 +94,12 @@ interface ToolsProps {
     ui: Ui;
     /** 这一层画不了（锁着、规则层、只读、没有图层）：画的工具压暗。 */
     blocked: boolean;
+    /** 不能画像素的原因；能画是空串。 */
+    noPixels: string;
 }
 
-/** 工具条：瓦片层六把，标记两把，瓦片集设置四把。 */
-export const Tools: React.FC<ToolsProps> = ({spriteId, session, ui, blocked}) => {
+/** 工具条：瓦片层七把，标记两把，瓦片集设置四把。 */
+export const Tools: React.FC<ToolsProps> = ({spriteId, session, ui, blocked, noPixels}) => {
     const pick = (tool: UiTool): void => setUi(spriteId, {tool});
     const toggles = (
         <>
@@ -118,6 +122,9 @@ export const Tools: React.FC<ToolsProps> = ({spriteId, session, ui, blocked}) =>
                 </ToolButton>
                 <ToolButton on={ui.setupTool === 'tag'} off={blocked} title={t('刷标签  T')} onClick={() => set('tag')}>
                     <LuTag size={18} />
+                </ToolButton>
+                <ToolButton on={ui.setupTool === 'property'} off={blocked} title={t('刷属性  P')} onClick={() => set('property')}>
+                    <LuListPlus size={18} />
                 </ToolButton>
                 <ToolButton on={ui.setupTool === 'terrain'} off={blocked} title={t('地形：点击瓦片的连接，或框选区域套用排法')} onClick={() => set('terrain')}>
                     <TerrainIcon />
@@ -154,6 +161,11 @@ export const Tools: React.FC<ToolsProps> = ({spriteId, session, ui, blocked}) =>
             </ToolButton>
             <ToolButton on={ui.tool === 'eraser'} off={blocked} title={t('橡皮  E')} onClick={() => pick('eraser')}>
                 {paintIcons.eraser}
+            </ToolButton>
+            <div className="p2-sep" />
+            <ToolButton on={ui.tool === 'pixel'} off={Boolean(noPixels)} title={noPixels || t('画像素：改瓦片图，用到这块瓦片的地方一起变  P')}
+                onClick={() => pick('pixel')}>
+                {paintIcons.pencil}
             </ToolButton>
             <div className="p2-sep" />
             <ToolButton on={ui.tool === 'picker'} title={t('吸管  I')} onClick={() => pick('picker')}>
@@ -205,6 +217,7 @@ interface OptionsProps {
     session: Session;
     ui: Ui;
     readOnly: boolean;
+    tileset: Tileset | null;
     /** 瓦片集设置里摆的那种地形。 */
     setupTerrain: Terrain | null;
     /** 选区的几个动作，由外壳给（要用到当前图层）。 */
@@ -219,7 +232,7 @@ interface OptionsProps {
 
 /** 选项条：手上这把工具此刻能调的几样。没有可调的就不画。 */
 export const ToolOptions: React.FC<OptionsProps> = (
-    {spriteId, target, store, map, session, ui, readOnly, setupTerrain, selection}
+    {spriteId, target, store, map, session, ui, readOnly, tileset, setupTerrain, selection}
 ) => {
     if (readOnly) {
         return null;
@@ -262,6 +275,23 @@ export const ToolOptions: React.FC<OptionsProps> = (
                         )}
                     </div>
                 ) : null
+            ];
+        } else if (ui.setupTool === 'property') {
+            groups = [
+                <div className="p2-ctx-group" key="property">
+                    <label className="tme-ctx-label">{t('属性名')}
+                        <input className="tme-prop-input" placeholder={t('例如：材质')} value={ui.propertyName}
+                            onChange={e => setUi(spriteId, {propertyName: e.target.value})} />
+                    </label>
+                    <label className="tme-ctx-label">{t('属性值')}
+                        <input className="tme-prop-input" placeholder={t('例如：石头')} value={ui.propertyValue}
+                            disabled={ui.propertyMode === 'erase'}
+                            onChange={e => setUi(spriteId, {propertyValue: e.target.value})} />
+                    </label>
+                    <Segmented<Ui['propertyMode']> value={ui.propertyMode}
+                        options={[{value: 'write', label: t('写入')}, {value: 'erase', label: t('擦除')}]}
+                        onChange={propertyMode => setUi(spriteId, {propertyMode})} />
+                </div>
             ];
         } else if (ui.setupTool === 'tag') {
             groups = [
@@ -350,6 +380,30 @@ export const ToolOptions: React.FC<OptionsProps> = (
                     title={t('选择多个瓦片时，每格随机取其一')}
                     onClick={() => update(spriteId, {random: !session.random})}
                 ><LuDices size={14} />{t('随机')}</CtxButton>
+            </div>
+        ];
+    } else if (ui.tool === 'pixel') {
+        const ink = (pixelColour: string): void => setUi(spriteId, {pixelColour, pixelErase: false});
+        groups = [
+            <div className="p2-ctx-group" key="mode">
+                <Segmented<'draw' | 'erase'>
+                    value={ui.pixelErase ? 'erase' : 'draw'}
+                    options={[{value: 'draw', label: t('画')}, {value: 'erase', label: t('擦')}]}
+                    onChange={value => setUi(spriteId, {pixelErase: value === 'erase'})}
+                />
+            </div>,
+            <div className="p2-ctx-group tme-pen-size" key="size">
+                <NumberField value={ui.pixelSize} label={t('粗细')} min={1} max={8} title={t('1 到 8 像素')}
+                    onChange={n => setUi(spriteId, {pixelSize: Math.max(1, Math.min(8, Math.round(n)))})} />
+            </div>,
+            <div className="p2-ctx-group" key="colour">
+                <ColourSwatch value={ui.pixelColour} title={t('颜色。在地图上按住 Alt 点击或右键点击可取色')} onChange={ink} />
+                <div className="tme-inks">
+                    {coloursOf(tileset).map(colour => (
+                        <button key={colour} type="button" className={!ui.pixelErase && colour === ui.pixelColour ? 'is-on' : ''}
+                            style={{background: colour}} title={colour} aria-label={colour} onClick={() => ink(colour)} />
+                    ))}
+                </div>
             </div>
         ];
     } else if (ui.tool === 'rect') {

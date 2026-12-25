@@ -16,6 +16,7 @@ import {
     type EntryView, type Usage, type UsageKind
 } from './useLibrary';
 import {folderBase, folderDepth, folderParent, joinFolder} from './folders';
+import type {DroppedFile} from './dropFiles';
 // canMoveFolder 是「能不能放进去」的唯一一份规则，落点高亮和这里落地前的守门共用它。
 import {canMoveFolder} from './LibraryGrid';
 import {insertSnippet, insertSnippetIntoTarget, renameSnippet} from './snippets';
@@ -615,9 +616,10 @@ const baseName = (fileName: string): string => fileName.replace(/\.[^.]+$/, '').
  *
  * 同 md5 已有条目时 VM 返回已有的 id、不新建 —— 这里认出来，选中它并提示「已在库里」。
  */
-export const importFiles = async (files: File[], folder: string, guard?: () => void): Promise<void> => {
+export const importFiles = async (files: File[] | DroppedFile[], folder: string, guard?: () => void): Promise<void> => {
     guard?.();
-    const list = files.filter(f => kindOfFile(f) !== null);
+    const list = files.map(item => 'file' in item ? item : {file: item, folder: ''})
+        .filter(item => kindOfFile(item.file) !== null);
     if (!list.length) {
         toast.warn('没有可导入的图片或声音');
         return;
@@ -636,14 +638,14 @@ export const importFiles = async (files: File[], folder: string, guard?: () => v
     let dupes = 0;
     let lastId: string | null = null;
     const failed: string[] = [];
-    for (const file of list) {
+    for (const {file, folder: relative} of list) {
         try {
             const parsed = kindOfFile(file) === 'image' ?
                 await parseCostumeFile(file) :
                 await parseSoundFile(file);
             guard?.();
             const entryId: string = await lib.add({
-                name: baseName(file.name), folder, asset: parsed.asset,
+                name: baseName(file.name), folder: joinFolder(folder, relative), asset: parsed.asset,
                 // 上传的位图已经是 2x（见 vm/upload.ts），不说库会当 1x 再放大一倍
                 bitmapResolution: parsed.bitmapResolution
             });

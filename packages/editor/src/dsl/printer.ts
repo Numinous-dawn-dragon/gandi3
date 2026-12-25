@@ -2,9 +2,10 @@ import {argumentKind, displayOpcode, isLazyArgument, inferShadow, literalShadow,
 import type {BlockSpec, Schema, VariadicGroup, VariadicSlot} from './compiler';
 import coreSchema from './core-schema.json';
 import {callbackLayout, callbackParamName, dynamicShape, firstDynamic, hatLayout, hatParamDefault, mutationMatches, slotName,
-    variadicOf} from './dynamic';
+    isActorGroup, isShaderVector, variadicOf} from './dynamic';
 import {displaySceneMenuValue, isSceneMenuOpcode, type SceneMenus} from './menuRefs';
 import {parse} from 'acorn';
+import {readProcedureLayout} from './procedureLayout';
 import {encodeComment} from './comments';
 import {dict, DslTooDeepError, PRINT_MAX_DEPTH, PRINT_MAX_TREE_DEPTH, safeSchema} from './safe';
 import {extensionIdsInSchema, extensionOfOpcode} from './extensionIds';
@@ -1366,7 +1367,9 @@ const printCore = (blocks: BlockTable, comments: CommentTable, frames: FrameTabl
                     for (let unit = 1; unit <= count; unit++) visited.add(block.inputs[slotName(group.slots[0], unit)].block as string);
                     continue;
                 }
-                parts.push(groupText(group, count, fixedNames.length > 0));
+                if (isActorGroup(group) || isShaderVector(block.opcode, group)) {
+                    for (let unit = 1; unit <= count; unit++) parts.push(slot(slotName(group.slots[0], unit)));
+                } else parts.push(groupText(group, count, fixedNames.length > 0));
             }
             if (hatAliases && layout) {
                 for (const name of layout.statics) visited.add(block.inputs[name].block as string);
@@ -1402,6 +1405,18 @@ const printCore = (blocks: BlockTable, comments: CommentTable, frames: FrameTabl
             const prototype = blocks[root.inputs.custom_block?.block ?? ''];
             if (prototype?.mutation?.warp === true || prototype?.mutation?.warp === 'true') directives.push('@warp');
             if (prototype?.mutation?.async === true || prototype?.mutation?.async === 'true') directives.push('@async');
+            if (prototype?.mutation?.blocklayout) {
+                const ids = parseArray(prototype.mutation.argumentids);
+                const layout = readProcedureLayout(prototype.mutation.blocklayout, ids);
+                if (layout) {
+                    const formal = parameterIdentifierList(parseArray(prototype.mutation.argumentnames), validateName);
+                    for (const {before, label} of layout.rows) {
+                        const name = formal[ids.indexOf(before)];
+                        if (name) directives.push(`@row(${name}${label ? ', ' + JSON.stringify(label) : ''})`);
+                    }
+                    if (layout.collapsed && directives.some(d => d.startsWith('@row('))) directives.push('@foldRows');
+                }
+            }
             // 每次读取时重新计算的参数：@lazy(形参, ...)，形参名和下面 define 的箭头函数一致
             {
                 let options: unknown = null;

@@ -62,6 +62,9 @@ export interface Call extends SourceSpan {
     menus?: Array<{name: string; options: string[]}>;
     /** @colour(形参, ...)：这几个参数是颜色（argumentoptions 里写 {"type": "colour"}） */
     colours?: string[];
+    /** @row(parameter, "optional label") and @foldRows apply to calls of this definition. */
+    rows?: Array<{name: string; label?: string}>;
+    foldRows?: boolean;
     global?: boolean;
     returnType?: 'none' | 'string' | 'boolean';
     collapsed?: boolean;
@@ -134,7 +137,7 @@ export interface ParseResult {
 }
 
 interface DecoratorItem {start: number; end: number; name: string; args: string}
-const DECORATOR = /@(?:at\(\s*[-+]?\d+(?:\.\d+)?\s*,\s*[-+]?\d+(?:\.\d+)?\s*\)|size\(\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*\)|color\(\s*"(?:[^"\\]|\\.)*"\s*\)|note\(\s*(?:null|[-+]?\d+(?:\.\d+)?)(?:\s*,\s*(?:null|[-+]?\d+(?:\.\d+)?)){3}\s*\)|id\(\s*"(?:[^"\\]|\\.)*"\s*\)|lazy\(\s*[^\s,()"'`]+(?:\s*,\s*[^\s,()"'`]+)*\s*\)|menu\(\s*[^\s,()"'`\[\]]+\s*,\s*\[\s*"(?:[^"\\]|\\.)*"(?:\s*,\s*"(?:[^"\\]|\\.)*")*\s*,?\s*\]\s*\)|colour\(\s*[^\s,()"'`]+(?:\s*,\s*[^\s,()"'`]+)*\s*\)|warp\b|async\b|global\b|reporter\b|boolean\b|collapsed\b|locked\b)/y;
+const DECORATOR = /@(?:at\(\s*[-+]?\d+(?:\.\d+)?\s*,\s*[-+]?\d+(?:\.\d+)?\s*\)|size\(\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*\)|color\(\s*"(?:[^"\\]|\\.)*"\s*\)|note\(\s*(?:null|[-+]?\d+(?:\.\d+)?)(?:\s*,\s*(?:null|[-+]?\d+(?:\.\d+)?)){3}\s*\)|id\(\s*"(?:[^"\\]|\\.)*"\s*\)|lazy\(\s*[^\s,()"'`]+(?:\s*,\s*[^\s,()"'`]+)*\s*\)|menu\(\s*[^\s,()"'`\[\]]+\s*,\s*\[\s*"(?:[^"\\]|\\.)*"(?:\s*,\s*"(?:[^"\\]|\\.)*")*\s*,?\s*\]\s*\)|colour\(\s*[^\s,()"'`]+(?:\s*,\s*[^\s,()"'`]+)*\s*\)|row\(\s*[^\s,()"'\x60]+(?:\s*,\s*"(?:[^"\\]|\\.)*")?\s*\)|foldRows\b|warp\b|async\b|global\b|reporter\b|boolean\b|collapsed\b|locked\b)/y;
 
 /**
  * Decorators are DSL tokens, not JavaScript decorators (Acorn does not implement those on statements).
@@ -1301,6 +1304,19 @@ export const parseDsl = (source: string, options: ParseOptions = {}): ParseResul
                 else if (entry.name === 'lazy') {
                     item.lazy = [...(item.lazy ?? []), ...entry.args.slice(1, -1).split(',').map(name => name.trim())];
                 }
+                else if (entry.name === 'foldRows') item.foldRows = true;
+                else if (entry.name === 'row') {
+                    const inner = entry.args.slice(1, -1);
+                    const comma = inner.indexOf(',');
+                    const name = (comma < 0 ? inner : inner.slice(0, comma)).trim();
+                    let label: string | undefined;
+                    if (comma >= 0) {
+                        try {label = JSON.parse(inner.slice(comma + 1).trim());} catch {
+                            fail(statement, 'E_PROC', '@row(param, "label"): the label must be a JSON string');
+                        }
+                    }
+                    item.rows = [...(item.rows ?? []), {name, label}];
+                }
                 else if (entry.name === 'menu') {
                     const inner = entry.args.slice(1, -1);
                     const comma = inner.indexOf(',');
@@ -1339,6 +1355,8 @@ export const parseDsl = (source: string, options: ParseOptions = {}): ParseResul
             if (item.async && item.opcode !== 'procedures_definition') fail(statement, 'E_PROC', '@async requires define()');
             if (item.lazy && item.opcode !== 'procedures_definition') fail(statement, 'E_PROC', '@lazy requires define()');
             if (item.menus && item.opcode !== 'procedures_definition') fail(statement, 'E_PROC', '@menu requires define()');
+            if (item.rows && item.opcode !== 'procedures_definition') fail(statement, 'E_PROC', '@row requires define()');
+            if (item.foldRows && !item.rows) fail(statement, 'E_PROC', '@foldRows requires at least one @row on define()');
             if (item.colours && item.opcode !== 'procedures_definition') fail(statement, 'E_PROC', '@colour requires define()');
             if (item.returnType && item.opcode !== 'procedures_definition') {
                 fail(statement, 'E_PROC', '@reporter and @boolean require define()');

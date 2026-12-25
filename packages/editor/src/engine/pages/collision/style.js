@@ -686,6 +686,24 @@ const CSS = `
     min-width: 0;
 }
 
+.cbox-axis-note {
+    padding: 0 8px 4px;
+    color: var(--g-text-dim);
+    font-size: var(--cb-fs-s);
+    line-height: 1.5;
+}
+
+.cbox-local {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.cbox-local > span {
+    white-space: nowrap;
+}
+
 /*
  * 数字格：和造型编辑器属性栏的数字框一个样（paint2 的 .p2-number）。整格都能左右拖着
  * 改值，所以整格给 ew-resize；进了编辑（聚焦）才换成文本光标。没有上下箭头。

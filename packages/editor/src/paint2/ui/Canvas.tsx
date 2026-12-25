@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useReducer, useRef} from 'react';
 import {Doc, clearTextCache} from '../model/doc';
 import {onFontsChanged} from '../model/fonts';
-import {Rect, rectTransform, vec} from '../model/geom';
+import {vec} from '../model/geom';
 import {useThemeRevision} from '@/theme';
 import {DrawOptions, draw, drawSlice, paintTheme, readsBackdrop} from '../render/render';
 import {Viewport, pan, zoomBy} from '../render/viewport';
@@ -55,27 +55,12 @@ export interface CanvasProps {
      * 读它，指针正压在选框线上时取到的才是底下的颜色。
      */
     onCanvas?: (canvas: HTMLCanvasElement | null, layer: () => HTMLCanvasElement | null) => void;
-    /**
-     * 覆盖层里有在动的东西（位图选框的蚂蚁线）：开着时每隔一会儿只重画覆盖层。
-     * 文档层是烤好的，贴一次 drawImage 就行，所以这个循环很便宜；没有选区就不要开。
-     */
-    animate?: boolean;
     /** 叠在画布上的东西，比如改字的输入框。 */
     children?: React.ReactNode;
     /** 右键点在哪儿，页面坐标。 */
     onMenu?: (at: {x: number; y: number}) => void;
     /** 画不画背景网格。位图模式有像素网格,就把背景网格关掉,免得两层叠着看不清。 */
     showGrid?: boolean;
-    /**
-     * 局部重画的入口，画布装好之后填进去。
-     *
-     * 像素模式里一笔要来几百个指针事件，每个都走 React 换文档再整张重烤，一张
-     * 两千像素见方的图就跟不上手了。这个函数只重画文档坐标里那一小块：烤好的那层
-     * 就地改那一块，屏幕上再把那一块贴过去。传进来的 doc 是「像素已经换成正在画的
-     * 那张 canvas」的文档，烤层的缓存键不动 —— 等抬手时 React 那份文档换过来，
-     * 再整张重烤一次。
-     */
-    patchRef?: React.MutableRefObject<((doc: Doc, area: Rect) => void) | null>;
 }
 
 /** 拆层画过之后，停手多久补一张整画。 */
@@ -186,7 +171,7 @@ const drawLayered = (
 const Canvas: React.FC<CanvasProps> = ({
     doc, view, onView, overlay, onPointerDown, onPointerMove, onPointerUp,
     onPointerCancel, cursor,
-    onReady, onCanvas, children, onMenu, showGrid = true, hold = false, patchRef, animate = false
+    onReady, onCanvas, children, onMenu, showGrid = true, hold = false
 }) => {
     const host = useRef<HTMLDivElement>(null);
     const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -263,24 +248,6 @@ const Canvas: React.FC<CanvasProps> = ({
      * 让播放器按时间换帧（advanceMedia），换过就 +1 让下面的 repaint 认出来。
      */
     const [mediaRev, bumpMedia] = useReducer((n: number) => n + 1, 0);
-    /* 蚂蚁线的节拍：只让覆盖层重画（见 animate），烤好的文档层不动。 */
-    const [antsRev, bumpAnts] = useReducer((n: number) => n + 1, 0);
-    useEffect(() => {
-        if (!animate) {
-            return undefined;
-        }
-        let reduced = false;
-        try {
-            reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch {
-            // 查不到就当没开
-        }
-        if (reduced) {
-            return undefined;
-        }
-        const id = window.setInterval(bumpAnts, 90);
-        return () => window.clearInterval(id);
-    }, [animate]);
     const bakedMedia = useRef(-1);
     const media = mediaIn(doc);
     useEffect(() => {
@@ -453,7 +420,7 @@ const Canvas: React.FC<CanvasProps> = ({
             overlay(ctx, view);
             ctx.restore();
         }
-    }, [doc, view, canvasTheme, stageShown, overlay, onReady, showGrid, rev, fontRev, mediaRev, antsRev, hold]);
+    }, [doc, view, canvasTheme, stageShown, overlay, onReady, showGrid, rev, fontRev, mediaRev, hold]);
 
     // Painted after layout rather than in an effect body, so the first frame
     // is not a flash of an unsized canvas.
@@ -461,66 +428,6 @@ const Canvas: React.FC<CanvasProps> = ({
         const id = requestAnimationFrame(repaint);
         return () => cancelAnimationFrame(id);
     }, [repaint]);
-
-    useEffect(() => {
-        if (!patchRef) {
-            return undefined;
-        }
-        patchRef.current = (patched: Doc, area: Rect): void => {
-            // 停手补画按的是 React 那份旧文档，会把这一笔正在画的像素抹掉；笔画进行中不补。
-            window.clearTimeout(settle.current);
-            const el = canvas.current;
-            const layer = baked.current?.canvas;
-            const last = lastDraw.current;
-            if (!el || !layer || !last) {
-                return;
-            }
-            const {ratio} = last;
-            // 文档矩形 → 屏幕 → 设备像素，四边各放一像素，抗锯齿的边不留缝。
-            const on = rectTransform(last.view.matrix, area);
-            const x0 = Math.max(0, Math.floor((on.x - 1) * ratio));
-            const y0 = Math.max(0, Math.floor((on.y - 1) * ratio));
-            const x1 = Math.min(layer.width, Math.ceil((on.x + on.width + 1) * ratio));
-            const y1 = Math.min(layer.height, Math.ceil((on.y + on.height + 1) * ratio));
-            if (x1 <= x0 || y1 <= y0) {
-                return;
-            }
-            const into = layer.getContext('2d');
-            const ctx = el.getContext('2d');
-            if (!into || !ctx) {
-                return;
-            }
-            into.save();
-            into.setTransform(1, 0, 0, 1, 0, 0);
-            into.beginPath();
-            into.rect(x0, y0, x1 - x0, y1 - y0);
-            into.clip();
-            into.clearRect(x0, y0, x1 - x0, y1 - y0);
-            draw(into, {
-                doc: patched, view: last.view, theme: paintTheme(last.theme),
-                width: layer.width, height: layer.height, ratio, showGrid: last.showGrid,
-                stage: last.stage ? stageRect(patched) : null
-            });
-            into.restore();
-
-            ctx.save();
-            ctx.setTransform(1, 0, 0, 1, 0, 0);
-            ctx.beginPath();
-            ctx.rect(x0, y0, x1 - x0, y1 - y0);
-            ctx.clip();
-            ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
-            ctx.drawImage(layer, 0, 0);
-            const over = latestOverlay.current;
-            if (over) {
-                ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-                over(ctx, last.view);
-            }
-            ctx.restore();
-        };
-        return () => {
-            patchRef.current = null;
-        };
-    }, [patchRef]);
 
     /*
      * 观察者只建一次，回调里叫最新的 repaint。

@@ -24,6 +24,7 @@
  */
 
 import {matchQuery, tokenize} from '@/search/match';
+import {variantIndex, visibleWords} from './variantSearch';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -33,6 +34,7 @@ let index: Map<string, string> | null = null;
 
 /** The language the index was built in, so switching rebuilds it. */
 let indexLocale = '';
+let variants = variantIndex([]);
 
 const blockly = (): Any => (window as unknown as {Blockly?: Any}).Blockly;
 
@@ -76,7 +78,8 @@ const opcodesIn = (root: Element): Set<string> => {
  * few dozen blocks to a map that already has seven hundred, and rebuilding the
  * lot for those would be the same mistake the palette rebuild used to make.
  */
-export const indexToolbox = (xml: string, locale: string): void => {
+export const indexToolbox = (xml: string, locale: string, categories: Parameters<typeof variantIndex>[0] = []): void => {
+    variants = variantIndex(categories);
     const Blockly = blockly();
     if (!Blockly?.Workspace) {
         return;
@@ -118,7 +121,10 @@ export const indexToolbox = (xml: string, locale: string): void => {
  * which is the difference between 「停止 这个脚本」and 「停止 全部脚本」.
  */
 const haystack = (type: string, element: Element): {text: string; opcode: string} => {
-    const parts = [index?.get(type) ?? ''];
+    const variant = variants.get(type);
+    // A headless dropdown can default to the first option of the entire group.
+    // Search the selected verb instead, alongside this opcode's original wording.
+    const parts = variant ? [variant.label, visibleWords(variant.text), variant.original] : [index?.get(type) ?? ''];
     for (const field of [...element.querySelectorAll('field')]) {
         parts.push(field.textContent ?? '');
     }

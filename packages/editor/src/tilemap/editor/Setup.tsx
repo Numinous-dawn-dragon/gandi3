@@ -11,7 +11,9 @@ import {
 import {recordTerrainOp, recordTilesOp, tileSnapshot, updateTerrainOp} from '../ops';
 import TileSheet, {rangeOfTile, tileAtSheetCell, type TileRange} from '../Palette';
 import {update, type Session} from '../session';
+import {openInPaint} from './actions';
 import {terrainRegion} from './PaintBox';
+import {propertyBrush} from './propertyBrush';
 import {setUi, type Ui} from './state';
 import {freshMask, layoutById, layoutsSized, zoneAt} from './terrainEdit';
 import {RegionThumb} from './thumbs';
@@ -21,7 +23,7 @@ import {displayName} from '@/vm/displayName';
  * 瓦片集设置：画布的位置换成放大的瓦片图，外框不动。
  *
  * 默认的工具是「选择」——点一块只是看它的设置，不改它（以前点一下就把当前的标志刷上去了）。
- * 要成片地改，先拿起「刷碰撞」「刷标签」；一笔拖过好几块，松手记成一步撤销。
+ * 要成片地改，先拿起「刷碰撞」「刷标签」「刷属性」，松手记成一步撤销。
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -99,13 +101,6 @@ export const SetupSide: React.FC<Props> = ({spriteId, target, store, tileset, se
     const costumes: Any[] = target.sprite.costumes;
     const leave = (): void => setUi(spriteId, {setup: false, inspect: null, setupJoin: false});
     const set = (patch: Record<string, unknown>): void => tm.updateTileset(target, tileset, patch);
-    const openPaint = (): void => {
-        const index = costumes.findIndex(c => (c.id && c.id === tileset.costumeId) || c.name === tileset.costumeName);
-        if (index >= 0) {
-            target.setCostume(index);
-        }
-        (window as Any).__gandi3OpenBeside?.('costumes', 'blocks', {activate: true});
-    };
     const pickTerrain = (terrain: Terrain): void => setUi(spriteId, {
         setupTool: 'terrain', setupTerrain: terrain.id, inspect: {kind: 'terrain', tilesetId: tileset.id, id: terrain.id},
         setupTerrainPick: null, setupCandidates: null
@@ -185,7 +180,7 @@ export const SetupSide: React.FC<Props> = ({spriteId, target, store, tileset, se
                         <Switch on={Boolean(tileset.smooth)} disabled={readOnly} onChange={smooth => set({smooth})} />
                     </Field>
                     <div className="tme-foot">
-                        <button type="button" className="p2-text-button" onClick={openPaint}><LuPencil size={14} />{t('在画板中绘制')}</button>
+                        <button type="button" className="p2-text-button" onClick={() => openInPaint(target, tileset)}><LuPencil size={14} />{t('在画板中绘制')}</button>
                         <button type="button" className="p2-text-button" disabled={readOnly} onClick={() => fileEl.current?.click()}>
                             <LuUpload size={14} />{t('替换图片')}
                         </button>
@@ -311,6 +306,8 @@ export const SetupView: React.FC<Props> = ({spriteId, target, store, tileset, se
     const stroke = useRef<{
         setting: boolean;
         touched: Set<number>;
+        col: number;
+        row: number;
         before: Array<[number, Record<string, unknown>]>;
         after: Array<[number, Record<string, unknown>]>;
     } | null>(null);
@@ -319,6 +316,8 @@ export const SetupView: React.FC<Props> = ({spriteId, target, store, tileset, se
     }
     const terrain = ui.setupTool === 'terrain' ? tileset.terrains.find(item => item.id === ui.setupTerrain) ?? null : null;
     const tagBit = 1 << (ui.setupTag + TAG_BASE);
+    const property = ui.setupTool === 'property' ?
+        propertyBrush(ui.propertyName, ui.propertyValue, ui.propertyMode === 'erase') : null;
 
     /** 这块瓦片是不是已经是手上这把刷子要刷成的样子。 */
     const matches = (index: number): boolean => {
@@ -344,7 +343,11 @@ export const SetupView: React.FC<Props> = ({spriteId, target, store, tileset, se
         now.touched.add(index);
         const bits = tileBits(tileset, index);
         let patch: Record<string, unknown>;
-        if (ui.setupTool === 'tag') {
+        if (property) {
+            const change = property.patch(tileset.tiles[index]?.props);
+            if (!change) return;
+            patch = change;
+        } else if (ui.setupTool === 'tag') {
             patch = bitsPatch(store, now.setting ? bits | tagBit : bits & ~tagBit);
         } else {
             const cleared = bits & ~(SOLID | PLATFORM);
@@ -520,6 +523,7 @@ export const SetupView: React.FC<Props> = ({spriteId, target, store, tileset, se
                 tileset={tileset}
                 cell={cell}
                 highlightFlag={terrain || spanning ? undefined : highlightFlag}
+                highlightTile={property ? i => property.matches(tileset.tiles[i]?.props) : undefined}
                 highlightColour={TAG_COLOURS[Math.max(0, highlightFlag) % TAG_COLOURS.length]}
                 selection={terrain ? region : spanning ? region ?? selected : selected}
                 guide={terrain ? {
@@ -590,7 +594,11 @@ export const SetupView: React.FC<Props> = ({spriteId, target, store, tileset, se
                     if (ui.setupTool === 'tag' && ui.setupTag >= tagNames(store).length) {
                         return;
                     }
-                    stroke.current = {setting: !matches(index), touched: new Set(), before: [], after: []};
+                    if (property && !property.key) {
+                        toast.warn(t('请先填写属性名'));
+                        return;
+                    }
+                    stroke.current = {setting: !matches(index), col: c, row: r, touched: new Set(), before: [], after: []};
                     brush(c, r);
                 }}
                 onDrag={(c, r, fx, fy) => {
@@ -600,6 +608,14 @@ export const SetupView: React.FC<Props> = ({spriteId, target, store, tileset, se
                     } else if (linkStroke.current) {
                         link(c, r, fx, fy);
                     } else if (stroke.current) {
+                        // Fast pointer moves can skip several cells of a small tile sheet.
+                        const {col, row} = stroke.current;
+                        const steps = Math.max(Math.abs(c - col), Math.abs(r - row));
+                        for (let i = 1; i < steps; i++) {
+                            brush(Math.round(col + (c - col) * i / steps), Math.round(row + (r - row) * i / steps));
+                        }
+                        stroke.current.col = c;
+                        stroke.current.row = r;
                         brush(c, r);
                     }
                 }}

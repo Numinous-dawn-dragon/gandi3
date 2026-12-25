@@ -31,6 +31,34 @@ const pct = v => (v > 0 && v * 100 < 0.5 ? '<1' : String(Math.round(v * 100)));
 /** 一行：形状本身 + 开关 + 删。 */
 const shapeLine = (row, ...tail) => el('div', 'cbox-line', row, ...tail);
 
+// 位置框沿用舞台轴向，装配数据和拖动时的坐标沿用造型轴向。
+// 拖数值时右栏暂缓重建，所以这里要同步更新本地读数。
+const positionFields = (box, d, set) => {
+    const dx = el('span'), dy = el('span');
+    const local = el('div', 'cbox-local', tr('本地偏移'), dx, dy);
+    local.title = tr('本地偏移从造型旋转中心量起，+X 向右，+Y 向下');
+    const axis = (key, sign, label, hint, output) => {
+        const show = value => {
+            output.textContent = key + (key === 'dx' ? ' → ' : ' ↓ ') + Math.round(value * 1000) / 1000;
+        };
+        const value = Number(d[key]) || 0;
+        show(value);
+        const control = numField(value * sign, v => {
+            const offset = Math.round(v * 1000) / 1000 * sign;
+            show(offset);
+            set({[key]: offset}, true);
+        }, {label, title: hint, snap: 0.001});
+        control.querySelector('input').setAttribute('aria-label', hint);
+        return control;
+    };
+    box.append(
+        field(tr('位置'),
+            axis('dx', 1, 'X →', tr('相对造型旋转中心，X 正值向右'), dx),
+            axis('dy', -1, 'Y ↑', tr('位置框的 Y 正值向上，本地偏移 dy 正值向下'), dy)),
+        el('div', 'cbox-axis-note', tr('以造型旋转中心为原点，按舞台方向输入'), local)
+    );
+};
+
 /**
  * 这一栏里有没有正在改的控件：正拖着改的数字格、焦点所在的输入框，以及正按着拖的滑杆。
  * @param {HTMLElement} host 右栏容器。
@@ -192,13 +220,7 @@ const drawRight = (host, ui) => {
     };
     box.append(head((selected.name || labelOf(d.source) || tr('碰撞体', {_: '一件'})) + ' · ' + (labelOf(d.source) || d.source)));
 
-    /*
-     * 位置按舞台的方向写：y 向上为正，和 Scratch 的坐标一样。存档里的 dy 是造型的本地
-     * 坐标（y 向下，和画布、SVG 一个方向），所以进出都取个负号。
-     */
-    box.append(field(tr('位置'),
-        numField(d.dx, v => set({dx: Math.round(v)}, true), {label: 'x'}),
-        numField(-d.dy, v => set({dy: -Math.round(v)}, true), {label: 'y'})));
+    if (d.source !== 'costume') positionFields(box, d, set);
 
     if (d.source === 'circle') {
         // 两个半径分开填：相等是正圆，不等就是椭圆（角色的碰撞箱常是竖着的椭圆）
@@ -214,6 +236,7 @@ const drawRight = (host, ui) => {
     } else if (d.source === 'polygon') {
         const n = polyOf(d).length;
         box.append(field(tr('顶点', {_: '多边形'}), el('span', 'cbox-readout', tr('{n} 个', {n}) + (n < 3 ? tr('（少于三个，该项无效）') : ''))));
+        box.append(el('div', 'cbox-axis-note', tr('顶点相对碰撞体中心，+X 向右，+Y 向下')));
     }
 
     box.append(field(tr('只检测'), seg(

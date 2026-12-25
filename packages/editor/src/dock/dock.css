@@ -1643,6 +1643,149 @@ body.dock-dragging {
     opacity: 1;
 }
 
+/*
+ * 屏幕上没有工作区，积木栏让位（dock/paletteRoom.ts）：标题留在原位，编辑区的内容伸到它下面。
+ *
+ * 积木栏的内容用 visibility 藏，不用 display：尺寸不变，积木库什么都不用重算，切回来是同一帧的事。
+ * 拖着的积木骑在积木栏自己的那张画布上，拖着它经过页签、翻到别的页时要继续看得见。
+ */
+.dock-group.is-given {
+    background: none;
+    border-color: transparent;
+    /* 标题的描边画在组的边框上，裁掉就缺一条线；内容本来就藏着，不会露出来。 */
+    overflow: visible;
+    pointer-events: none;
+}
+
+.dock-group.is-given > .dock-content {
+    visibility: hidden;
+}
+
+/*
+ * 当场消失、当场回来。积木库给积木列表写的是 `transition: .3s`，visibility 也算在里面：不单独排除的话，
+ * 积木会在画布上多留 0.3 秒，切回来也比分类条晚两帧。
+ */
+.dock-group .toolbox-area .blocklyFlyout {
+    transition: all 0.3s, visibility 0s;
+}
+
+/*
+ * 编辑区伸过去时不淡入：底下刚空出来，淡入会先透出空底色，看着像积木慢慢消失。
+ * 压时长、不改动画名，理由同上面拖积木那条。
+ */
+.dock-group.is-reaching .dock-body {
+    animation-duration: 0s;
+}
+
+.dock-group.is-given .blocklyBlockDragSurface {
+    visibility: visible;
+}
+
+.dock-group.is-reaching {
+    border-color: transparent;
+    border-radius: 0;
+    overflow: visible;
+}
+
+.dock-group.is-given > .dock-tabs,
+.dock-group.is-reaching > .dock-tabs {
+    position: relative;
+    z-index: 1;
+    border-radius: calc(7px * var(--g-radius)) calc(7px * var(--g-radius)) 0 0;
+    box-shadow: -1px 0 0 var(--g-line), 1px 0 0 var(--g-line), 0 -1px 0 var(--g-line);
+    pointer-events: auto;
+}
+
+.dock-group.is-reaching > .dock-content {
+    background: inherit;
+    border-radius: 0 0 calc(7px * var(--g-radius)) calc(7px * var(--g-radius));
+    box-shadow: -1px 0 0 var(--g-line), 1px 0 0 var(--g-line), 0 1px 0 var(--g-line);
+}
+
+.dock-group.is-reaching.is-left > .dock-content {
+    margin-left: calc(-1 * var(--dock-reach, 0px));
+}
+
+.dock-group.is-reaching.is-right > .dock-content {
+    margin-right: calc(-1 * var(--dock-reach, 0px));
+}
+
+/* 收起来了，就不是当前页的样子。 */
+.dock-group.is-given .dock-tab.is-active {
+    color: var(--g-text-dim);
+    background: none;
+    box-shadow: none;
+}
+
+.dock-group.is-given .dock-tab:hover {
+    color: var(--g-text);
+    background: var(--g-hover);
+}
+
+/* 落点盖住看上去的整块，和 groupRect 一致。 */
+.dock-group.is-reaching > .dock-dropzone {
+    --dock-wide: calc(100% + var(--dock-reach, 0px));
+}
+
+.dock-group.is-reaching.is-left > .dock-dropzone:not(.is-right) {
+    left: calc(-1 * var(--dock-reach, 0px));
+}
+
+.dock-group.is-reaching.is-right > .dock-dropzone:not(.is-left) {
+    right: calc(-1 * var(--dock-reach, 0px));
+}
+
+.dock-group.is-reaching > .dock-dropzone:is(.is-left, .is-right) {
+    width: calc(var(--dock-wide) * 0.35);
+}
+
+/*
+ * 两排标题连成一条：下面的内容已经是一整块，上面再断开、露出底色就像裂了一道缝。
+ * 积木栏那排标题用自己的阴影铺过 12px 的空隙（不另放一块：界面缩放时两个元素各自取整，会差一像素），
+ * 分隔条只剩中间一根细线，照样能拖。
+ */
+.dock-divider.is-short {
+    align-self: flex-start;
+    height: 37px;
+}
+
+.dock-root:not(.is-locked) .dock-divider.is-row.is-short::after {
+    top: 14px;
+    bottom: 9px;
+    width: 1px;
+}
+
+.dock-group.is-given.is-left > .dock-tabs {
+    border-top-right-radius: 0;
+    box-shadow: 12px 0 0 var(--g-panel-head), 12px -1px 0 var(--g-line), -1px 0 0 var(--g-line), 0 -1px 0 var(--g-line);
+}
+
+.dock-group.is-given.is-right > .dock-tabs {
+    border-top-left-radius: 0;
+    box-shadow: -12px 0 0 var(--g-panel-head), -12px -1px 0 var(--g-line), 1px 0 0 var(--g-line), 0 -1px 0 var(--g-line);
+}
+
+.dock-group.is-reaching.is-right > .dock-tabs {
+    border-top-right-radius: 0;
+    box-shadow: -1px 0 0 var(--g-line), 0 -1px 0 var(--g-line);
+}
+
+.dock-group.is-reaching.is-left > .dock-tabs {
+    border-top-left-radius: 0;
+    box-shadow: 1px 0 0 var(--g-line), 0 -1px 0 var(--g-line);
+}
+
+.dock-root.is-locked .dock-divider.is-short {
+    height: 32px;
+}
+
+.dock-root.is-locked .dock-group.is-given > .dock-tabs,
+.dock-root.is-locked .dock-group.is-reaching > .dock-tabs,
+.dock-root.is-locked .dock-group.is-reaching > .dock-content {
+    border-radius: 0;
+    box-shadow: none;
+}
+
 /* 横排分栏整列收起（#556：经典布局下编辑造型/声音时收起右侧舞台+角色列，留细条可一键展开） */
 .dock-cell.is-side-parked {
     flex: 0 0 28px;

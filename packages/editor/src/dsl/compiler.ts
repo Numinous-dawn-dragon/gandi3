@@ -3,8 +3,9 @@ import {argumentKind, COLOUR_ARGUMENT_DEFAULT, displayOpcode, inferShadow, isArg
     type FrameTable, type TypedKind, type VmBlock, type VmInput} from './blocks';
 import coreSchema from './core-schema.json';
 import {callbackLayout, callbackParamName, dynamicShape, groupSlotPattern, hatLayout, hatParamDefault, mutationMatches, slotName,
-    variadicOf, type CallbackLayout} from './dynamic';
+    isActorGroup, isShaderVector, variadicOf, type CallbackLayout} from './dynamic';
 import {placeCompiled} from './layout';
+import {procedureLayout, readProcedureLayout, type ProcedureRow} from './procedureLayout';
 import {isSceneMenuOpcode, resolveSceneMenuValue, SceneRefError, type SceneMenus} from './menuRefs';
 import {dict, hasOwn, MAX_DEPTH, own, safeSchema, setOwn, TOO_DEEP_FIX, tooDeepMessage} from './safe';
 import {CORE_CATEGORIES} from './extensionIds';
@@ -76,6 +77,8 @@ export interface BlockSpec {
     /** Field and input slots in their visual order. */
     parameters?: string[];
     text?: {zh?: string; en?: string};
+    /** Palette-only wording. The selected action is encoded by the opcode. */
+    variant?: {label: string; text: string};
     category?: string;
     branchCount?: number;
     terminal?: boolean;
@@ -625,6 +628,11 @@ const compileInner = (source: string, options: CompileOptions = {}): CompileResu
             if (raw === undefined) units = [];
             else if (unitSlots.length === 1) {
                 if (Array.isArray(raw)) units = (raw as Value[]).map(entry => [entry]);
+                else if (isShaderVector(item.opcode, group)) {
+                    units = positions.slice(cursor - 1).map(entry => [entry]);
+                    cursor = positions.length;
+                }
+                else if (isActorGroup(group) && !isRecord(raw)) units = [[raw]];
                 else problem('E_SLOT_TYPE', `${display}: the variable group (${label}) takes a list [a, b, ...]`,
                     `${display}(..., [value, ...])`);
             } else if (isRecord(raw) && unitSlots.length === 2 && unitSlots.every(slot => slot.kind === 'input')) {
@@ -864,6 +872,12 @@ const compileInner = (source: string, options: CompileOptions = {}): CompileResu
      * 写了才有）。一个都没有、原来也没有这个属性时不写，老作品的 mutation 一字不多。下拉菜单、颜色参数不能
      * 重新计算，原样留着，由 lazyProblems 报错。
      */
+    // Older code-mode definitions can spell every parameter inside the label
+    // ("go %s[dir]", () => {}). There are no formal parameters to decorate.
+    // Keep their ID-mapped metadata when editing only this legacy signature.
+    const keepSignatureOptions = (call: Call): boolean => !call.parameters?.length &&
+        !call.rows && !call.lazy && !call.menus && !call.colours && call.args.argumentoptions === undefined &&
+        /%[snbc]\[/.test(String(call.args.proccode));
     /** 写了哪几个形参：降级前在 call.lazy，降级后在 call.args.lazy */
     const lazyNames = (call: Call): string[] => (call.args.lazy as string[] | undefined) ?? call.lazy ?? [];
     const lazyIndices = (call: Call, types: string[]): Set<number> => new Set(lazyNames(call)
@@ -948,6 +962,10 @@ const compileInner = (source: string, options: CompileOptions = {}): CompileResu
         const best = [...tally.entries()].sort((a, b) => b[1] - a[1])[0];
         return best ? {ids: JSON.parse(best[0]), calls: best[1]} : null;
     };
+    const diagnose = (call: Call, code: string, message: string, fix?: string): void => {
+        diagnostics.push({code, message, line: call.line, column: call.column, severity: 'error',
+            ...(options.path ? {path: options.path} : {}), ...(fix ? {fix} : {})});
+    };
     for (const stack of parsed.scripts) {
         for (const call of stack) {
             if (call.opcode !== 'procedures_definition' || typeof call.args.proccode !== 'string') continue;
@@ -1027,7 +1045,8 @@ const compileInner = (source: string, options: CompileOptions = {}): CompileResu
             else delete mutation.async;
             if (call.args.targetid !== undefined) mutation.targetid = JSON.stringify(call.args.targetid);
             if (call.args.argumentoptions !== undefined) mutation.argumentoptions = JSON.stringify(call.args.argumentoptions);
-            {
+            const keepOptions = anchored && keepSignatureOptions(call);
+            if (!keepOptions) {
                 // @menu / @colour，再 @lazy：调用上照抄原型的 argumentoptions，这里先落一份
                 if (call.args.argumentoptions === undefined) {
                     const declared = withDeclaredOptions(mutation.argumentoptions,
@@ -1048,6 +1067,31 @@ const compileInner = (source: string, options: CompileOptions = {}): CompileResu
             const ids = mapped && existing ? mapped.map(index => index === undefined ? fresh() : existing.ids[index]) :
                 existing?.ids?.length === definition.types.length ? existing.ids :
                     adopted?.ids ?? definition.names.map(() => fresh());
+            // Resolve row breaks once IDs have been adopted, including for calls
+            // that occur earlier in the source than their definition.
+            if (call.rows || mutation.blocklayout !== undefined) {
+                const rows: ProcedureRow[] = [];
+                const seen = new Set<string>();
+                for (const {name, label} of call.rows ?? []) {
+                    const index = call.parameters?.indexOf(name) ?? -1;
+                    if (index < 0 || !ids[index]) diagnose(call, 'E_PROC', `@row: unknown parameter ${name}`);
+                    else if (definition.types[index] === 'c') diagnose(call, 'E_PROC', `@row: ${name} is already a stack`);
+                    else if (seen.has(name)) diagnose(call, 'E_PROC', `@row: duplicate break for ${name}`);
+                    else {
+                        rows.push({before: ids[index], label});
+                        seen.add(name);
+                    }
+                }
+                const layout = keepOptions ? readProcedureLayout(mutation.blocklayout, ids) :
+                    procedureLayout(ids, rows, call.foldRows);
+                if (call.foldRows && definition.types.includes('c')) {
+                    diagnose(call, 'E_PROC', '@foldRows cannot hide a stack input');
+                }
+                if (!layout) delete mutation.blocklayout;
+                else if (JSON.stringify(readProcedureLayout(mutation.blocklayout, existing?.ids ?? [])) !== JSON.stringify(layout)) {
+                    mutation.blocklayout = JSON.stringify(layout);
+                }
+            }
             // 旧原型已经不在，没法核对形参名和顺序：按位置沿用，让作者（AI）知道
             if (adopted) notes.push(`${adopted.calls} call(s) of ${definition.code} elsewhere keep their argument ids and bind ` +
                 'the new parameters by position (the old prototype is gone, so names and order cannot be checked)');
@@ -1065,10 +1109,6 @@ const compileInner = (source: string, options: CompileOptions = {}): CompileResu
             }
         }
     }
-    const diagnose = (call: Call, code: string, message: string, fix?: string): void => {
-        diagnostics.push({code, message, line: call.line, column: call.column, severity: 'error',
-            ...(options.path ? {path: options.path} : {}), ...(fix ? {fix} : {})});
-    };
     /** 没见过的裸调用（`forever(...)` 之类）：指一条能写的路 */
     const unknownCallFix = (name: string): string => {
         const known: Record<string, string> = dict({forever: 'write while (true) { ... }',
@@ -1483,7 +1523,8 @@ const compileInner = (source: string, options: CompileOptions = {}): CompileResu
                         delete prototype.mutation.async;
                     }
                     // @menu / @colour：下拉菜单、颜色参数，写了才有，去掉就改回普通输入框
-                    if (call.args.argumentoptions === undefined) {
+                    const keepOptions = spec.anchored && keepSignatureOptions(call);
+                    if (call.args.argumentoptions === undefined && !keepOptions) {
                         const declared = declaredArguments(call, definition.types);
                         for (const problem of declared.problems) diagnose(call, 'E_PROC', problem);
                         const next = withDeclaredOptions(prototype.mutation.argumentoptions, declared, definition.types.length);
@@ -1493,10 +1534,12 @@ const compileInner = (source: string, options: CompileOptions = {}): CompileResu
                     // @lazy(形参)：每次读取时重新计算，写了才有，去掉就删
                     for (const problem of lazyProblems(call, definition.types,
                         parseArray(prototype.mutation.argumentoptions ?? 'null'))) diagnose(call, 'E_PROC', problem);
-                    const lazyOptions = withLazyOptions(prototype.mutation.argumentoptions, lazyIndices(call, definition.types),
-                        definition.types.length);
+                    const lazyOptions = keepOptions ? prototype.mutation.argumentoptions :
+                        withLazyOptions(prototype.mutation.argumentoptions, lazyIndices(call, definition.types), definition.types.length);
                     if (lazyOptions === undefined) delete prototype.mutation.argumentoptions;
                     else prototype.mutation.argumentoptions = lazyOptions as string;
+                    if (original.blocklayout === undefined) delete prototype.mutation.blocklayout;
+                    else prototype.mutation.blocklayout = original.blocklayout;
                     spec.mutation = prototype.mutation;
                     /*
                      * 原型上每个参数挂一块参数积木（影子），和编辑器里 Blockly 建出来、存进作品的一样
@@ -1596,7 +1639,7 @@ const compileInner = (source: string, options: CompileOptions = {}): CompileResu
                 const originalPrototype = availablePrototypes.find(item =>
                     item.mutation?.proccode === definition.code)?.mutation;
                 const mutationKeys = ['warp', 'async', 'isreporter', 'isglobal', 'targetid', 'returntype',
-                    'argumentoptions', 'colour', 'category', 'description'];
+                    'argumentoptions', 'colour', 'category', 'description', 'blocklayout'];
                 const unchanged = !!old && old.mutation?.proccode === definition.code &&
                     !!originalPrototype && mutationKeys.every(key => meta[key] === originalPrototype[key]);
                 /*
@@ -1614,6 +1657,7 @@ const compileInner = (source: string, options: CompileOptions = {}): CompileResu
                         .map(key => [key, meta[key]])),
                     // TurboWarp 的返回值调用：定义上没有返回类型，调用处记 return（VM 靠它认成返回值积木）
                     ...(call.opcode === 'procedures_call_with_return' && !declaresReturn ? {return: '1'} : {})};
+                if (!unchanged && meta.blocklayout === undefined) delete block.mutation.blocklayout;
                 const mapped: Record<string, Value> = Object.create(null);
                 const menuOptions = parseArray(meta.argumentoptions ?? '[]') ?? [];
                 if (meta.argumentoptions !== undefined && !parseArray(meta.argumentoptions)) {

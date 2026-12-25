@@ -22,6 +22,13 @@ The upstream Scratch Foundation repositories for scratch-render and scratch-pain
 AGPL-3.0. Gandi 3's copies were forked before that change and are BSD-3-Clause. **Don't merge newer code from those
 upstream repositories**, or the affected files would become AGPL.
 
+## Ported code
+
+| Code | Where | License |
+|:--|:--|:--|
+| HSJ reader, ported from [HSJ Converter](https://github.com/Yi-Fan-miau/change-.hsj-to-.psd-or-.ora-tools) © 2026 Yi-Fan-miau | `packages/editor/src/bitmap/io/formats/hsj.ts` | [Apache-2.0](packages/editor/LICENSES/hsj-converter.txt) |
+| Procreate reader, based on the format notes in [procreate-format](https://github.com/topsd/procreate-format) | `packages/editor/src/bitmap/io/formats/procreate.ts` | Notes under CC BY 4.0 |
+
 ## Bundled assets
 
 | Asset | Where | License |
@@ -30,6 +37,15 @@ upstream repositories**, or the affected files would become AGPL.
 | File icons, a subset of Material Icon Theme | `packages/editor/src/files/icons` | MIT ([details](packages/editor/LICENSES/material-icon-theme.txt)) |
 | Lossless percussion SoundFont, extracted from MuseScore General | `packages/editor/public/soundfonts/percussion-hq.sf2` | MIT |
 | Scratch stage fonts | npm package `scratch-render-fonts` | OFL 1.1 and others, as listed in that package |
+
+The costume editor's subject and object recognition loads the following files at runtime. They are not part of this
+repository; `packages/editor/scripts/fetch-models.mjs` downloads them for self-hosting.
+
+| File | Source | License |
+|:--|:--|:--|
+| Subject model | [birefnet-lite-512](https://huggingface.co/studioludens/birefnet-lite-512) © 2026 Studio Ludens V.O.F., converted from [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) © 2024 ZhengPeng | MIT |
+| Object model | [slimsam-77-uniform](https://huggingface.co/Xenova/slimsam-77-uniform), converted from [SlimSAM](https://github.com/czg1225/SlimSAM) | Apache-2.0 |
+| Runtime | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) © Microsoft Corporation | MIT |
 
 SoundFonts that the editor offers for download (FluidR3 Mono GM, MuseScore General, TimGM6mb) are fetched from
 public CDNs at runtime and are not part of this repository.

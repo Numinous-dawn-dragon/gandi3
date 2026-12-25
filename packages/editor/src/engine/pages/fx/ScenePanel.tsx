@@ -187,6 +187,8 @@ export const ScenePanel: React.FC<{
                         {line('mist', tm('雾气'), 0, 200)}
                         {line('vignette', tm('暗角'), 0, 100)}
                         {line('relief', tm('法线强度'), 0, 300)}
+                        {line('bevel', tm('自动浮雕宽度'), 0, 64, '')}
+                        {line('specular', tm('边缘高光'), 0, 400)}
                         <Row label={t('电影感')} off={!on}>
                             <OnOff on={Boolean(s.film)} disabled={readOnly} onChange={v => set({film: v}, 'film', t('电影感'))} />
                         </Row>

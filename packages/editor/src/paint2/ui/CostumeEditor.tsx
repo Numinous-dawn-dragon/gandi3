@@ -16,7 +16,7 @@ import Scrollbars from './Scrollbars';
 import {penCursor} from './penCursor';
 import {useThemeRevision} from '@/theme';
 import {docBounds} from '../model/doc';
-import {Rect, Vec, apply, scaleOf, vec} from '../model/geom';
+import {Rect, Vec, apply, vec} from '../model/geom';
 import {readSVG} from '../io/svgIn';
 import {writeSVG} from '../io/svgOut';
 import {prepareTextFonts} from '../io/fontEmbed';
@@ -27,9 +27,8 @@ import {drawOverlay} from '../render/overlay';
 import {gradientRig} from '../render/gradientHandles';
 import {MAX_ZOOM, MIN_ZOOM, Viewport, fit, toDocument, toScreen, viewportOf, zoomBy, zoomOf} from '../render/viewport';
 import Canvas from './Canvas';
+import ImageEditor from '@/bitmap/ui/ImageEditor';
 import Tools, {CurrentColour, SHAPE_TOOLS} from './Tools';
-import BitmapTools, {bitmapCombo, transformKey} from './BitmapTools';
-import BitmapRail from './BitmapRail';
 import BrushCursor from './BrushCursor';
 import PickLoupe, {Peek, peekPixels} from './PickLoupe';
 import MeasurementPanel from './MeasurementPanel';
@@ -60,6 +59,7 @@ import {useDataPreview} from '@/gameUI/useDataPreview';
 import {BrushKind, brushSpec} from './brushes';
 import {ConfirmDialog} from './bits';
 import {onSidePanelsChanged, setSidePanel, sidePanels} from '@/paint/panelPrefs';
+import {tinted} from '@/paint/onion';
 import {toast} from '@/ui/toast';
 import ChoiceDialog from '@/ui/ChoiceDialog';
 import {presetShare} from '@/library/session';
@@ -70,7 +70,7 @@ import {
 import {onFlushRequest, onHistoryPosition, onPendingEdits} from './editorSync';
 import {focusPaintSurface, isPaintTextInput, ownsPaintKey} from './keyboard';
 import ReplaceColour from './ReplaceColour';
-import {docPalette, normalised, pixelPalette, topColours} from '../model/replaceColour';
+import {docPalette, topColours} from '../model/replaceColour';
 import {canEdit, collabSync, inCollab} from '@/collab/session';
 import {MediaSession, openPaint} from '@/collab/sync/media';
 import {collabActive, heldByOthers, onCollabActive, onLivePeers, registerSurface, reportHolding, surfaceMoved} from '@/collab/surfaces';
@@ -232,33 +232,10 @@ export interface OnionGhost {
     res: number;
     /** 图落在造型坐标里的哪块：矢量是 viewBox（图的左上角是 viewBox 原点，不是 (0,0)）；位图 null，就是 (0,0) 起、一像素一格。 */
     box: {x: number; y: number; width: number; height: number} | null;
-    /** 'prev' 画在前一帧,'next' 后一帧 —— 只用来给点提示色。 */
-    side: 'prev' | 'next';
+    alpha: number;
+    /** 前后分色时染的颜色。 */
+    tint?: string;
 }
-
-/**
- * 这一下按键对应哪个工具。
- *
- * 键位归设置里那张表管（`ui/keymap`），这里只做翻译：给定前缀（矢量 / 位图），
- * 查出这一下按的是哪个工具，没有就返回 null。带修饰键的一律不算 —— 工具键都是
- * 光秃秃一个字母，Ctrl+B 是别的意思。
- */
-/**
- * 像素模式里各工具的系统光标。
- *
- * 画笔、橡皮、铅笔不用系统光标 —— 指针处画的是笔尖那个圈（BrushCursor），再叠
- * 一个箭头就是两个指针。
- */
-const bitmapCursor = (tool: string): string => {
-    // 取色也不要：放大镜正中那一格就是指针（PickLoupe）。
-    if (tool === 'brush' || tool === 'eraser' || tool === 'pencil' || tool === 'pick') {
-        return 'none';
-    }
-    if (tool === 'move') {
-        return 'move';
-    }
-    return 'crosshair';
-};
 
 const VEC_TOOLS = new Set([
     'select', 'node', 'pen', 'pencil', 'brush', 'eraser',
@@ -266,7 +243,13 @@ const VEC_TOOLS = new Set([
     'text', 'eyedropper', 'fill'
 ]);
 
-const paintTool = (e: KeyboardEvent, prefix: 'paint.vec' | 'paint.bmp'): string | null => {
+/**
+ * 这一下按键对应哪个工具。
+ *
+ * 键位归设置里那张表管（`ui/keymap`），这里只做翻译，没有就返回 null。带修饰键的一律
+ * 不算 —— 工具键都是光秃秃一个字母，Ctrl+B 是别的意思。
+ */
+const paintTool = (e: KeyboardEvent, prefix: 'paint.vec'): string | null => {
     if (e.ctrlKey || e.metaKey || e.altKey) {
         return null;
     }
@@ -333,6 +316,8 @@ const CostumeEditor: React.FC<{
     targetId: string | null;
     onEditSceneUI?: () => void;
     onSaveUIGroup?: (doc: Doc, name: string) => Promise<void>;
+    /** 整张转为位图造型。 */
+    onBitmap?: () => void;
     /** The UI document shares the native tools and supplies the layer and property docks. */
     studio?: {
         initial: Doc;
@@ -377,7 +362,7 @@ const CostumeEditor: React.FC<{
     /** Registered so the GIF timeline can restructure frames without losing per-frame edits. */
     gifOpsRef?: {current: GifFrameOps | null};
 }> = ({
-    targetId, studio, onEditSceneUI, onSaveUIGroup, followMedia = false, index, onionUrls, previewFrame = null, fileFrame = 0, fileFrameTick = 0, gifDocument, onFileFrames,
+    targetId, studio, onEditSceneUI, onSaveUIGroup, onBitmap, followMedia = false, index, onionUrls, previewFrame = null, fileFrame = 0, fileFrameTick = 0, gifDocument, onFileFrames,
     saveFileRequest, onFileDirty, gifOpsRef, onGifGroups, compactTools, narrowLayers, onSelectionChange, inspectorPin
 }) => {
     const editor = useEditor(studio?.initial);
@@ -385,6 +370,10 @@ const CostumeEditor: React.FC<{
     const [drawMode, setDrawMode] = useState(false);
     const globalImageSource = useImageSource();
     const fileSource = followMedia ? globalImageSource : null;
+    /** 正在改的那张图片里，还没放回文档的改动；见 bitmap/ui/ImageEditor。 */
+    const imageNow = useRef<((put?: boolean) => Doc | null) | null>(null);
+    /** 离开那一刻从图片编辑里收回来的文档，存完就清。 */
+    const leftDoc = useRef<Doc | null>(null);
     const isUI = !!editor.doc.costumeUI && !studio && !fileSource;
     const displayDoc = useCostumePreview(editor.doc, isUI && previewData && !drawMode ? targetId : null, editor.editing);
     const [uiPage, setUIPage] = useState<[string, string]>();
@@ -799,6 +788,15 @@ const CostumeEditor: React.FC<{
          * 防抖那 400ms 里切走的话，那几笔就永远丢了；而三选一还没答的那张，
          * 按「只改这个角色」处理（对别的角色无损）再存。
          */
+        const painted = fileFrames.current ? imageNow.current?.(true) : null;
+        if (painted) {
+            // 切帧：上一帧刚画的几笔记到它自己账上。
+            fileFrameDocs.current.set(fileIndex.current, painted);
+            dirtyFrameIndices.current.add(fileIndex.current);
+            fileDirtyAt.current += 1;
+            fileDirty.current = true;
+            onFileDirty?.(true);
+        }
         // Flush the previous role document before replacing loaded.current with a file.
         leaveRef.current();
         if (studio) return;
@@ -868,7 +866,7 @@ const CostumeEditor: React.FC<{
                         filePristine.current = filePristineFrames.current.get(at) ?? cached;
                         pristine.current = cached;
                         editor.reset(cached, `file:${file.id}/${at}`);
-                        editor.queuePixelEdit('bitmap');
+                        if (cached.children.length === 1) editor.queuePixelEdit(cached.children[0].id);
                         fileLoadedImage.current = frames.frames[at]?.image ?? null;
                         setLoading(false);
                         return;
@@ -886,7 +884,7 @@ const CostumeEditor: React.FC<{
                     pristine.current = doc;
                     fileLoadedImage.current = frames.frames[at].image;
                     editor.reset(doc, `file:${file.id}/${at}`);
-                    editor.queuePixelEdit('bitmap');
+                    editor.queuePixelEdit(doc.children[0].id);
                 } else {
                     const doc = await loadImageDoc(bytes, mimeOf(ext));
                     if (!loadCurrent()) return;
@@ -897,7 +895,7 @@ const CostumeEditor: React.FC<{
                     pristine.current = doc;
                     fileLoadedImage.current = null;
                     editor.reset(doc, `file:${file.id}`);
-                    if (ext !== 'svg') editor.queuePixelEdit('bitmap');
+                    if (ext !== 'svg') editor.queuePixelEdit(doc.children[0].id);
                 }
                 setLoading(false);
             };
@@ -1077,6 +1075,11 @@ const CostumeEditor: React.FC<{
 
     const save = useCallback(() => {
         const where = loaded.current;
+        // 正在改里面的一张图片：最后几笔可能还没放回文档，直接拿放好的那份存。
+        const painted = where ? leftDoc.current ?? imageNow.current?.() : null;
+        leftDoc.current = null;
+        const current = painted ?? editor.doc;
+        dirty.current ||= Boolean(painted);
         // 三选一还没答：改动留在文档里，答完再存。
         if (!where || !dirty.current || choiceOpen.current || !canEdit('edit.costumes')) {
             return;
@@ -1092,9 +1095,10 @@ const CostumeEditor: React.FC<{
              * 只有一张原位位图的文档存回 PNG（updateBitmapById），格式和
              * bitmapResolution 都保住；别的一律序列化成 SVG。
              */
-            const media = plainMedia(editor.doc);
-            const ui = compileCostume(editor.doc);
-            const plain = media ? null : plainBitmap(editor.doc);
+            const media = plainMedia(current);
+            const ui = compileCostume(current);
+            // 矢量造型里只剩一张图也还是矢量造型，不悄悄变成位图造型。
+            const plain = media || costumeById(where)?.dataFormat === 'svg' ? null : plainBitmap(current);
             const pixels = plain ? imageDataOf(plain.canvas) : null;
             if (media) {
                 // 一段原位的动图 / 视频：字节原样写回，还是那张会动的造型（能变的只有旋转中心）
@@ -1110,7 +1114,7 @@ const CostumeEditor: React.FC<{
                     {propagate: where.share === 'all'}
                 );
             } else {
-                const written = writeSVG(editor.doc);
+                const written = writeSVG(current);
                 engine.vm.updateSvgById(
                     where.targetId, where.costumeId, written.svg,
                     written.rotationCentre.x, written.rotationCentre.y,
@@ -1125,7 +1129,7 @@ const CostumeEditor: React.FC<{
                 engine.vm.runtime.emitProjectChanged();
             }
             lastWritten.current = savedCostume?.assetId ?? null;
-            savedAs.current = {from: pristine.current, doc: editor.doc};
+            savedAs.current = {from: pristine.current, doc: current};
             if (lastWritten.current) editor.rememberHistory(`${where.targetId}/${where.costumeId}`, lastWritten.current);
         } catch (err) {
             const message = (err as Error).message;
@@ -1257,7 +1261,12 @@ const CostumeEditor: React.FC<{
     useEffect(() => {
         if (saveFileRequest !== lastSaveRequest.current) {
             lastSaveRequest.current = saveFileRequest;
-            void saveImageFileRef.current();
+            // 放回文档要等一次渲染，存的才是最新那份。
+            if (imageNow.current?.(true)) {
+                window.setTimeout(() => void saveImageFileRef.current(), 30);
+            } else {
+                void saveImageFileRef.current();
+            }
         }
     }, [saveFileRequest]);
     useEffect(() => {
@@ -1449,8 +1458,7 @@ const CostumeEditor: React.FC<{
      */
     const saveWaiting = useRef(false);
     const holdPreview = (skin: Any): void => {
-        if (!skin || skin._svgImageLoaded !== false ||
-            typeof skin.once !== 'function' || typeof skin.removeListener !== 'function') {
+        if (!skin?.pending) {
             return;
         }
         previewBusy.current?.release();
@@ -1461,7 +1469,6 @@ const CostumeEditor: React.FC<{
                 }
                 previewBusy.current = null;
                 window.clearTimeout(stall);
-                skin.removeListener('WasAltered', arrived);
             }
         };
         const arrived = (): void => {
@@ -1476,8 +1483,10 @@ const CostumeEditor: React.FC<{
             }
         };
         const stall = window.setTimeout(arrived, PREVIEW_STALL_MS);
-        skin.once('WasAltered', arrived);
         previewBusy.current = token;
+        void skin.whenReady(0).then(() => {
+            if (previewBusy.current === token) arrived();
+        });
     };
     /** 要一次预览：上一张还没到就记一笔，到了补发。 */
     const requestPreview = (): void => {
@@ -1618,6 +1627,9 @@ const CostumeEditor: React.FC<{
     const leave = (): void => {
         window.clearTimeout(timer.current);
         const where = loaded.current;
+        if (where && imageNow.current) {
+            leftDoc.current = imageNow.current(true);
+        }
         if (where && dirty.current && choiceOpen.current) {
             choiceOpen.current = false;
             setChoice(null);
@@ -2095,7 +2107,7 @@ const CostumeEditor: React.FC<{
     const batchUndoable = useSyncExternalStore(onBatchHistory, () => canUndoBatch(targetId));
     const batchRedoable = useSyncExternalStore(onBatchHistory, () => canRedoBatch(targetId));
     const undoAny = (): void => {
-        if (studio && !editor.pen && !editor.bitmap) return studio.undo();
+        if (studio && !editor.pen) return studio.undo();
         const sheet = `${loaded.current?.targetId}/${loaded.current?.costumeId}`;
         const batchFirst = (batchHot(targetId) === 'undo' ||
             batchAtBoundary(targetId, sheet, editor.historyDepth(), true)) && canUndoBatch(targetId);
@@ -2109,7 +2121,7 @@ const CostumeEditor: React.FC<{
         editor.undo();
     };
     const redoAny = (): void => {
-        if (studio && !editor.pen && !editor.bitmap) return studio.undo(true);
+        if (studio && !editor.pen) return studio.undo(true);
         const sheet = `${loaded.current?.targetId}/${loaded.current?.costumeId}`;
         const batchFirst = (batchHot(targetId) === 'redo' ||
             batchAtBoundary(targetId, sheet, editor.historyDepth(), false)) && canRedoBatch(targetId);
@@ -2128,9 +2140,7 @@ const CostumeEditor: React.FC<{
     /** 替换颜色的浮层：开在右键菜单那儿，候选是这张造型里用到的颜色。 */
     const [recolour, setRecolour] = useState<{at: {x: number; y: number}; colours: string[]} | null>(null);
     const openRecolour = (at: {x: number; y: number}): void => {
-        const palette = editor.bitmap
-            ? normalised(pixelPalette(editor.bitmap.canvas))
-            : docPalette(editor.doc);
+        const palette = docPalette(editor.doc);
         setRecolour({at, colours: topColours([palette], 16)});
     };
 
@@ -2147,7 +2157,8 @@ const CostumeEditor: React.FC<{
              * 不能因为指针不在画布上就没人接。
              */
             const undoKey = (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y');
-            if (!ownsPaintKey(host.current, e, undoKey)) {
+            // 正在改里面的一张图片：按键都归它（bitmap/ui/Editor）。
+            if (editor.bitmap || !ownsPaintKey(host.current, e, undoKey)) {
                 return;
             }
             /*
@@ -2171,148 +2182,12 @@ const CostumeEditor: React.FC<{
                     return;
                 }
             }
-            /*
-             * 像素模式有自己的一套键。
-             *
-             * 放在最前面，因为这些字母在两种模式下的含义不一样：外面 R 是矩形
-             * 工具，里面 R 是位图的矩形。撤销重做例外，两边都要能用。
-             */
-            /*
-             * 位图命令的键：设置里登记过的照设置，没登记的用出厂默认（bitmapCombo）。
-             * Mac 上 Cmd 当 Ctrl。
-             */
             const rawCombo = comboOf(e);
             const aliasCombo = asCtrl(rawCombo);
-            const combo = rawCombo.replace(/^meta\+/, 'ctrl+').replace(/\+meta\+/, '+ctrl+');
-            const bmp = (id: string): boolean => Boolean(combo) && bitmapCombo(id) === combo;
             const vecHit = (id: string): boolean => {
                 const bound = comboFor(id);
                 return Boolean(bound) && (rawCombo === bound || aliasCombo === bound);
             };
-            // 位图的自由变换：进入的键，和变换到一半时的 Enter / Esc / 方向键（见 bitmapKeys）。
-            if (editor.bitmap && transformKey(e, combo, editor)) {
-                return;
-            }
-            if (editor.bitmap && (e.ctrlKey || e.metaKey)) {
-                const key = e.key.toLowerCase();
-                if ((key === 'c' || key === 'x') && editor.region && !e.shiftKey) {
-                    e.preventDefault();
-                    editor.copyRegion(key === 'x');
-                    return;
-                }
-                if (key === 'v' && !e.shiftKey) {
-                    // 不阻止默认行为，让浏览器触发 paste 事件以读取系统剪贴板图片；
-                    // 若未触发 paste（如合成按键事件），短暂兜底执行内部像素粘贴。
-                    if (pendingPaste.current !== null) {
-                        window.clearTimeout(pendingPaste.current);
-                    }
-                    pendingPaste.current = window.setTimeout(() => {
-                        pendingPaste.current = null;
-                        editor.pastePixels();
-                    }, 60);
-                    return;
-                }
-                if (key === 'a' && !e.shiftKey) {
-                    // 全选就是整张图。
-                    e.preventDefault();
-                    const {canvas} = editor.bitmap;
-                    editor.selectAllPixels(canvas.width, canvas.height);
-                    return;
-                }
-                if (bmp('deselect')) {
-                    e.preventDefault();
-                    editor.clearRegion();
-                    return;
-                }
-                if (bmp('invert')) {
-                    e.preventDefault();
-                    editor.invertPixels();
-                    return;
-                }
-            }
-            if (editor.bitmap && !e.ctrlKey && !e.metaKey) {
-                if (e.key === 'Escape') {
-                    e.preventDefault();
-                    // 有选区就先取消选区，再按一次才退出 —— 一步一步来。
-                    if (editor.region) {
-                        editor.clearRegion();
-                    } else {
-                        editor.exitBitmap();
-                    }
-                    return;
-                }
-                if ((e.key === 'Delete' || e.key === 'Backspace') && editor.region) {
-                    e.preventDefault();
-                    editor.deleteRegion();
-                    return;
-                }
-                /*
-                 * 方向键挪像素：有选区挪选区，没有挪整张图。放在矢量那套方向键
-                 * 之前 —— 像素模式里选中的是位图节点本身，落到那边会把整个节点挪走。
-                 */
-                if (!e.altKey && e.key.startsWith('Arrow')) {
-                    e.preventDefault();
-                    const step = e.shiftKey ? 10 : 1;
-                    editor.nudgePixels(
-                        e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0,
-                        e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
-                    );
-                    return;
-                }
-                /*
-                 * 工具键从设置里那张表来，不写死 —— 见 ui/keymap 的
-                 * 「造型编辑器 · 位图」那一组。执行还留在这儿：换不换工具要看
-                 * 焦点在不在画布上、在不在像素模式里，那些只有这里知道。
-                 * 表里还没登记的几个工具按出厂键认。
-                 */
-                const tools: (typeof editor.brush.tool)[] = [
-                    'marquee', 'lasso', 'wand', 'brush', 'pencil', 'eraser', 'fill',
-                    'line', 'rect', 'ellipse', 'pick', 'move'
-                ];
-                /*
-                 * 键位表里 `paint.bmp.*` 不止工具：加粗 / 变细 / 换色 / 裁剪也挂在
-                 * 这个前缀下。不拿 tools 过一遍的话，按 `]` 会被当成「切到 sizeUp
-                 * 工具」—— 于是 tool 变成一个不存在的值，`[` `]` `X` `D` 全部失灵。
-                 */
-                const named = paintTool(e, 'paint.bmp') as typeof editor.brush.tool | null;
-                const wanted = (named && tools.includes(named) ? named : null) ??
-                    tools.find(id => bmp(id)) ?? null;
-                if (wanted && !e.altKey) {
-                    e.preventDefault();
-                    editor.setBrush({...editor.brush, tool: wanted});
-                    return;
-                }
-                if (bmp('sizeUp') || bmp('sizeDown')) {
-                    e.preventDefault();
-                    editor.adjustSize(bmp('sizeUp') ? 1 : -1);
-                    return;
-                }
-                if (bmp('hardnessUp') || bmp('hardnessDown')) {
-                    e.preventDefault();
-                    editor.adjustHardness(bmp('hardnessUp') ? 1 : -1);
-                    return;
-                }
-                if (bmp('swap')) {
-                    e.preventDefault();
-                    editor.swapColours();
-                    return;
-                }
-                if (bmp('reset')) {
-                    e.preventDefault();
-                    editor.resetColours();
-                    return;
-                }
-                if (bmp('crop') && editor.region) {
-                    e.preventDefault();
-                    editor.cropPixels();
-                    return;
-                }
-                // 别的键在像素模式下一律不动，免得 Delete 把整张图删了。
-                if (e.key === 'Delete' || e.key === 'Backspace') {
-                    return;
-                }
-            }
-
             const meta = e.ctrlKey || e.metaKey;
             if (meta && e.key.toLowerCase() === 'z') {
                 e.preventDefault();
@@ -2363,7 +2238,7 @@ const CostumeEditor: React.FC<{
                     return;
                 }
             }
-            if (!editor.bitmap && editor.selection.length) {
+            if (editor.selection.length) {
                 if (vecHit('paint.vec.duplicate')) {
                     e.preventDefault();
                     editor.duplicateSelection();
@@ -2506,7 +2381,7 @@ const CostumeEditor: React.FC<{
                 return;
             }
             // 挑中的点在角点/平滑点之间切换。
-            if (!editor.bitmap && editor.tool === 'node' && editor.anchors.size > 0 &&
+            if (editor.tool === 'node' && editor.anchors.size > 0 &&
                 vecHit('paint.vec.toggleCorner')) {
                 e.preventDefault();
                 editor.toggleJoin();
@@ -2603,9 +2478,6 @@ const CostumeEditor: React.FC<{
             editing: editor.editing,
             guides: editor.guides,
             bitmap: editor.bitmap,
-            brush: editor.brush,
-            region: editor.region,
-            shapePreview: editor.shapePreview,
             /** 矢量画笔各笔型 / 橡皮的粗细。 */
             paintSizes: editor.paintSizes,
             /** 画笔手上的笔型；探针用 setBrushKind 换，不用去点选项栏。 */
@@ -2675,10 +2547,6 @@ const CostumeEditor: React.FC<{
             },
             selectAll() {
                 editor.setSelection(editor.doc.children.map(c => c.id));
-            },
-            /** 位图模式的笔刷设置，测试拿它换工具、调大小，省得去点工具条。 */
-            setBrush(patch: Partial<typeof editor.brush>) {
-                editor.setBrush({...editor.brush, ...patch});
             },
             /** 换工具。探针靠它挑工具，不用去猜工具条按钮的位置。 */
             setTool(id: string) {
@@ -2822,11 +2690,10 @@ const CostumeEditor: React.FC<{
             if (file) {
                 e.preventDefault();
                 // 矢量模式下贴进来的是一张 GIF：照导入处理（动图落成会动的组件）
-                if (!editor.bitmap && file.type === 'image/gif') {
+                if (file.type === 'image/gif') {
                     importRef.current(file);
                     return;
                 }
-                const intoBitmap = Boolean(editor.bitmap);
                 const a = editor.toDocumentPoint(vec(0, 0));
                 const b = editor.toDocumentPoint(vec(rect.width || 800, rect.height || 600));
                 const fit = 0.8 * Math.min(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
@@ -2835,11 +2702,7 @@ const CostumeEditor: React.FC<{
                     const dataURI = String(reader.result);
                     const image = new Image();
                     image.onload = () => {
-                        if (intoBitmap) {
-                            editor.pasteImagePixels(image);
-                        } else {
-                            editor.addImage(image, dataURI, middle, {fit});
-                        }
+                        editor.addImage(image, dataURI, middle, {fit});
                     };
                     image.src = dataURI;
                 };
@@ -2848,12 +2711,6 @@ const CostumeEditor: React.FC<{
             }
 
             // 剪贴板里没有图片：保持原有内部节点 / 像素选区粘贴行为不变。
-            if (editor.bitmap) {
-                if (editor.pastePixels()) {
-                    e.preventDefault();
-                }
-                return;
-            }
             if (editor.pasteCopied()) {
                 e.preventDefault();
                 return;
@@ -2926,9 +2783,9 @@ const CostumeEditor: React.FC<{
                 const scale = zoom * (res / ghost.res);
                 const box = ghost.box ?? {x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight};
                 ctx.save();
-                ctx.globalAlpha = 0.3;
+                ctx.globalAlpha = ghost.alpha;
                 ctx.drawImage(
-                    img,
+                    tinted(img, ghost.tint, Boolean(ghost.box)),
                     centre.x - ((ghost.rcx - box.x) * scale),
                     centre.y - ((ghost.rcy - box.y) * scale),
                     box.width * scale,
@@ -2957,17 +2814,6 @@ const CostumeEditor: React.FC<{
             } : null,
             guides: editor.guides,
             spacing: editor.spacing,
-            // 选区那圈虚线 —— 不给的话圈完了屏幕上一点动静都没有，看着就像选框和
-            // 套索这两个工具坏了。
-            region: editor.bitmap && editor.region
-                ? {id: editor.bitmap.id, region: editor.region}
-                : null,
-            pixelTransform: editor.bitmap && editor.pixelTransform
-                ? {id: editor.bitmap.id, frame: editor.pixelTransform}
-                : null,
-            shape: editor.shapePreview,
-            pixelGrid: editor.bitmap && editor.brush.hard ? editor.bitmap.id : null,
-            pixelMode: editor.bitmap !== null,
             stage: stageShown || studio ? stageRect(editor.doc) : null,
             // 渐变控制器的几何每帧现算：它跟着视口走，缓存下来缩放一下就错位了。
             gradient: gradientRig(editor.doc, view, editor.gradientTarget),
@@ -2977,7 +2823,7 @@ const CostumeEditor: React.FC<{
         editor.gradientTarget,
         editor.tool, editor.anchors, editor.penView, editor.guides, editor.spacing,
         editor.paintStroke, editor.paintSizes, editor.brushKind, editor.style,
-        editor.bitmap, editor.brush.hard, editor.region, editor.pixelTransform, editor.shapePreview, theme, rev,
+        theme, rev,
         stageShown,
         onionUrls, onionTick, previewFrame]);
 
@@ -2986,23 +2832,8 @@ const CostumeEditor: React.FC<{
     }
 
     const zoom = zoomOf(editor.view);
-    /*
-     * 像素网格现在显示吗?
-     *
-     * 位图硬边模式、且放大到「一个像素 ≥ 8 屏幕像素」时,overlay 才画像素网格。只有
-     * 这时候才把背景网格关掉(两层网格叠着糊);没到这个放大倍数就照常显示背景网格,
-     * 免得一进编辑模式网格全没了、很违和。
-     */
-    const pixelGridShown = (() => {
-        const b = editor.bitmap;
-        if (!b || !editor.brush.hard) {
-            return false;
-        }
-        const node = findNode(editor.doc, b.id);
-        const s = node ? scaleOf(node.transform) : 1;
-        return zoom * s >= 8;
-    })();
-
+    /** 正在改的那张图片；撤销掉它、别人删了它就没有了。 */
+    const painting = editor.bitmap && findNode(editor.doc, editor.bitmap.id)?.kind === 'raster' ? editor.bitmap.id : null;
     /*
      * 画布在页面上的位置，页面坐标换成画布坐标要用。
      *
@@ -3023,8 +2854,8 @@ const CostumeEditor: React.FC<{
      * 工具条「导入图片」「导入视频」和把文件拖到画布上都走这里：落成一个位图节点、中心对准
      * `screen`（不给就是视野正中）。比视野大的缩到视野的八成 —— 缩的是变换，像素原封不动。
      *
-     * 静态图片落下之后直接进像素模式。GIF 动图和视频（mp4 / webm）落成一个会动的组件：字节原样
-     * 带在节点上，不进像素模式（在上面画一笔就只剩第一帧了）。
+     * 静态图片双击进去改像素。GIF 动图和视频（mp4 / webm）落成一个会动的组件：字节原样
+     * 带在节点上，不能改像素（在上面画一笔就只剩第一帧了）。
      */
     const imageInput = useRef<HTMLInputElement>(null);
     const videoInput = useRef<HTMLInputElement>(null);
@@ -3048,7 +2879,7 @@ const CostumeEditor: React.FC<{
             return 0.8 * Math.min(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
         };
         const place = (
-            dataURI: string, more: {edit?: boolean; media?: RasterMedia; size?: {width: number; height: number}}
+            dataURI: string, more: {media?: RasterMedia; size?: {width: number; height: number}}
         ): void => {
             const image = new Image();
             image.onload = () => editor.addImage(image, dataURI, where, {fit: fitOf(), ...more});
@@ -3070,13 +2901,13 @@ const CostumeEditor: React.FC<{
         reader.onload = () => {
             const dataURI = String(reader.result);
             if (type !== 'image/gif' && ext !== 'gif') {
-                place(dataURI, {edit: true});
+                place(dataURI, {});
                 return;
             }
             // GIF：多于一帧的才是动图，只有一帧的照普通图片处理
             void file.arrayBuffer().then(buffer => {
                 const bytes = new Uint8Array(buffer);
-                place(dataURI, gifInfo(bytes)?.animated ? {media: {kind: 'gif', format: 'gif', bytes}} : {edit: true});
+                place(dataURI, gifInfo(bytes)?.animated ? {media: {kind: 'gif', format: 'gif', bytes}} : {});
             });
         };
         reader.readAsDataURL(file);
@@ -3247,22 +3078,10 @@ const CostumeEditor: React.FC<{
             tabIndex={-1}
             onPointerDownCapture={e => focusPaintSurface(e.currentTarget, e.target)}
         >
-            {/* 像素模式:整条工具+笔刷控件留在顶部横条,矢量的工具都收进左边竖栏。 */}
-            {editor.bitmap ? (
-                <div className="p2-topbar">
-                    <BitmapTools editor={editor} />
-                </div>
-            ) : null}
+            {painting ? <div className="be-over"><ImageEditor host={editor} id={painting} pending={imageNow}
+                ghosts={fileSource ? onionUrls : null} frame={fileSource ? previewFrame : null} fixed={Boolean(fileSource)}
+                onBack={fileSource && plainBitmap(editor.doc) ? undefined : editor.exitBitmap} /></div> : null}
             <div className="p2-body">
-                {/*
-                  * 像素模式的工具竖栏 —— 贴着画布左边，排在图层抽屉外面。
-                  *
-                  * 它是 .p2-body 的第一个 flex 项，画布从它右边开始：抽屉、把手和
-                  * 感应带都是按 .p2-stage 定位的，所以竖栏既不会压住组件 / 图层抽
-                  * 屉，抽屉滑出来也不会盖住工具。矢量模式没有它（那边的工具浮在画
-                  * 布上）。
-                  */}
-                {editor.bitmap ? <BitmapRail editor={editor} /> : null}
                 {/*
                   * 拖放接在整个舞台上，不是接在 Canvas 里。
                   *
@@ -3303,10 +3122,10 @@ const CostumeEditor: React.FC<{
                     }}
                 >
                     {problem ? <div className="p2-problem">{problem}</div> : null}
-                    {!editor.bitmap ? <><FreeTransformPanel key={`free:${collabKey}`} editor={editor} /><ShapeBuilderPanel key={`builder:${collabKey}`} editor={editor} />
+                    {!painting ? <><FreeTransformPanel key={`free:${collabKey}`} editor={editor} /><ShapeBuilderPanel key={`builder:${collabKey}`} editor={editor} />
                         <ArrayPanel editor={editor} at={arrayAt} onOpen={setArrayAt} onClose={closeArray} /></> : null}
                     {/* 画布底部的状态条：现在在哪一层（隔离）、测到了什么。读数是只读的，不挡操作。 */}
-                    {!editor.bitmap ? <div className="p2-status">
+                    {!painting ? <div className="p2-status">
                         {editor.isolation.length ? <div className="p2-chip p2-isolation" role="status">
                             <button type="button" onClick={editor.leaveIsolation} title={i18nT('返回上一级')}>
                                 <LuChevronLeft size={14} />
@@ -3332,12 +3151,11 @@ const CostumeEditor: React.FC<{
                     <Canvas
                         doc={dataFrame?.doc ?? displayDoc}
                         view={editor.view}
-                        showGrid={!pixelGridShown}
+                        showGrid
                         onView={onView}
                         onReady={poseCamera}
                         hold={!posed}
                         overlay={overlay}
-                        animate={Boolean(editor.region)}
                         onCanvas={onCanvas}
                         onMenu={at => {
                             /*
@@ -3356,10 +3174,8 @@ const CostumeEditor: React.FC<{
                         onPointerMove={editor.onPointerMove}
                         onPointerUp={editor.onPointerUp}
                         onPointerCancel={editor.onPointerCancel}
-                        patchRef={editor.patch}
-                        cursor={editor.bitmap ? editor.pixelCursor ?? bitmapCursor(editor.brush.tool)
-                            // 取色是放大镜、画笔橡皮是笔尖圈，指针处都已经有东西了，不再叠一个系统光标。
-                            : editor.tool === 'eyedropper' || editor.tool === 'brush' || editor.tool === 'eraser'
+                        // 取色是放大镜、画笔橡皮是笔尖圈，指针处都已经有东西了，不再叠一个系统光标。
+                        cursor={editor.tool === 'eyedropper' || editor.tool === 'brush' || editor.tool === 'eraser'
                                 ? 'none' : editor.tool === 'pen' ? editor.penCursor ?? penCursor('none') : editor.handleCursor ?? (
                                 editor.tool === 'select' ? 'default'
                                     : editor.tool === 'text' ? 'text' : 'crosshair')}
@@ -3396,7 +3212,7 @@ const CostumeEditor: React.FC<{
                       * 工具图标整排点不到。交给 flex 之后挤不下也只是换行。
                       */}
                     <div ref={lane} className={`p2-lane${laneTight ? ' is-tight' : ''}`}>
-                        {editor.bitmap ? null : (
+                        {painting ? null : (
                             <div className="p2-toolbar">
                                 <Hold when={editor.dragging}>
                                     <Tools
@@ -3523,7 +3339,8 @@ const CostumeEditor: React.FC<{
                                 openRecolour(menuAt);
                             }
                         }}
-                        onArray={editor.bitmap ? undefined : () => {
+                        onBitmap={onBitmap}
+                        onArray={() => {
                             if (menuAt) {
                                 setArrayAt(menuAt);
                             }
@@ -3628,7 +3445,7 @@ const CostumeEditor: React.FC<{
                                 targetId={loaded.current.targetId} costumeId={loaded.current.costumeId}
                                 scene={onEditSceneUI} saveGroup={onSaveUIGroup} />}
                         {(!isUI || drawMode) && <Hold when={editor.dragging}>
-                            <Design editor={editor} />
+                            <Design editor={editor} onBitmap={onBitmap} />
                         </Hold>}
                     </div>
                 </div>}

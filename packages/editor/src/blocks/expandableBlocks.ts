@@ -1,4 +1,6 @@
 import {t as i18nT, tm} from '@/i18n';
+import {suggestShaderSlot, rememberShaderSlot} from './shaderMenus';
+import {replaceStack} from './replaceStack';
 /**
  * 扩展积木的**可扩展参数段**：积木上那一段可以增删的参数，末尾一对 ➕➖。
  *
@@ -511,19 +513,18 @@ const splitJson = (json: Any, specs: ExpandableSpec[]): Split | null => {
             found.push({first, last, segStart: tokens[first].start, segEnd: tokens[last].end});
             searchFrom = last + 1;
         } else {
-            /*
-             * 起始 0 个槽：JSON 里什么都没有，从尾巴上那句话往回量。VM 只在这一段
-             * 是**最后一段**、后面又没有固定参数时才允许 0，所以这里也只认这一种。
-             */
-            if (k !== specs.length - 1) {
+            // 多个独立的可选参数都从 0 开始时，按各自尾文字的长度倒推每个插入点。
+            const rest = specs.slice(k);
+            if (rest.some(spec => spec.start !== 0)) {
                 warnOnce(i18nT('{type} 的第 {p} 段起始 0 个槽却不是最后一段，按普通积木注册', {type: json.type, p: k + 1}));
                 return null;
             }
-            if (!message.endsWith(specs[k].tailText)) {
+            const tail = rest.map(spec => spec.tailText).join('');
+            if (!message.endsWith(tail)) {
                 warnOnce(i18nT('{type} 的 message{lineNum} 结尾对不上 tailText，按普通积木注册', {type: json.type, lineNum}));
                 return null;
             }
-            const at = message.length - specs[k].tailText.length;
+            const at = message.length - tail.length;
             found.push({first: args0.length, last: args0.length - 1, segStart: at, segEnd: at});
         }
     }
@@ -656,10 +657,17 @@ export const makeExpandableExtensionBlock = (
     }
     /** 几段并存时，菜单项要说清楚点的是哪一段。 */
     const multi = segments.length > 1;
+    const sharedPlus = multi && segments.every(seg => seg.spec.label && !seg.canType &&
+        seg.spec.start === 0 && !seg.staticAnchor && !seg.tailText.trim()) && !!blockly.ContextMenu?.show;
+    const last = segments.length - 1;
     const menuHead = (k: number): string => (multi ? `${segments[k].label}：` : '');
 
     /** 第 k 段第 i 个槽里 member 那一项的 input 名。 */
     const slotName = (member: ExpandableMember, i: number): string => `${member.name}${i}`;
+    const repeatedRow = (block: Any, k: number): boolean =>
+        !segments[k].spec.members.some(member => member.kind === 'branch') &&
+        !!block.gandiLayout_?.rows?.some((rule: Any) => rule?.repeat &&
+            rule.before === segments[k].inputMembers[0]?.name);
 
     /** 第 k 段第 i 个槽的那张 C 口：接在积木固定的几张口后面编号，和 VM、编译器认的是同一个名字。 */
     const branchName = (k: number, i: number): string => `SUBSTACK${(segments[k].spec.branchBase ?? 1) + i}`;
@@ -848,7 +856,8 @@ export const makeExpandableExtensionBlock = (
             // 上一个槽结尾那段文字，加上槽与槽之间的连接词。只有真是个词才挂 ——
             // 英文那句拆出来是一个空格，挂上去是个空标签。
             let pending: string[] = i > 1 ? seg.trailing.slice() : [];
-            if (i > 1 && (seg.spec.between[i] ?? '').trim()) {
+            const perRow = repeatedRow(this, k);
+            if (i > 1 && (seg.spec.between[i] ?? '').trim() && !perRow) {
                 pending.push(seg.spec.between[i]);
             }
             for (const member of seg.spec.members) {
@@ -875,6 +884,11 @@ export const makeExpandableExtensionBlock = (
                 }
                 const shape = shapeOf(member, letter);
                 const input = this.appendValueInput(slotName(member, i));
+                if (perRow && i > seg.spec.min && member === seg.inputMembers[0] && FieldPlus) {
+                    input.appendField(new FieldPlus(function (this: Any) {
+                        this.sourceBlock_.removeExpandRow_(k, i);
+                    }, blockly.Msg.GANDI_REMOVE_ROW || seg.removeTooltip, true));
+                }
                 if (shape.check) {
                     input.setCheck(shape.check);
                 }
@@ -956,6 +970,7 @@ export const makeExpandableExtensionBlock = (
         appendExpandTail_(this: Any, k: number): void {
             const seg = segments[k];
             const grows = canGrow();
+            if (sharedPlus && k !== last && !this.expandCounts_[k]) return;
             // 这一格什么都不用放时连格子都不建，积木和没有可扩展段时一样宽
             if (!grows && this.expandCounts_[k] === 0 && !seg.tailText.trim()) {
                 return;
@@ -985,15 +1000,17 @@ export const makeExpandableExtensionBlock = (
                 return;
             }
             // ➖ 只在多于下限时出现 —— 减到下限就不该再减了。
-            const minus = this.expandCounts_[k] > seg.spec.min ?
+            const minus = this.expandCounts_[k] > seg.spec.min && !repeatedRow(this, k) ?
                 new FieldPlus(function (this: Any) {
                     this.sourceBlock_.removeExpandItem_(k);
                 }, seg.removeTooltip, true) :
                 null;
-            const plus = grows && this.expandCounts_[k] < seg.spec.max ?
+            const showPlus = sharedPlus ? k === last && segments.some((s, i) => this.expandCounts_[i] < s.spec.max) :
+                this.expandCounts_[k] < seg.spec.max;
+            const plus = grows && showPlus ?
                 new FieldPlus(function (this: Any) {
                     this.sourceBlock_.onExpandPlus_(k, this);
-                }, seg.addTooltip) :
+                }, sharedPlus ? i18nT('再添加一个') : seg.addTooltip) :
                 null;
             /*
              * 两颗按钮挨在一起时，把中间多出来的留白收掉。
@@ -1179,6 +1196,11 @@ export const makeExpandableExtensionBlock = (
             this.itemCount_ = this.expandCounts_[0];
             this.appendExpandTail_(k);
             this.reorderExpandSegment_(k, count);
+            if (sharedPlus && k !== last && this.getInput(segments[last].tailInput)) {
+                this.removeInput(segments[last].tailInput);
+                this.appendExpandTail_(last);
+                this.reorderExpandSegment_(last, this.expandCounts_[last]);
+            }
             if (wasRendered && !this.isInsertionMarker()) {
                 this.initSvg();
                 this.render();
@@ -1235,6 +1257,17 @@ export const makeExpandableExtensionBlock = (
          */
         onExpandPlus_(this: Any, k: number, field: Any): void {
             const seg = segments[k];
+            if (sharedPlus && field) {
+                const rect = field.fieldGroup_?.getBoundingClientRect();
+                const options = segments.flatMap((s, i) => this.expandCounts_[i] < s.spec.max ? [{
+                    text: s.label, enabled: true, callback: () => this.addExpandItem_(i, s.defaultType)
+                }] : []);
+                if (options.length) blockly.ContextMenu.show({
+                    clientX: rect ? rect.left + rect.width / 2 : pointer.x,
+                    clientY: rect ? rect.bottom : pointer.y
+                }, options, this.RTL);
+                return;
+            }
             if (this.expandCounts_[k] >= seg.spec.max) {
                 return;
             }
@@ -1284,6 +1317,50 @@ export const makeExpandableExtensionBlock = (
                 return;
             }
             this.changeExpandShape_(k, this.expandCounts_[k] - 1, null, false);
+        },
+
+        /** 删中间行时，成对移动后续键和值。用户接进来的表达式先移到工作区，
+         * 与换行重编号放入同一组撤销事件，避免断开连接后丢掉子积木。 */
+        removeExpandRow_(this: Any, k: number, index: number): void {
+            const count = this.expandCounts_[k];
+            if (this.isInFlyout || !this.isEditable() || index < 1 || index > count ||
+                count <= segments[k].spec.min || !repeatedRow(this, k)) return;
+            if (index === count) return this.removeExpandItem_(k);
+            const group = blockly.Events.getGroup();
+            blockly.Events.setGroup(group || true);
+            try {
+                for (const name of unitInputNames(k, index)) {
+                    const child = this.getInputTargetBlock(name);
+                    if (child && !child.isShadow()) {
+                        child.unplug();
+                        child.bumpNeighbours_?.();
+                    }
+                }
+                const original: Element = blockly.Xml.blockToDomWithXY(this.getRootBlock());
+                const updated = original.cloneNode(true) as Element;
+                const node = [updated, ...updated.querySelectorAll('block')].find(el => el.getAttribute('id') === this.id);
+                const mutation = node && [...node.children].find(el => el.tagName.toLowerCase() === 'mutation');
+                if (!node || !mutation) return;
+                const counts = this.expandCounts_.slice();
+                counts[k]--;
+                mutation.setAttribute('items', counts.join(SEGMENT_SEP));
+                if (segments[k].canType) {
+                    const types = (mutation.getAttribute('argtypes') || '').split(SEGMENT_SEP);
+                    types[k] = (types[k] || '').slice(0, index - 1) + (types[k] || '').slice(index);
+                    mutation.setAttribute('argtypes', types.join(SEGMENT_SEP));
+                }
+                const values = new Map([...node.children].filter(el => el.tagName.toLowerCase() === 'value')
+                    .map(el => [el.getAttribute('name'), el]));
+                for (const member of segments[k].inputMembers) {
+                    values.get(slotName(member, index))?.remove();
+                    for (let i = index + 1; i <= count; i++) {
+                        values.get(slotName(member, i))?.setAttribute('name', slotName(member, i - 1));
+                    }
+                }
+                replaceStack(blockly, this, original, updated);
+            } finally {
+                blockly.Events.setGroup(group || false);
+            }
         },
 
         /**
@@ -1354,6 +1431,7 @@ export const makeExpandableExtensionBlock = (
             const seg = segments[k];
             for (let i = from; i <= to; i++) {
                 const letter = this.expandTypeAt_(k, i);
+                const suggested = withShadows && this.type.startsWith('gandiShader_') ? suggestShaderSlot(this) : undefined;
                 for (const member of seg.inputMembers) {
                     const input = this.getInput(slotName(member, i));
                     if (!input) {
@@ -1361,7 +1439,7 @@ export const makeExpandableExtensionBlock = (
                     }
                     if (withShadows) {
                         this.attachExpandShadow_(input, shapeOf(member, letter).shadow,
-                            (seg.spec.defaults[member.name as string] ?? [])[i - 1]);
+                            suggested?.[member.name as 'KEY' | 'VALUE'] ?? (seg.spec.defaults[member.name as string] ?? [])[i - 1]);
                     }
                     for (const field of input.fieldRow ?? []) {
                         if (!field.name || field.SERIALIZABLE === false) {
@@ -1371,6 +1449,7 @@ export const makeExpandableExtensionBlock = (
                             this, 'field', field.name, null, field.getValue()));
                     }
                 }
+                if (suggested) rememberShaderSlot(this, i, suggested);
             }
             if (this.rendered && !this.isInsertionMarker()) {
                 this.render();

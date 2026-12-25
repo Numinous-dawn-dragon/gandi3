@@ -3,10 +3,10 @@
  *
  * 每一样都是实测撞到的（见 _tmp/perf-overnight/worker.md「依赖清单」）：
  * - `document.hidden`：runtime._step 里不加 typeof 直接读，Worker 里是 ReferenceError，整帧抛掉。
- * - `window.devicePixelRatio`：RenderWebGL.resize 直接读。
- * - `document.createElement('canvas')`：渲染器的 _tempCanvas、Silhouette 的回读画布、SVGSkin 的栅格化画布。
+ * - `window.devicePixelRatio`：渲染器的 resize 直接读。
+ * - `document.createElement('canvas')`：VM 和扩展用它要画板。
  *   换成 OffscreenCanvas：2D 上下文、drawImage、getImageData 在 Worker 里都有。
- * - `HTMLCanvasElement` / `HTMLImageElement` / `HTMLVideoElement`：BitmapSkin、Silhouette 用 instanceof 分支，
+ * - `HTMLCanvasElement` / `HTMLImageElement` / `HTMLVideoElement`：VM 和扩展用 instanceof 分支，
  *   类不存在时 instanceof 本身抛错。给三个永远不匹配的空类，走 ImageData / ImageBitmap 那条分支。
  *
  * 必须在 import scratch-vm / scratch-render 之前求值（单独一个模块、排在最前面 import）。

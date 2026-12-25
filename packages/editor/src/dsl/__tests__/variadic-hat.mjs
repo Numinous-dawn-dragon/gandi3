@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const built = await build({entryPoints: [path.join(here, '../index.ts'), path.join(here, '../layout.ts')],
     outdir: path.join(here, '__bundle__'), bundle: true, platform: 'node', format: 'esm', write: false, logLevel: 'silent'});
 const load = async file => import(`data:text/javascript;base64,${Buffer.from(file.contents).toString('base64')}`);
-const {compileDsl, printDsl, parseDsl, exportSchema, getBlocksHelp} = await load(built.outputFiles.find(file => file.path.endsWith('index.js')));
+const {compileDsl, printDsl, parseDsl, exportSchema, getBlocksHelp, getDslGuide} = await load(built.outputFiles.find(file => file.path.endsWith('index.js')));
 const {measureStack} = await load(built.outputFiles.find(file => file.path.endsWith('layout.js')));
 const require = createRequire(import.meta.url);
 process.env.SCRATCH_VM_ROOT ??= path.resolve(here, '../../../../vm');
@@ -27,6 +27,11 @@ const coreSchema = JSON.parse(fs.readFileSync(path.join(here, '../core-schema.js
 const vm = makeVM();
 await vm.loadProject(fs.readFileSync(path.resolve(process.env.SCRATCH_VM_ROOT, 'test/fixtures/default.sb3')));
 await vm.extensionManager.loadExtensionURL('gandiScene');
+await vm.extensionManager.loadExtensionURL('gandiUI');
+await vm.extensionManager.loadExtensionURL('gandiShader');
+await vm.extensionManager.loadExtensionURL('gandiAnimation');
+await vm.extensionManager.loadExtensionURL('gandiInput');
+await vm.extensionManager.loadExtensionURL('gandiTilemap');
 const extensions = vm.runtime._blockInfo.map(category => ({id: category.id,
     blocks: (category.blocks ?? []).map(block => block.info ?? block), menus: category.menuInfo,
     version: category.version, url: category.url}));
@@ -82,6 +87,210 @@ const roundTripSource = (source, label = source) => {
     roundTrip(result.blocks, label);
     return result;
 };
+
+// The selector chooses an opcode, never a serialized argument. Shorter and
+// longer variants retain exactly their original positional signatures.
+{
+    const toolbox = includeVariants => vm.runtime.getBlocksXML(undefined, {includeVariants})
+        .map(category => category.xml).join('');
+    const stock = toolbox(false), searchable = toolbox(true);
+    let checked = 0;
+    for (const ext of extensions) {
+        for (const block of ext.blocks) {
+            if (!block?.variantGroup) continue;
+            const opcode = ext.id + '_' + block.opcode;
+            const type = 'type="' + opcode + '"';
+            assert.equal(stock.includes(type), block.opcode === block.variantGroup[0].opcode, opcode);
+            assert.ok(searchable.includes(type), opcode);
+            assert.equal(schema[opcode].variant.label, block.variantGroup.find(v => v.opcode === block.opcode).label);
+            assert.ok(!schema[opcode].parameters.includes('VARIANT'));
+            checked++;
+        }
+    }
+    assert.ok(checked >= 5);
+    for (const source of [
+        'gandiAnimation.pause();', 'gandiAnimation.resume("id:0");', 'gandiAnimation.stop();',
+        'gandiInput.simulateTap("jump");', 'gandiInput.simulate("jump", "hold");'
+    ]) {
+        const opcode = source.split('(')[0].replace('.', '_');
+        const spec = schema[opcode];
+        assert.ok(spec.variant?.label, opcode);
+        assert.ok(!spec.parameters.includes('VARIANT'));
+        const {blocks} = roundTripSource(source);
+        const block = one(blocks, opcode);
+        assert.ok(!block.fields.VARIANT && !block.inputs.VARIANT);
+        const row = getBlocksHelp(spec.variant.label, schema, 1000).find(item => item.opcode === opcode);
+        assert.equal(row?.variant?.label, spec.variant.label);
+        assert.ok(!row.example.includes('VARIANT'));
+    }
+}
+
+// Accept old parameterless callbacks, new bindings, and projects whose hats
+// predate the new ccw_hat_parameter shadow inputs entirely.
+{
+    for (const [opcode, keys] of Object.entries({
+        gandiUI_when: ['REF','VALUE'],
+        gandiAnimation_whenFinished: ['CLIP'], gandiAnimation_whenEvent: ['CUE'],
+        gandiAnimation_whenEnter: ['STATE'], gandiAnimation_whenExit: ['STATE'],
+        gandiInput_whenAction: ['ACTION_ID'], gandiInput_whenDeviceChanged: ['DEVICE'],
+        gandiTilemap_whenTouchTile: ['COL','ROW'], gandiTilemap_whenRegion: ['REGION'],
+        gandiTilemap_whenMapSwitched: ['MAP_NAME']
+    })) {
+        const {example} = getBlocksHelp(opcode, schema)[0];
+        const callback = '(' + keys.join(', ') + ') => {}';
+        assert.ok(example.includes(callback), example);
+        const bound = example.replace(callback, '(' + keys.map(k => k.toLowerCase()).join(', ') + ') => {' +
+            keys.map(k => 'looks.say(' + k.toLowerCase() + ');').join(' ') + '}');
+        roundTripSource(bound);
+        const {blocks} = roundTripSource(example.replace(callback, '() => {}'));
+        const hat = one(blocks, opcode);
+        for (const key of keys) {
+            assert.equal(literal(blocks, hat, key), key);
+            delete blocks[hat.inputs[key].block];
+            delete hat.inputs[key];
+        }
+        const printed = print(blocks, 'js');
+        assert.ok(!printed.includes('VARIANT'), printed);
+        const restored = compileOk(printed, {baseBlocks: blocks});
+        assert.deepEqual(restored.blocks, blocks, printed);
+    }
+}
+
+//「作用对象」保留原来的固定参数，展开后多一个末参。只允许一个目标选择器，选择器自身可以命中多只角色。
+{
+    for (const source of ['gandiAnimation.stop();', 'gandiAnimation.setFrame(4);', 'gandiAnimation.play("run", "carry");']) {
+        const {blocks} = roundTripSource(source);
+        const block = Object.values(blocks).find(b => b.topLevel);
+        assert.ok(!block.mutation && !block.inputs.AS1);
+        const old = {...blocks, [block.id]: {...block, mutation: {tagName: 'mutation', children: [], items: '0', prefix: 'AS'}}};
+        for (const style of STYLES) {
+            const text = print(old, style);
+            assert.doesNotMatch(text, /\[\]|\{\}|AS1|_myself_/);
+            assert.deepEqual(compileOk(text, {baseBlocks: old}).blocks, old);
+        }
+    }
+    const {blocks} = roundTripSource('gandiAnimation.setFrame(4, sensing.answer());');
+    const block = one(blocks, 'gandiAnimation_setFrame');
+    assert.equal(block.mutation.items, '1');
+    assert.equal(block.mutation.prefix, 'AS');
+    assert.equal(blocks[block.inputs.AS1.shadow].opcode, 'gandiAnimation_menu_gandiActors');
+    assert.equal(blocks[block.inputs.AS1.block].opcode, 'sensing_answer');
+    assert.match(print(blocks, 'js'), /setFrame\(4, sensing\.answer\(\)\)/);
+    roundTripSource('gandiAnimation.stop("tag:enemy");');
+    roundTripSource('gandiAnimation.play("run", "carry", "name:tag:enemy");');
+    roundTripSource('looks.say(gandiAnimation.clipValue("clip", 0));');
+    roundTripSource('gandiAnimation.setFrame({VALUE: 3, AS1: "id:0"});');
+    roundTripSource('gandiAnimation.stop(["id:0"]);');
+    assert.ok(codes('gandiAnimation.stop("a", "b");').length);
+    assert.ok(codes('gandiAnimation.play("run", "carry", "a", "b");').length);
+    assert.ok(codes('gandiAnimation.setFrame(3, ["a", "b"]);').length);
+    const help = getBlocksHelp('gandiAnimation_setFrame', schema, 5).find(item => item.opcode === 'gandiAnimation_setFrame');
+    assert.match(help.example, /"tag:enemy"/);
+    assert.equal(help.inputs.AS1.required, false);
+    assert.equal(help.inputs.AS1.defaultValue, '_myself_');
+    compileOk(help.example);
+}
+
+// 向量保持直接位置参数，既可嵌入绑定，也可直接放进声明的键值对。
+{
+    for (const args of ['1, 2', '1, 2, 3', '1, 2, 3, 4']) {
+        const {blocks} = roundTripSource('gandiShader.bindParameter("glow", "uv", "auto", gandiShader.vector(' + args + '));');
+        assert.ok(print(blocks, 'js').includes('gandiShader.vector(' + args + ')'));
+    }
+    roundTripSource('gandiShader.attach("_myself_", "light.glsl", "fx", {uv: gandiShader.vector(0, 0, sensing.mousex())});');
+    roundTripSource('gandiShader.bindParameter("fx", "strength", "time", "", "id:0");');
+    roundTripSource('gandiShader.setShared("steel.glsl", "roughness", 0.6);');
+    roundTripSource('gandiShader.setShared("steel.glsl", "emission", gandiShader.vector(0, 0.2, 0.6));');
+    roundTripSource('gandiShader.bindParameter("coat", "roughness", "shared", "");');
+    roundTripSource('gandiShader.bindParameter("reveal", "wall", "auto", gandiShader.actorValue("tag:wall", "objectID"));');
+    roundTripSource('gandiShader.bindParameter("reveal", "wall", "auto", gandiTilemap.layerValue("Canopy", "objectID"));');
+    roundTripSource('looks.say(gandiShader.actorValue("tag:wall", "overlapObjectID", "id:0"));');
+    roundTripSource('looks.say(gandiShader.actorValue(gandiShader.actorValue("_all_", "contactId"), "contactNormal"));');
+    roundTripSource('looks.say(gandiTilemap.layerValue("Canopy", "layer"));');
+    roundTripSource('looks.say(gandiTilemap.layerValue("Canopy", "opacity"));');
+    assert.ok(codes('gandiTilemap.setLayer("Canopy", "objectID", 12);').some(d => d.code === 'E_BAD_OPTION'));
+    roundTripSource('if (gandiShader.isBound("fx", "uv")) { gandiShader.bindParameter("fx", "uv", "stop", ""); }');
+    assert.ok(codes('looks.say(gandiShader.vector(0, 1, 2, 3, 4));').length);
+    // 已装扩展后再次 push：Blockly 在作品变量尚未写入时返回空候选，不能当作禁填。
+    const loaded = exportSchema({
+        Blocks: {gandiShader_menu_liveInputs: {}},
+        Workspace: class {
+            newBlock() { return {inputList: [{fieldRow: [{name: 'liveInputs', getOptions: () => []}]}], dispose() {}}; }
+            dispose() {}
+        }
+    }, extensions);
+    assert.equal(loaded.gandiShader_menu_liveInputs.fields.liveInputs.options, undefined);
+    const opts = {schema: {...schema, ...loaded}};
+    compileOk('gandiShader.bindParameter("fx", "strength", "auto", "later");', opts);
+    compileOk('gandiShader.bindParameter("fx", "strength", "auto", sensing.mousex());', opts);
+    assert.ok(codes('gandiShader.bindParameter("fx", "strength", "typo", "");', opts).some(d => d.code === 'E_BAD_OPTION'));
+}
+
+// UI 动画保留原来的五个参数。可选属性与着色器参数同用最后一个对象，能原样编回积木。
+{
+    const group = schema.gandiUI_animate.variadic[0];
+    assert.match(getDslGuide('ui-motion'), /gandiUI\.impulse/);
+    assert.match(getDslGuide('shaders'), /gandiShader\./);
+    assert.deepEqual(group.slots.map(slot => slot.name), ['PROP', 'VALUE']);
+    assert.deepEqual([group.min, group.start, group.compact], [0, 0, true]);
+    const impact = roundTripSource('gandiAnimation.whenCombat("hurt", (enemy, x, y) => { looks.say(enemy); motion.gotoxy(x, y); });');
+    assert.equal(byOpcode(impact.blocks, 'ccw_hat_parameter').length >= 3, true);
+    const first = roundTripSource('gandiUI.animate("card", "scale", 90, 0.2, "out");');
+    assert.ok(!one(first.blocks, 'gandiUI_animate').inputs.PROP1);
+    const motion = roundTripSource(`gandiUI.when("*", "drop", () => {
+        gandiUI.set(gandiUI.event("dropRef"), "slotContent", "price");
+        gandiUI.set("card", "state", "selected");
+        gandiUI.navigate("next");
+        gandiUI.animate("card", "dx", 12, 0.25, "back", {dy: -3, rotation: 18});
+        gandiUI.animateWait("card", "opacity", 50, 0.4, "bounce", {scale: 120});
+    });`);
+    const animate = one(motion.blocks, 'gandiUI_animate');
+    assert.equal(String(literal(motion.blocks, animate, 'PROP1')), 'dy');
+    assert.equal(Number(literal(motion.blocks, animate, 'VALUE2')), 18);
+    for (const opcode of ['overlay', 'impulse']) {
+        const slot = schema['gandiUI_' + opcode].variadic[0];
+        assert.deepEqual(slot.slots.map(x => x.name), ['PROP', 'VALUE']);
+        assert.deepEqual([slot.min, slot.start, slot.max, slot.compact], [0, 0, 5, true]);
+    }
+    const layer = roundTripSource(`gandiUI.when("card", "up", () => {
+        gandiUI.overlay("shop/card", "pulse", "scale", 108, 0.3, "spring", {dy: 4, rotation: -3});
+        gandiUI.impulse("shop/card", "release", "inertia", "dx", gandiUI.event("localVelocityX"), 0.4,
+            {dy: gandiUI.event("localVelocityY")});
+        gandiUI.controlLayer("shop/card", "pulse", "return");
+        looks.say(gandiUI.layerValue("shop/card", "release", "dx"));
+    });`);
+    const impulse = one(layer.blocks, 'gandiUI_impulse');
+    assert.equal(literal(layer.blocks, impulse, 'PROP1'), 'dy');
+    assert.equal(layer.blocks[impulse.inputs.VALUE1.block].opcode, 'gandiUI_event');
+    assert.equal(layer.blocks[impulse.inputs.SPEED.block].fields.KEY.value, 'localVelocityX');
+    const overlay = one(layer.blocks, 'gandiUI_overlay');
+    assert.equal(Number(literal(layer.blocks, overlay, 'VALUE2')), -3);
+    roundTripSource('gandiUI.animate("card", "dx", 16, 0.2, "glide");');
+    const shader = roundTripSource(`gandiShader.attachPart("_node_", "card", "sweep", "edge",
+        {color: "#a6deff", width: 0.15, speed: 0.4});
+    gandiShader.attach("_world_", "水面.glsl", "tide", {strength: 1});`);
+    const edge = one(shader.blocks, 'gandiShader_attachPart');
+    assert.equal(literal(shader.blocks, edge, 'VALUE1'), '#a6deff');
+    assert.equal(String(literal(shader.blocks, edge, 'KEY2')), 'width');
+    const map = roundTripSource(`gandiShader.attachTile("Scenery", "_tag_", "plants", "wind", "breeze",
+        {offset: 5, speed: 0.6});
+    gandiShader.attachTile("Scenery", "_tile_", "Pine", "tint", "dusk", {color: "#ffc47a", strength: 0.2});
+    gandiShader.attachCell("Scenery", -3, 2, "sweep", "hint", {width: 0.15});`);
+    const tiles = byOpcode(map.blocks, 'gandiShader_attachTile');
+    assert.deepEqual(tiles.map(tile => tile.fields.KIND.value), ['_tag_', '_tile_']);
+    assert.equal(literal(map.blocks, tiles[0], 'ID'), 'plants');
+    assert.equal(literal(map.blocks, tiles[1], 'LAYER'), 'Scenery');
+    const cell = one(map.blocks, 'gandiShader_attachCell');
+    assert.equal(Number(literal(map.blocks, cell, 'COL')), -3);
+    assert.equal(Number(literal(map.blocks, cell, 'ROW')), 2);
+    const groupFx = roundTripSource(`gandiShader.attachPart("_dollyTag_", "enemy", "flash", "alert", {strength: 0.5});
+    gandiAnimation.whenCombat("hurt", (other, x, y) => {
+        gandiShader.attachPart("_dollyID_", gandiAnimation.combatValue("targetId"), "tint", "mark", {strength: 0.4});
+    });`);
+    const byId = byOpcode(groupFx.blocks, 'gandiShader_attachPart').find(b => b.fields.KIND.value === '_dollyID_');
+    assert.equal(groupFx.blocks[byId.inputs.ID.block].opcode, 'gandiAnimation_combatValue');
+    roundTripSource('gandiShader.attachPart("_dollyID_", 0, "tint", "zero");');
+}
 
 // ======================= 1. schema：可变输入组与 hat 参数 =======================
 {
@@ -711,6 +920,36 @@ define("f %n", (n) => {
     assert.equal(created.createdVariables.length, 1);
 }
 
+// 验证展开参数在真实 VM 中有值。重用同一段 DSL 测试解释与编译两条执行路径。
+{
+    if (typeof global.document === 'undefined') global.document = {hidden: true};
+    const rt = vm.runtime;
+    const stage = rt.getTargetForStage();
+    const {blocks} = compileOk(`gandiUI.when("card", "up", () => {
+        gandiUI.overlay("card", "intro", "dy", -30, 0, "linear", {scale: 85, rotation: 4});
+        gandiUI.impulse("card", "release", "inertia", "dx", gandiUI.event("localVelocityX"), 0.3,
+            {dy: gandiUI.event("localVelocityY")});
+    });`);
+    for (const block of Object.values(blocks)) stage.blocks.createBlock(block);
+    stage.blocks.resetCache();
+    const ui = rt.gameUI.tree();
+    const card = ui.add('button', 'card');
+    ui.step(0);
+    for (const enabled of [false, true]) {
+        vm.setCompilerOptions({enabled});
+        ui.emit(card, 'up', {localVelocityX: 600, localVelocityY: -300});
+        const thread = rt.threads.find(candidate => candidate.topBlock === one(blocks, 'gandiUI_when').id);
+        assert.ok(thread && !!thread.isCompiled === enabled, 'event runs with requested compiler mode');
+        rt._step();
+        assert.equal(ui.layerValue(card, 'intro', 'scale'), 85);
+        assert.equal(ui.layerValue(card, 'intro', 'rotation'), 4);
+        ui.step(300);
+        assert.equal(ui.layerValue(card, 'release', 'dx'), 60);
+        assert.equal(ui.layerValue(card, 'release', 'dy'), -30);
+        ui.layerAction(card, 'release', 'release');
+        ui.layerAction(card, 'intro', 'release');
+    }
+}
 vm.quit();
 console.log('Variadic groups and hat parameters: schema, scene 0/1/2/n pairs, hat parameters, core multi-operand, layout, compiler fixes passed');
 process.exit(0);

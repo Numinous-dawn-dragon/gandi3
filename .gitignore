@@ -4,6 +4,7 @@
 
 # 构建产物
 packages/editor/dist/
+packages/editor/dist-cli/
 packages/editor/dist-editor/
 packages/editor/dist-embed/
 packages/desktop/dist/

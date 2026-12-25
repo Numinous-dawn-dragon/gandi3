@@ -217,6 +217,10 @@ export interface TileLayer {
     /** 这一层是照着别的层按规则生成的：源层和规则集的 id。手画的层是 null。 */
     auto: {source: string; rules: string} | null;
     parallax: [number, number];
+    /** 镜头斜着看时离地多高；侧面贴哪张造型（null 用瓦片自己的图，'_none_' 不要）；倒映几成 0–100。 */
+    height: number;
+    side: string | null;
+    reflect: number;
     /** 整层乘上的颜色 [r, g, b, a]，各 0–1；没有就是不染。 */
     tint?: number[] | null;
     above: string | null;

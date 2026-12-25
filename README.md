@@ -119,12 +119,12 @@ An 11-tab **Debug Workbench** built to surface both logic bugs and frame drops:
 
 ### Compiler, Clones and Runtime Performance
 
-Gandi 3 deeply re-engineered the VM compiler, thread scheduler, clone lifecycle, broadcast dispatch, WebGL renderer, and block workspace for large-scale projects. Every number below comes from measured before-and-after runs on the same machine; see the [editor](packages/editor/docs/features/performance-editor.md) and [runtime](packages/editor/docs/features/performance-runtime.md) performance reports for methodology and full benchmarks.
+Gandi 3 deeply re-engineered the VM compiler, thread scheduler, clone lifecycle, broadcast dispatch, renderer, and block workspace for large-scale projects. Every number below comes from measured before-and-after runs on the same machine; see the [editor](packages/editor/docs/features/performance-editor.md) and [runtime](packages/editor/docs/features/performance-runtime.md) performance reports for methodology and full benchmarks.
 
 - **Deep VM Compiler Optimizations:** Project-wide unboxed numeric variable slots, constant folding, custom-block inlining, and constant-argument specialization; non-yielding scripts and `forever` loop bodies compile into plain JS functions (eliminating generator resume overhead); synchronous direct calls, monomorphic argument shapes, and inline `compile` templates accelerate extension-heavy loops by **2–7×**.
 - **10,000+ Clones & High-Churn Particle Loops:** Per-sprite thread tracking and two-ended removal eliminate O(N) full-table scans when spawning or deleting clones—over **10,000–11,450 active clones** run at a locked **60 fps**, and 5,000-clone particle churn (100 spawned & deleted per frame) stays at **57–60 fps**.
 - **Indexed Broadcasts & Zero-Churn Scheduling:** Per-broadcast receiver caching, incremental thread-table maintenance, compiled-artifact reuse across threads, and reduced short-lived GC pressure lift a broadcast-driven action engine (2,700 new threads and 34,000 extension calls per frame) from **25 fps to 60–76 fps**.
-- **Instanced WebGL Rendering & Bitmask Collisions:** Multi-texture `drawArraysInstanced` sprite batching (up to 8 textures per draw call), off-screen culling, unified VRAM budgeting with in-place context recovery, plus 1-bit silhouette + hierarchical occupancy bitmask collision detection (full-screen miss cut from **24.4 ms to 93 µs**).
+- **WebGPU Renderer with WebGL 2 Fallback:** Sprites live in one GPU-readable table and share a costume atlas, so neighbouring sprites on a layer draw in a single call; split screens, minimaps and parallax run through the same path, and the stage recovers by itself after the GPU device is lost.
 - **Large-Workspace Viewport Culling:** Three-tier SVG block culling with hysteresis and incremental DOM diffing keeps a single **19,899-block** sprite smooth to pan and zoom.
 
 | Benchmark | Before | Gandi 3 |
@@ -201,7 +201,7 @@ Gandi 3 uses a pnpm monorepo organized by engine subsystem so cross-cutting chan
 packages/
   editor/    Editor UI: Vite + React + TypeScript
   vm/        Runtime: threads, scheduler, compiler, scenes, tile maps, animation, input
-  render/    WebGL renderer: skins, compositing, tile-map rendering
+  render/    WebGPU / WebGL 2 renderer: sprites, tile maps, lighting, cameras
   blocks/    Block editor, forked from scratch-blocks (Blockly)
   fx/        Lighting, particle, and physics engine extensions
   cli/       Gandi CLI for AI agents (published to npm as @kukemc/gandi-cli)

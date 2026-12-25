@@ -6,6 +6,7 @@ import {useDock} from '@/dock/DockContext';
 import {moveAsset} from '@/files/assets';
 import {icons} from './bits';
 import {compareFolders} from './folders';
+import type {DroppedFile} from './dropFiles';
 import LibraryGrid, {type GridHandle, type TileMods} from './LibraryGrid';
 import {importFiles, indexOfItem, kindOfFile, useInTarget} from './library';
 import {getLibrarySession, setSelectedId as selectInPanel} from './session';
@@ -292,7 +293,7 @@ const LibraryPick: React.FC<LibraryPickProps> = ({type, targetId, folder, onClos
 
     /* ---- 导入本地文件 ---- */
 
-    const importInto = useCallback(async (files: File[]): Promise<void> => {
+    const importInto = useCallback(async (files: File[] | DroppedFile[]): Promise<void> => {
         // `folder` 说的是角色造型条里的文件夹，和资源库的文件夹不是一套；导进库落根目录。
         await importFiles(files, '');
         // importFiles 把最后导进来的那个选在库的 session 里，顺手拿来当这儿的选中。
@@ -302,8 +303,8 @@ const LibraryPick: React.FC<LibraryPickProps> = ({type, targetId, folder, onClos
         }
     }, [type]);
 
-    const onDropFiles = useCallback((files: File[]): void => {
-        const mine = files.filter(f => kindOfFile(f) === type);
+    const onDropFiles = useCallback((files: DroppedFile[]): void => {
+        const mine = files.filter(f => kindOfFile(f.file) === type);
         if (mine.length) {
             void importInto(mine);
         }

@@ -50,24 +50,14 @@ const Avatar: React.FC<{login: string}> = ({login}) => {
 /** Gandi 3.0 引擎里我们自己做的那几套系统。 */
 const SYSTEMS = [tm('物理引擎'), tm('粒子引擎'), tm('光照引擎'), tm('瓦片地图'), tm('场景')];
 
-/** WebGL 版本 + 显卡名。读不到显卡名（扩展被禁、上下文丢了）就只剩版本。 */
+/** 图形接口 + 显卡名。读不到显卡名（扩展被禁、上下文丢了）就只剩版本。 */
 const renderInfo = (): string => {
-    const gl = engine.vm.runtime.renderer?.gl as WebGLRenderingContext | undefined;
-    if (!gl) {
+    const graphics = engine.vm.runtime.renderer?.graphics as {api: string; gpu: string} | null | undefined;
+    if (!graphics) {
         return '';
     }
-    const api = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext ?
-        'WebGL 2' : 'WebGL 1';
-    let gpu = '';
-    try {
-        const ext = gl.getExtension('WEBGL_debug_renderer_info');
-        gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '');
-    } catch {
-        // 读不到就不写
-    }
-    // ANGLE 报的是「ANGLE (厂商, 型号 接口…, 驱动)」，只要型号那一截
-    const model = /ANGLE \([^,]+, ([^,(]+)/.exec(gpu)?.[1].trim() ?? gpu;
-    return model ? `${api} · ${model}` : api;
+    const card = /ANGLE \([^,]+, ([^,(]+)/.exec(graphics.gpu)?.[1].trim() ?? graphics.gpu;
+    return card ? `${graphics.api} · ${card}` : graphics.api;
 };
 
 interface UAData {

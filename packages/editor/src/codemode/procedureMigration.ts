@@ -308,6 +308,7 @@ export const planProcedureMigration = (request: ProcedureMigrationRequest): Proc
             }
             call.inputs = inputs;
             call.mutation = {...call.mutation, ...clone(replacement.mutation)};
+            if (replacement.mutation.blocklayout === undefined) delete call.mutation.blocklayout;
             touched.add(target.targetId);
         }
     }

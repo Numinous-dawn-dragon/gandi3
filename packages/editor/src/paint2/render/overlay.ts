@@ -4,8 +4,6 @@ import {Mat, Rect, Vec, apply, rectTransform, vec} from '../model/geom';
 import {segments} from '../model/path';
 import {PenTip, backward, forward, tipIndex} from '../model/penEdit';
 import {HandleId, handlePositions, selectionBounds} from '../model/transform';
-import {Region, regionOutline} from '../model/raster';
-import {PixelFrame, frameHandles} from '../model/pixelTransform';
 import {GradientRig, drawGradientRig} from './gradientHandles';
 import {Theme} from './render';
 import {Viewport, toScreen, zoomOf} from './viewport';
@@ -36,46 +34,6 @@ export const screenHandles = (
     // so it never lands on top of the box however small the selection is.
     out.rotate = vec(out.n.x, out.n.y - ROTATE_GAP);
     return out;
-};
-
-/**
- * 位图自由变换那个框的九个手柄在屏幕上的位置。
- *
- * 框会转，所以不是一个 Rect：八个点各自从位图像素坐标换过来，旋转柄从上边中点沿
- * 「框的上方」再出去一段固定的屏幕距离（框翻过去了它就跟着到下面去）。画和命中
- * 都用这一份。
- */
-export const pixelFrameHandles = (
-    view: Viewport, doc: Doc, id: NodeId, frame: PixelFrame
-): Record<HandleId, Vec> => {
-    const m = matrixTo(doc, id);
-    const points = frameHandles(frame);
-    const out = {} as Record<HandleId, Vec>;
-    for (const key of Object.keys(points) as Exclude<HandleId, 'rotate'>[]) {
-        out[key] = toScreen(view, apply(m, points[key]));
-    }
-    const up = vec(out.n.x - out.s.x, out.n.y - out.s.y);
-    const length = Math.hypot(up.x, up.y) || 1;
-    out.rotate = vec(
-        out.n.x + ((up.x / length) * ROTATE_GAP), out.n.y + ((up.y / length) * ROTATE_GAP)
-    );
-    return out;
-};
-
-/** 指针在自由变换框的哪个手柄上。 */
-export const pixelFrameHandleAt = (
-    handles: Record<HandleId, Vec>, at: Vec
-): HandleId | null => {
-    const near = HANDLE_SIZE + 2;
-    // 旋转柄和角先认：框缩得很小的时候边上的点挤在一起，角比边要紧。
-    const order: HandleId[] = ['rotate', 'nw', 'ne', 'se', 'sw', 'n', 'e', 's', 'w'];
-    for (const key of order) {
-        const p = handles[key];
-        if (Math.abs(p.x - at.x) <= near && Math.abs(p.y - at.y) <= near) {
-            return key;
-        }
-    }
-    return null;
 };
 
 const dot = (
@@ -209,41 +167,6 @@ export interface OverlayState {
     guides?: Guide[];
     /** 拖动时的等距分布标注。 */
     spacing?: SpacingGuide[];
-    /** 位图里圈中的那块：节点 id，加上它自己坐标系里的选区（一圈点或一张遮罩）。 */
-    region?: {id: NodeId; region: Region} | null;
-    /**
-     * 位图的自由变换框：哪个节点、框现在在哪（节点自己的像素坐标）。
-     *
-     * 有它的时候选区那圈虚线不画 —— 虚线圈的是变换前的位置，像素已经跟着框走了。
-     */
-    pixelTransform?: {id: NodeId; frame: PixelFrame} | null;
-    /**
-     * 位图形状工具正拉着的那个形状，抬手前只画在这里。
-     *
-     * 不落到像素上是因为每次指针移动都要「放回快照再画」，一张两千像素见方的图
-     * 每帧搬一遍很贵；覆盖层是现成的每帧重画，画个轮廓不花什么。
-     */
-    shape?: {
-        id: NodeId;
-        kind: 'rect' | 'ellipse' | 'line';
-        from: Vec;
-        to: Vec;
-        fill: boolean;
-        stroke: boolean;
-        colour: string;
-        strokeColour: string;
-        width: number;
-        opacity: number;
-    } | null;
-    /** 正在编辑的位图节点 id，画像素网格用(只在像素模式给)。 */
-    pixelGrid?: NodeId | null;
-    /**
-     * 在像素模式里。
-     *
-     * 这时画布上的每个手势都是在改像素，矢量那套缩放旋转把手一个都不响应 ——
-     * 还画着它们就是在骗人。只留实线轮廓标出正在编辑的是哪块。
-     */
-    pixelMode?: boolean;
     /** 舞台边界(文档坐标)。给了就画那个框;关掉时不给。 */
     stage?: Rect | null;
     /**
@@ -582,9 +505,6 @@ const drawPen = (
     ctx.restore();
 };
 
-/** 矩阵在 x 方向的缩放,用来换算一个像素在屏幕上多大。 */
-const scaleXOf = (m: Mat): number => Math.hypot(m.a, m.b);
-
 /**
  * 选中图形（多选时是整组包围盒）的中心：一个小十字（反馈 #513）。
  *
@@ -627,42 +547,6 @@ export const drawOverlay = (
     // 最先画，选择框、控制点、参考线都盖在它上面 —— 它是背景信息，不该抢手上的活。
     if (state.stage) {
         drawStage(ctx, view, state.stage, theme);
-    }
-
-    /*
-     * 像素网格。
-     *
-     * 编辑位图、并且放大到一个屏幕像素 ≥ 8 的时候,给每个像素画一条淡淡的格线 ——
-     * 画像素画时看得清一格一格才好落笔。太小(缩得远)就不画,省得糊成一片。
-     */
-    if (state.pixelGrid) {
-        const node = findNode(state.doc, state.pixelGrid);
-        if (node && node.kind === 'raster') {
-            const m = matrixTo(state.doc, state.pixelGrid);
-            const cell = zoomOf(view) * scaleXOf(m);
-            if (cell >= 8) {
-                ctx.save();
-                ctx.strokeStyle = theme.pixelGrid;
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                for (let x = 0; x <= node.width; x++) {
-                    const a = toScreen(view, apply(m, vec(x, 0)));
-                    const b = toScreen(view, apply(m, vec(x, node.height)));
-                    const px = Math.round(a.x) + 0.5;
-                    ctx.moveTo(px, a.y);
-                    ctx.lineTo(px, b.y);
-                }
-                for (let y = 0; y <= node.height; y++) {
-                    const a = toScreen(view, apply(m, vec(0, y)));
-                    const b = toScreen(view, apply(m, vec(node.width, y)));
-                    const py = Math.round(a.y) + 0.5;
-                    ctx.moveTo(a.x, py);
-                    ctx.lineTo(b.x, py);
-                }
-                ctx.stroke();
-                ctx.restore();
-            }
-        }
     }
 
     /*
@@ -806,88 +690,6 @@ export const drawOverlay = (
         ctx.restore();
     }
 
-    /*
-     * 位图选区的虚线框。
-     *
-     * 画两遍：先一条白实线，再在上面盖一条黑虚线。这样不管底下是深色还是浅
-     * 色、是花的还是素的，边界永远看得见 —— 只画一条虚线的话，压在同色区域上
-     * 就消失了。这也是所有位图编辑器都这么画的原因。
-     */
-    if (state.region && !state.pixelTransform) {
-        const m = matrixTo(state.doc, state.region.id);
-        const loops = regionOutline(state.region.region);
-        ctx.save();
-        ctx.beginPath();
-        for (const loop of loops) {
-            loop.forEach((p, i) => {
-                const s = toScreen(view, apply(m, p));
-                if (i === 0) {
-                    ctx.moveTo(s.x, s.y);
-                } else {
-                    ctx.lineTo(s.x, s.y);
-                }
-            });
-            ctx.closePath();
-        }
-        ctx.lineWidth = 1;
-        ctx.setLineDash([]);
-        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-        ctx.stroke();
-        ctx.setLineDash([4, 4]);
-        // 蚂蚁线：虚线整体沿轮廓走，一圈 8 个像素（节拍由 Canvas 的 animate 驱动重画）
-        ctx.lineDashOffset = -(Math.floor(performance.now() / 90) % 8);
-        ctx.strokeStyle = 'rgba(0,0,0,0.9)';
-        ctx.stroke();
-        ctx.lineDashOffset = 0;
-        ctx.setLineDash([]);
-        ctx.restore();
-    }
-
-    /*
-     * 形状工具的橡皮筋。
-     *
-     * 在节点坐标系里画（变换叠上视口），线宽就自动跟着缩放走 —— 屏幕上看到的粗细
-     * 和最后落到像素上的一样，所见即所得。
-     */
-    if (state.shape) {
-        const sh = state.shape;
-        const m = matrixTo(state.doc, sh.id);
-        ctx.save();
-        const v = view.matrix;
-        ctx.transform(v.a, v.b, v.c, v.d, v.e, v.f);
-        ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
-        ctx.globalAlpha = sh.opacity;
-        ctx.beginPath();
-        if (sh.kind === 'line') {
-            ctx.moveTo(sh.from.x, sh.from.y);
-            ctx.lineTo(sh.to.x, sh.to.y);
-            ctx.lineCap = 'round';
-            ctx.lineWidth = sh.width;
-            ctx.strokeStyle = sh.colour;
-            ctx.stroke();
-        } else {
-            const x = Math.min(sh.from.x, sh.to.x);
-            const y = Math.min(sh.from.y, sh.to.y);
-            const w = Math.abs(sh.to.x - sh.from.x);
-            const h = Math.abs(sh.to.y - sh.from.y);
-            if (sh.kind === 'rect') {
-                ctx.rect(x, y, w, h);
-            } else {
-                ctx.ellipse(x + (w / 2), y + (h / 2), w / 2, h / 2, 0, 0, Math.PI * 2);
-            }
-            if (sh.fill) {
-                ctx.fillStyle = sh.colour;
-                ctx.fill();
-            }
-            if (sh.stroke) {
-                ctx.lineWidth = sh.width;
-                ctx.strokeStyle = sh.strokeColour;
-                ctx.stroke();
-            }
-        }
-        ctx.restore();
-    }
-
     // What the pointer is over, before it is chosen.
     if (state.hover && !state.selection.includes(state.hover)) {
         ctx.save();
@@ -917,7 +719,7 @@ export const drawOverlay = (
         }
         ctx.restore();
 
-        const box = state.nodeMode || state.pixelMode || state.pen
+        const box = state.nodeMode || state.pen
             ? null : selectionBounds(state.doc, state.selection);
         if (box && !state.dragging) {
             const onScreen = rectTransform(view.matrix, box);
@@ -957,48 +759,6 @@ export const drawOverlay = (
         // 拖的时候也画：对正造型中心正是在拖着的时候。
         if (box) {
             drawSelectionCentre(ctx, view, box, state.doc.rotationCentre, theme);
-        }
-    }
-
-    /*
-     * 位图自由变换的框。跟上面矢量选择那一套同一种画法：半透明虚线框、一根细杆
-     * 连到旋转柄、九个白点 —— 同一个动作在两种模式里别长成两个样子。拖的时候手柄
-     * 收起来（和矢量一样），框留着：框就是正在拖的东西。
-     */
-    if (state.pixelTransform) {
-        const handles = pixelFrameHandles(
-            view, state.doc, state.pixelTransform.id, state.pixelTransform.frame);
-        ctx.save();
-        ctx.strokeStyle = theme.selection;
-        ctx.globalAlpha = 0.5;
-        ctx.setLineDash([4, 3]);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        (['nw', 'ne', 'se', 'sw'] as HandleId[]).forEach((key, i) => {
-            const p = handles[key];
-            if (i === 0) {
-                ctx.moveTo(p.x, p.y);
-            } else {
-                ctx.lineTo(p.x, p.y);
-            }
-        });
-        ctx.closePath();
-        ctx.stroke();
-        ctx.restore();
-        if (!state.dragging) {
-            ctx.save();
-            ctx.strokeStyle = theme.selection;
-            ctx.globalAlpha = 0.5;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(handles.n.x, handles.n.y);
-            ctx.lineTo(handles.rotate.x, handles.rotate.y);
-            ctx.stroke();
-            ctx.restore();
-            for (const key of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as HandleId[]) {
-                dot(ctx, handles[key], theme);
-            }
-            dot(ctx, handles.rotate, theme, HANDLE_SIZE + 1);
         }
     }
 

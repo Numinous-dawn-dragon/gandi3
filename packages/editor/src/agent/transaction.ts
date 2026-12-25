@@ -6,7 +6,7 @@
  *
  * 真正写入时逐个提交（VM 没有多文件事务）。失败时尽力 CAS 回滚；他人改动、撤权和不支持的恢复会跳过并报告。
  */
-import {FileError, createYielder, type FileContent, type VirtualFiles, type MutationReceipt, type RemovalPlan} from './virtualFiles';
+import {FileError, createYielder, decodeBase64, type FileContent, type VirtualFiles, type MutationReceipt, type RemovalPlan} from './virtualFiles';
 import {rollbackReceipts} from './transactionCommit';
 import {sha256} from './sha256';
 
@@ -232,7 +232,7 @@ export class Transaction {
                     if (base && entry.original && done.length && this.files.revisionNow(entry.ref) !== base) {
                         const original = entry.original.content;
                         base = this.files.rebasedRev(entry.ref, base, entry.baseSha256 ??
-                            sha256(entry.original.encoding === 'base64' ? Uint8Array.from(atob(original), c => c.charCodeAt(0)) : original)) ?? base;
+                            sha256(entry.original.encoding === 'base64' ? decodeBase64(original) : original)) ?? base;
                     }
                     await this.files.write(entry.ref, entry.content ?? '', base, options);
                 }

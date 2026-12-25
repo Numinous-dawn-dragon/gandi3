@@ -1023,7 +1023,7 @@ export const RigEditor: React.FC<{targetId: string; editor?: reg.Editor}> = ({ta
                     s.tool.onDrag?.('pos', {x: s.p.x + dx, y: s.p.y + dy}, live.ctx);
                 }
             }
-            showReadout(`x ${Math.round(lead.x + dx)} · y ${Math.round(lead.y + dy)}`);
+            showReadout(i18nT('本地 X → {x} · Y ↓ {y}', {x: Math.round(lead.x + dx), y: Math.round(lead.y + dy)}));
         });
     };
 

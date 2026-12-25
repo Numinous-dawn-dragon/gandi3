@@ -43,8 +43,16 @@ export const editRows = (rows: Row[], node: any, values: Partial<Row>, styleKeys
 
 export const changeName = (rows: Row[], old: string, name: string) => rows.map(r => {
     const next = {...r};
-    for (const key of ['name', 'parent', 'instanceOf', 'template', 'styleFrom']) {
+    for (const key of ['name', 'parent', 'instanceOf', 'template', 'slotContent', 'styleFrom']) {
         if (r[key] === old) next[key] = name;
+    }
+    if (r.patches) {
+        next.patches = Object.fromEntries(Object.entries(r.patches as Record<string, Partial<Row>>).map(([key, patch]) => {
+            const copy = {...patch};
+            if (copy.slotContent === old) copy.slotContent = name;
+            if (copy.template === old) copy.template = name;
+            return [key, copy];
+        }));
     }
     return next;
 });

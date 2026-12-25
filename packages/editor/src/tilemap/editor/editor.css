@@ -166,11 +166,47 @@
     font-size: 11.5px;
 }
 
+.tme-prop-input {
+    width: 8em;
+    margin-left: 6px;
+    padding: 4px 6px;
+    border: 1px solid currentColor;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+.tme-prop-input:disabled { opacity: .45; }
+
 .tme-ctx-label {
     padding: 0 4px;
     font-size: 11.5px;
     font-weight: 600;
     white-space: nowrap;
+}
+
+.tme-pen-size {
+    width: 88px;
+}
+
+/* 画像素：瓦片图里已有的颜色。 */
+.tme-inks {
+    display: flex;
+    gap: 3px;
+}
+
+.tme-inks button {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 1px solid var(--p2-hairline);
+    border-radius: calc(4px * var(--g-radius));
+    cursor: pointer;
+}
+
+.tme-inks button.is-on {
+    outline: 2px solid var(--g-accent);
+    outline-offset: 1px;
 }
 
 /* 选项条里一格一格的碰撞形状。 */

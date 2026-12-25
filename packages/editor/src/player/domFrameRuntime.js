@@ -60,12 +60,19 @@ function start(port, layout, {id, bytes, hat}) {
     let serial = 0;
     const handles = new Map();
     const threads = new Map();
+    const results = [];
+    const flushResults = () => {
+        if (!results.length) return;
+        port.postMessage(results.length === 1 ? results[0] : {type: 'results', results});
+        results.length = 0;
+    };
     runtime.startHatsWithParams = (opcode, {fields, parameters}) => {
         if (opcode !== id + '_' + hat) return [];
         const event = ++serial;
         const thread = {topBlock: String(event)};
         threads.set(event, thread);
         runtime.threads.push(thread);
+        flushResults();
         port.postMessage({type: 'hat', event, fields, parameters});
         return [thread];
     };
@@ -105,7 +112,27 @@ function start(port, layout, {id, bytes, hat}) {
         delete block.blockIconURI;
         return true;
     });
-    port.onmessage = async ({data}) => {
+    const call = async data => {
+        const result = {type: 'result', request: data.request};
+        try {
+            if (!methods.has(data.opcode)) throw new Error('Unknown DOM block');
+            const args = Object.fromEntries(data.input.map(([k, v, ref]) => [k, ref ? handles.get(v) : v]));
+            let value = extension[data.opcode](args, {thread: threads.get(data.event), stopThisScript: noop});
+            if (value && typeof value.then === 'function') value = await value;
+            if (value instanceof Error) throw value;
+            if (typeof value === 'symbol') throw new Error('Unsupported symbol result');
+            if (value && (typeof value === 'object' || typeof value === 'function')) {
+                result.label = String(value);
+                result.key = ++serial;
+                handles.set(result.key, value);
+            } else result.value = value;
+        } catch (error) {
+            result.error = String(error);
+        }
+        if (!results.length) queueMicrotask(flushResults);
+        results.push(result);
+    };
+    port.onmessage = ({data}) => {
         switch (data.type) {
         case 'project':
             if (data.storage) {
@@ -133,23 +160,13 @@ function start(port, layout, {id, bytes, hat}) {
         case 'release':
             handles.delete(data.key);
             break;
-        case 'call': {
-            const result = {type: 'result', request: data.request};
-            try {
-                if (!methods.has(data.opcode)) throw new Error('Unknown DOM block');
-                const args = Object.fromEntries(data.input.map(([k, v, ref]) => [k, ref ? handles.get(v) : v]));
-                const value = await extension[data.opcode](args, {thread: threads.get(data.event), stopThisScript: noop});
-                if (value instanceof Error) throw value;
-                if (value && (typeof value === 'object' || typeof value === 'function')) {
-                    result.label = String(value);
-                    result.key = ++serial;
-                    handles.set(result.key, value);
-                } else result.value = value;
-            } catch (error) {
-                result.error = String(error);
-            }
-            port.postMessage(result);
-        }
+        case 'call':
+            void call(data);
+            break;
+        case 'calls':
+            // Start in script order. An async method may itself need another call to finish.
+            for (const item of data.calls) void call(item);
+            break;
         }
     };
     watchLayout(layout);

@@ -1,7 +1,9 @@
+import {isDrawingFile} from '@/bitmap/io/formats';
 import {sanitizeSvg} from 'scratch-svg-renderer';
 import {engine} from './engine';
 import {decodeMsAdpcmWav} from '../sound2/io/msAdpcm';
 import {askChoice} from '@/ui/askChoice';
+import {centreOfPng, hasSource} from '@/bitmap/io/source';
 import {t} from '@/i18n';
 import {gifInfo, mimeOfMedia, videoSizeOf, VIDEO_COSTUME_MIME} from './mediaCostume';
 
@@ -111,8 +113,8 @@ const imageTypeOf = (file: File): string => {
     return IMAGE_EXTENSIONS[ext] ?? file.type;
 };
 
-/** 能当造型的图片：svg / png / jpg / gif / bmp，和原版 Scratch 认的一样。 */
-export const isImageFile = (file: File): boolean => Boolean(COSTUME_FORMATS[imageTypeOf(file)]);
+/** 能当造型的图片：svg / png / jpg / gif / bmp，和原版 Scratch 认的一样；另加别的绘画软件的文件（PSD、Aseprite……）。 */
+export const isImageFile = (file: File): boolean => Boolean(COSTUME_FORMATS[imageTypeOf(file)]) || isDrawingFile(file);
 
 /** 只知道类型（拖动途中拿不到文件名）时：是不是能当造型的图片。 */
 export const isImageType = (type: string): boolean => Boolean(COSTUME_FORMATS[type]);
@@ -296,6 +298,19 @@ const svgCentre = (text: string): [number, number] | null => {
     return [nums[0] + (nums[2] / 2), nums[1] + (nums[3] / 2)];
 };
 
+/** 位图编辑器或 Gandi CLI 存的 PNG：图层在文件里，原样收下，重新编码就没了。不是这种图返回 null。 */
+const importLayered = async (file: File, format: string): Promise<VmCostume | null> => {
+    const bytes = format === 'png' ? new Uint8Array(await read(file, 'buffer')) : null;
+    if (!bytes || !hasSource(bytes)) {
+        return null;
+    }
+    const {naturalWidth, naturalHeight} = await decodeImage(file);
+    const [x, y] = await centreOfPng(bytes, naturalWidth, naturalHeight) ?? [naturalWidth / 2, naturalHeight / 2];
+    return {
+        ...storeAsset(engine.storage.AssetType.ImageBitmap, 'png', bytes), bitmapResolution: 2, rotationCenterX: x, rotationCenterY: y
+    };
+};
+
 /**
  * 把一个图片文件读成造型，不交给任何角色。
  *
@@ -332,7 +347,7 @@ export const parseCostumeFile = async (file: File): Promise<VmCostume> => {
             vmCostume.rotationCenterY = centre[1];
         }
     } else {
-        vmCostume = await importBitmap(file, kind.format, type);
+        vmCostume = await importLayered(file, kind.format) ?? await importBitmap(file, kind.format, type);
     }
 
     vmCostume.name = baseName(file);
@@ -460,8 +475,9 @@ export const parseGifFrames = async (file: File): Promise<VmCostume[]> => {
  * 一个文件变成的造型：GIF 动图、视频是一张会动的造型，别的图片一张静态的。
  * 要把动图拆成一帧一张，是造型上的「拆开」，不在上传时做。
  */
-export const parseCostumeFiles = async (file: File): Promise<VmCostume[]> =>
-    [await parseMediaCostume(file) ?? await parseCostumeFile(file)];
+export const parseCostumeFiles = async (file: File): Promise<VmCostume[]> => (isDrawingFile(file) ?
+    (await (await import('@/bitmap/io/drawing')).drawingCostumes(file)).costumes :
+    [await parseMediaCostume(file) ?? await parseCostumeFile(file)]);
 
 /** 把一个图片 / 动图 / 视频文件加成造型（舞台上就是背景）。返回它得到的名字。 */
 export const uploadCostume = async (file: File, targetId: string): Promise<string> => {

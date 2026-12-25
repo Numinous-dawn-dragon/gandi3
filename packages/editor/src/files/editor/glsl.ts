@@ -1,10 +1,11 @@
 /**
  * GLSL 的语法着色。Monaco 没有内置这门语言，所以自己给一份 Monarch。
  *
- * 只做词法层面的东西（关键字、内建类型、内建函数、预处理、注释、数字）：着色器文件在作品里通常
- * 几十行，高亮已经能让人一眼看出哪里写错，一套完整的 GLSL 语言服务不是这个面板该背的重量。
+ * 词法高亮覆盖通用 GLSL，只有作品里的 .glsl 文件额外提供引擎接口补全。
  * 单独成文件、第一次打开 .glsl / .vert / .frag 时才加载。
  */
+
+import {registerShaderApi} from './shaderApi';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -18,7 +19,7 @@ const KEYWORDS = [
 ];
 
 const TYPES = [
-    'void', 'bool', 'int', 'uint', 'float', 'double',
+    'void', 'bool', 'int', 'uint', 'float', 'double', 'Surface', 'Material',
     'vec2', 'vec3', 'vec4', 'ivec2', 'ivec3', 'ivec4', 'uvec2', 'uvec3', 'uvec4', 'bvec2', 'bvec3', 'bvec4',
     'dvec2', 'dvec3', 'dvec4',
     'mat2', 'mat3', 'mat4', 'mat2x2', 'mat2x3', 'mat2x4', 'mat3x2', 'mat3x3', 'mat3x4', 'mat4x2', 'mat4x3',
@@ -34,6 +35,7 @@ const BUILTIN_FUNCTIONS = [
     'clamp', 'mix', 'step', 'smoothstep', 'isnan', 'isinf',
     'length', 'distance', 'dot', 'cross', 'normalize', 'faceforward', 'reflect', 'refract',
     'matrixCompMult', 'outerProduct', 'transpose', 'determinant', 'inverse',
+    'sampleSource', 'sampleBehind', 'sampleOcclusion',
     'lessThan', 'lessThanEqual', 'greaterThan', 'greaterThanEqual', 'equal', 'notEqual', 'any', 'all', 'not',
     'texture', 'texture2D', 'texture2DProj', 'texture2DLod', 'textureCube', 'textureCubeLod', 'textureLod',
     'textureSize', 'texelFetch', 'textureProj', 'textureGrad',
@@ -51,6 +53,7 @@ export const registerGlsl = (monaco: Any): void => {
         return;
     }
     monaco.languages.register({id: 'glsl', extensions: ['.glsl', '.vert', '.frag'], aliases: ['GLSL']});
+    registerShaderApi(monaco);
     monaco.languages.setLanguageConfiguration('glsl', {
         comments: {lineComment: '//', blockComment: ['/*', '*/']},
         brackets: [['{', '}'], ['[', ']'], ['(', ')']],

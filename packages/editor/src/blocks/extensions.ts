@@ -17,6 +17,7 @@
 import {makeExpandableExtensionBlock, readExpandableSpecs, type ExpandableSpec} from './expandableBlocks';
 import {makeDynamicExtensionBlock, type DynamicBlockEntry} from './dynamicExtensionBlocks';
 import {BLOCKS_MEDIA} from './loadBlockly';
+import {installVariants} from './blockVariants';
 import {installPlaceholderBlocks, noticeRealDefinitions} from './placeholders';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -125,6 +126,39 @@ const defineCategory = (blockly: Any, categoryInfo: Any, runtime?: Any, notify =
     define(Object.keys(fieldTypes).map(name => fieldTypes[name].scratchBlocksDefinition));
     define(categoryInfo.menus);
     define(categoryInfo.blocks);
+    installVariants(blockly, categoryInfo.blocks ?? []);
+    for (const entry of categoryInfo.blocks ?? []) {
+        const layout = entry.info?.layout;
+        const type = entry.json?.type;
+        const def = blockly.Blocks[type];
+        if (!def || !layout) continue;
+        if (!Array.isArray(layout.rows) || !layout.rows.length) {
+            // 只提供短名称的长积木不改变工作区形状和序列化。
+            if (typeof layout.summary === 'string' && layout.summary.trim()) {
+                blockly.Blocks[type] = {...def, gandiLayout_: {summary: layout.summary}};
+            }
+            continue;
+        }
+        const {domToMutation, mutationToDom} = def;
+        blockly.Blocks[type] = {
+            ...def,
+            gandiLayout_: layout,
+            mutationToDom(this: Any) {
+                const xml = mutationToDom?.call(this);
+                if (!this.gandiView_) return xml || null;
+                const result = xml || document.createElement('mutation');
+                result.setAttribute('gandiview', this.gandiView_);
+                return result;
+            },
+            domToMutation(this: Any, xml: Element) {
+                const view = xml.getAttribute('gandiview') || '';
+                this.gandiView_ = ['rows', 'folded', 'compact'].includes(view) ? view : '';
+                domToMutation?.call(this, xml);
+                // 撤销只回放 mutation，固定槽的积木没有会触发重画的增删操作。
+                if (this.rendered) this.render();
+            }
+        };
+    }
     // 注释的内容就是积木要展示的正文；其它字符串输入（包括同块的 INPUT）仍可截断。
     if (categoryInfo.id === 'lmscomments') {
         for (const blockInfo of categoryInfo.blocks ?? []) {
@@ -206,7 +240,7 @@ const paletteSeen = new Map<string, string>();
 let unseen = 0;
 const signatureOf = (block: Any): string => {
     try {
-        return JSON.stringify(block?.json ?? block?.info ?? null) ?? '';
+        return JSON.stringify([block?.json ?? block?.info ?? null, block?.info?.layout]) ?? '';
     } catch {
         // 序列化不了的定义（有环）当成每次都变：退回原来的行为，宁可多重建。
         unseen += 1;
@@ -219,6 +253,7 @@ const paletteSignatureOf = (categoryInfo: Any): string => {
         return JSON.stringify(blocks.map(b => [
             b?.xml ?? '',
             Boolean(b?.info?.hideFromPalette),
+            b?.info?.variantGroup?.[0]?.opcode,
             b?.info?.blockType ?? ''
         ]));
     } catch {

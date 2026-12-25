@@ -17,6 +17,7 @@
  */
 
 import {BLOCKS_MEDIA} from './loadBlockly';
+import type {ProcedureLayout} from '../dsl/procedureLayout';
 import {blocklyColours} from './colours';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -76,6 +77,7 @@ export interface Declaration {
     setShape: (shape: 'stack' | 'reporter' | 'boolean') => void;
     /** 换颜色。空串是跟着主题的自制积木色。 */
     setColour: (colour: string, shades: {primary: string; secondary: string; tertiary: string}) => void;
+    setLayout: (layout: ProcedureLayout | null) => void;
     /** 当前的 procCode，给重名检查用。 */
     getProcCode: () => string;
     /** 把光标放进积木第一格。 */
@@ -671,6 +673,14 @@ export const createDeclaration = (
         setColour: (colour, shades) => {
             paint = {colour, shades};
             applyPaint();
+        },
+        setLayout: layout => {
+            // Redraw in place. Rebuilding the declaration here would discard the
+            // argument being edited and dispatch a second parts change.
+            if (JSON.stringify(root.gandiLayout_) === JSON.stringify(layout)) return;
+            root.gandiLayout_ = layout;
+            root.render();
+            centre();
         },
         getProcCode: () => root.procCode_ ?? '',
         focusName: () => cells()[0]?.node?.showEditor_?.(),

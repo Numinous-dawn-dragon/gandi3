@@ -134,6 +134,10 @@ const rebindCaller = (lib: Any, ws: Any, caller: Any, oldIds: string[], local: V
             mutation.setAttribute(name, value);
         }
     }
+    // Row anchors use IDs from the destination definition. Keep the caller's
+    // own display mode when rebinding a pasted block to the local procedure.
+    if (typeof local.mutation.blocklayout === 'string') mutation.setAttribute('blocklayout', local.mutation.blocklayout);
+    else mutation.removeAttribute('blocklayout');
     renameInputs(dom, new Map(oldIds.map((id, i) => [id, local.ids[i]])));
 
     const wasSelected = lib.selected === caller;

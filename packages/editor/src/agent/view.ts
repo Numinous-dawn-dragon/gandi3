@@ -419,7 +419,7 @@ export const viewFile = async (files: VirtualFiles, args: Record<string, Any>): 
         }
         return null;
     };
-    if (kind === 'costume' || kind === 'pixels') {
+    if (kind === 'costume' || kind === 'pixels' || kind === 'solid') {
         const costume = costumeOf(kind);
         if (!costume) throw new FileError('E_VIEW', 'Costume not found', file.path);
         return viewCostume(costume, {scale: args.scale, background: args.background});

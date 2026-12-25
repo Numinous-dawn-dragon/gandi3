@@ -172,6 +172,14 @@
     align-items: center;
 }
 
+/* The chip list wraps. Reserve space for the hint instead of squeezing it
+   into a column one character wide. */
+@media (min-width: 621px) {
+    .cbd-line:has(> .cbd-args, > .cbd-switches) {
+        grid-template-columns: 52px minmax(0, auto) minmax(100px, 1fr);
+    }
+}
+
 .cbd-line.is-top {
     align-items: start;
 }
@@ -199,8 +207,17 @@
 }
 
 @media (max-width: 620px) {
+    .cbd-backdrop {
+        padding: 10px;
+    }
+
+    .cbd {
+        min-width: 0;
+        padding: 16px;
+    }
+
     .cbd-line {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 6px;
     }
 
@@ -404,6 +421,7 @@
 
 .cbd-arg {
     display: inline-flex;
+    max-width: 100%;
     flex: none;
     align-items: center;
     gap: 7px;
@@ -563,6 +581,7 @@
 /* 一格的设置就一行：名字、它是哪一种 / 一句说明、删除。 */
 .cbd-drawer-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     padding: 11px 14px;
@@ -635,6 +654,45 @@
     border: 1px solid var(--g-line);
     border-top: 0;
     border-radius: 0 0 calc(10px * var(--g-radius)) calc(10px * var(--g-radius));
+}
+
+.cbd-arg-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cbd-row-mark {
+    color: var(--cbd-ink);
+    font-size: 14px;
+    line-height: 1;
+}
+
+.cbd-drawer-inner > :has(+ .cbd-options.is-row) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.cbd-options.is-row {
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.cbd-row-label {
+    flex: 1 1 100px;
+    min-width: 80px;
+    width: 100%;
+    color: var(--g-text);
+    font: inherit;
+    font-size: 12px;
+    padding: 6px 9px;
+    background: var(--g-input);
+    border: 1px solid var(--g-line-strong);
+    border-radius: calc(6px * var(--g-radius));
+}
+
+.cbd-row-label:focus {
+    outline: 2px solid var(--cbd-ink);
+    outline-offset: 1px;
 }
 
 .cbd-option {
@@ -888,6 +946,27 @@
 /* 说明支持多行，给它整行；分类右边还要留给已有分类的小标签。 */
 .cbd-line > .cbd-desc {
     grid-column: 2 / -1;
+}
+
+@media (max-width: 620px) {
+    .cbd-line > .cbd-desc {
+        grid-column: 1 / -1;
+    }
+
+    .cbd-kinds,
+    .cbd-seg.is-shapes {
+        flex-wrap: wrap;
+        border-radius: calc(10px * var(--g-radius));
+    }
+
+    .cbd-kinds button,
+    .cbd-seg.is-shapes button {
+        padding-inline: 7px;
+    }
+
+    .cbd-options.is-row > .cbd-switch {
+        white-space: normal;
+    }
 }
 
 textarea.cbd-desc {

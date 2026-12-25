@@ -2,6 +2,7 @@ import {engine} from '@/vm/engine';
 import {buildStockToolboxXml} from '@/blocks/toolbox';
 import {CATEGORY_LABELS, CategoryKey} from '@/themes/model';
 import {syncVariables} from '@/blocks/variables';
+import {variantIndex} from '@/blocks/variantSearch';
 
 /**
  * 能快捷添加的积木清单：每块积木拆成「字 / 槽 / 肚子 / 字」。
@@ -276,6 +277,7 @@ const shapeOf = (block: Any, statements: number): Shape => {
 
 interface Source {
     el: Element;
+    variantLabel?: string;
     category: string;
     categoryKey: string;
     colour: string;
@@ -319,7 +321,10 @@ const readTemplate = (source: Source, ws: Any, Blockly: Any, seen: Set<string>):
     try {
         for (const input of block.inputList ?? []) {
             for (const field of input.fieldRow ?? []) {
-                const part = readField(field, Blockly);
+                // The action is fixed by the opcode. Allowing a different label
+                // here would insert the wrong shape (and possibly wrong inputs).
+                const part = field.name === 'VARIANT' && source.variantLabel ?
+                    {lit: source.variantLabel, core: source.variantLabel, soft: false} : readField(field, Blockly);
                 if (!part) {
                     continue;
                 }
@@ -452,7 +457,7 @@ export const catalog = (workspace?: Any): Template[] => {
     }
     let xml = '';
     try {
-        xml = buildStockToolboxXml();
+        xml = buildStockToolboxXml(true);
     } catch {
         return cached?.list ?? [];
     }
@@ -464,6 +469,7 @@ export const catalog = (workspace?: Any): Template[] => {
     }
 
     const sources: Source[] = [];
+    const variants = variantIndex((engine.vm.runtime as Any)._blockInfo ?? []);
     const root = new DOMParser().parseFromString(xml, 'text/xml').documentElement;
     for (const category of [...root.children]) {
         if (category.tagName !== 'category') {
@@ -474,7 +480,8 @@ export const catalog = (workspace?: Any): Template[] => {
         const label = categoryLabel(categoryKey, String(category.getAttribute('name') ?? ''));
         for (const el of [...category.children]) {
             if (el.tagName === 'block') {
-                sources.push({el, category: label, categoryKey, colour});
+                const variantLabel = variants.get(el.getAttribute('type') ?? '')?.label;
+                sources.push({el, category: label, categoryKey, colour, variantLabel});
             }
         }
     }

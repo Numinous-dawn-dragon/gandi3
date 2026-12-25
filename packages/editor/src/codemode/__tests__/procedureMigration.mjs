@@ -81,6 +81,22 @@ try {
         r => r.template.proto.mutation.argumentoptions = '[[],null,null]', r => r.template.proto.parent = 'other']) {
         const r = request(setup()); change(r); assert.throws(() => plan(r), /procedure migration/);
     }
+    // Migrate row anchors on both open and dormant callers, including removing
+    // the last row, without changing the per-call display choice.
+    for (const remove of [false, true]) {
+        const copies = setup();
+        for (const target of copies) {
+            target.blocks._blocks.call.mutation.blocklayout = JSON.stringify({rows: [{before: 'legacy-a'}]});
+            target.blocks._blocks.call.mutation.gandiview = 'folded';
+        }
+        const r = request(copies);
+        const layout = JSON.stringify({rows: [{before: 'new-a', label: 'Input'}]});
+        if (!remove) r.template.proto.mutation.blocklayout = layout;
+        for (const next of plan(r).after) {
+            assert.equal(next.blocks.call.mutation.blocklayout, remove ? undefined : layout);
+            assert.equal(next.blocks.call.mutation.gandiview, 'folded');
+        }
+    }
     // 颜色参数（#615）：{"type": "colour"} 是合法的一项，新加的颜色参数在调用上直接是调色板
     {
         const r = request(setup());

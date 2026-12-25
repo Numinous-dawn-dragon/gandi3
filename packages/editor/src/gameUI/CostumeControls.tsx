@@ -11,7 +11,9 @@ import {boundsIn, findNode, matrixTo, updateNode, type Doc} from '@/paint2/model
 import {ColourField, SliderField} from '@/paint2/ui/bits';
 import {type Editor} from '@/paint2/ui/useEditor';
 import {flushEditors} from '@/paint2/ui/editorSync';
-import {bindingOf, layerKind, layerNames, type Binding} from './costume';
+import {MotionControls} from './MotionControls';
+import {curveTitle, MotionTuning} from './MotionTuning';
+import {bindingOf, compileCostume, layerKind, layerNames, type Binding} from './costume';
 import {addClick} from './events';
 import {DataControls} from './DataControls';
 import {scaling} from '@/paint2/model/geom';
@@ -104,7 +106,9 @@ export const CostumeControls = ({editor, targetId, costumeId, saveGroup, scene, 
             }
             return <label key={key}>{caption(schema.fields, key)}
                 {options ? <select value={value} onChange={e => update({[key]: e.target.value})}>
-                    {Object.keys(options).map(v => <option key={v} value={v}>{caption(options, v)}</option>)}
+                    {Object.keys(options).map(v => <option key={v} value={v}>
+                        {key === 'easing' ? curveTitle(schema, v) : caption(options, v)}
+                    </option>)}
                 </select> : typeof value === 'boolean' ?
                     <input type="checkbox" checked={value} onChange={e => update({[key]: e.target.checked})} /> :
                     <input type={typeof value === 'number' ? 'number' : 'text'} step="any" value={value}
@@ -255,6 +259,11 @@ export const CostumeControls = ({editor, targetId, costumeId, saveGroup, scene, 
                     <p>{t('内容需要 {w} × {h}', {w: size.width, h: size.height})}</p>
                     <button onClick={fitContent}>{t('扩展容器')}</button>
                 </div>}
+                {kind !== 'list' && templates.length > 0 && <label>{t('插槽组件')}
+                    <select value={String(props.slotContent || '')} onChange={e => update({slotContent: e.target.value})}>
+                        <option value="">{t('无')}</option>
+                        {[...new Set<string>(templates)].map(option => <option key={option}>{option}</option>)}
+                    </select></label>}
                 <DataControls key={node.id} page={hints ? page : undefined} config={props.binding} variables={variables} lists={lists}
                     target={target} stage={stage} costumeId={costumeId} templates={templates} schema={schema} kind={kind}
                     change={binding => update({binding, ...(!props.layout && (binding?.by || binding?.template) ?
@@ -310,10 +319,15 @@ export const CostumeControls = ({editor, targetId, costumeId, saveGroup, scene, 
                 </details>
                 <details className="p2-section"><summary><LuSparkles size={iconSize}/>{t('入场动画')}</summary>
                     {fields('entrance duration easing backdropBlur')}
-                    {props.easing === 'elastic' && fields('frequency damping')}
-                    {props.easing === 'back' && fields('spring')}</details>
+                    <MotionTuning mode={String(props.easing || schema.defaults.easing)} schema={schema}
+                        spec={props} change={update}/></details>
+                <MotionControls source={doc} key={node.id + ':motion'} value={String(props.motion || '')} schema={schema}
+                    change={motion => update({motion})} preview={() => {
+                        const {ui, root} = host.previewCostume(stage, target, compileCostume(doc));
+                        return {ui, node: root?.partsByName.get(name)};
+                    }}/>
                 <details className="p2-section"><summary><LuMousePointerClick size={iconSize}/>{t('交互')}</summary>
-                    {fields('enabled hit draggable data ripple')}
+                    {fields('enabled hit draggable dropTarget state data ripple')}
                     {props.ripple && fields('rippleColor rippleTime')}</details>
             </> : <p>{selection.length > 1 ? t('选中单个图层设置交互，或先将多个图层编组。') :
                 t('直接画图形或添加控件。选中图层后，可将它用作按钮、容器等。')}</p>}

@@ -120,10 +120,16 @@ const Designer = ({stage, host, reset, back}: Props) => {
         return true;
     }), [stage, busy, fonts.busy]);
     const commit = (next: Row[], before = rows) => {
+        const cycle = host.componentCycle(next);
+        if (cycle) {
+            setError(t('组件循环引用') + ' · ' + cycle.join(' → '));
+            return false;
+        }
         history.current.past = [...history.current.past.slice(-79), {rows: before, focus, selection, drafts}];
         history.current.future = [];
         setRows(next);
         setError('');
+        return true;
     };
     const undo = (redo = false) => {
         const {past, future} = history.current;
@@ -180,8 +186,7 @@ const Designer = ({stage, host, reset, back}: Props) => {
             row.color = '#f8fafc';
             row.width = Math.min(row.width, tree.get(parent)?.p.width || row.width);
         }
-        commit([...rows, {...row, ...values}]);
-        select(name);
+        if (commit([...rows, {...row, ...values}])) select(name);
     };
     const addUnit = (unit: string, title: string) => {
         showAppearance(false);
@@ -195,7 +200,6 @@ const Designer = ({stage, host, reset, back}: Props) => {
         select(name);
     };
     const insert = (source: Row, list: boolean) => {
-        if (inDefinition(root) || inDefinition(record)) return;
         if (list) {
             const width = Math.max(8, source.width || 76);
             const height = Math.max(8, source.height || 76);
@@ -204,16 +208,12 @@ const Designer = ({stage, host, reset, back}: Props) => {
                 list: (Object.values(stage.variables) as any[]).find(v => v.type === 'list')?.name || ''});
         } else {
             const name = freshName(rows, source.name);
-            commit([...rows, {name, id: crypto.randomUUID(), parent: parentName(),
-                instanceOf: source.name, kind: source.kind}]);
-            select(name);
+            if (commit([...rows, {name, id: crypto.randomUUID(), parent: parentName(),
+                instanceOf: source.name, kind: source.kind}])) select(name);
         }
     };
     const makeComponent = () => {
-        if (!record || rows.some(r => forbidden.has(r.name) && r.instanceOf)) {
-            setError(t('组件内暂不支持嵌套实例'));
-            return;
-        }
+        if (!record) return;
         const name = freshName(rows, record.name + t('组件'));
         const def = {...record, name, id: crypto.randomUUID(), unit: 'component', parent: '', x: 0, y: 0,
             visible: true, dx: 0, dy: 0};
@@ -241,7 +241,7 @@ const Designer = ({stage, host, reset, back}: Props) => {
         select(copy[0].name);
     };
     const remove = () => {
-        if (rows.some(r => !forbidden.has(r.name) && [r.template, r.instanceOf, r.styleFrom].some(key => forbidden.has(key)))) {
+        if (rows.some(r => !forbidden.has(r.name) && [r.template, r.instanceOf, r.slotContent, r.styleFrom].some(key => forbidden.has(key)))) {
             setError(t('仍有元素引用它，请先解除关联'));
             return;
         }
@@ -331,7 +331,6 @@ const Designer = ({stage, host, reset, back}: Props) => {
         </React.Fragment>);
     const unitRows = rows.filter(r => isUnit(r) && !r.instanceOf && !inDefinition(r));
     const mutable = !node?.instance || selection === node.instance;
-    const canInsert = !inDefinition(root) && !inDefinition(record);
 
     const toggleSide = (button: HTMLButtonElement, side: 'left' | 'right') => {
         const root = button.closest('.gui-designer')!;
@@ -388,7 +387,7 @@ const Designer = ({stage, host, reset, back}: Props) => {
                         <button className={scope === r.name ? 'selected' : ''} onClick={() => open(r.name)}>
                             <LuDiamond /><span>{r.name}</span>
                         </button>
-                        {editing && canInsert && <>
+                        {editing && r !== root && <>
                             <button title={t('插入实例')} onClick={() => insert(r, false)}><LuPlus /></button>
                             <button title={t('按列表重复')} onClick={() => insert(r, true)}>{t('列表')}</button>
                         </>}

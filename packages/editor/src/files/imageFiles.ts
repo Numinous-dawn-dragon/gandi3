@@ -38,11 +38,19 @@ export const rasterizeImageDoc = async (doc: Doc, width: number, height: number)
 
 export const encodeImageDoc = async (doc: Doc, ext: string, width: number, height: number): Promise<Uint8Array> => {
     if (ext === 'svg') return new TextEncoder().encode(writeSVG(doc).svg);
+    const plain = plainBitmap(doc);
+    const [node] = doc.children;
+    if (ext === 'png' && plain && node.kind === 'raster' && node.source?.dataURI.startsWith('data:image/png')) {
+        // 图层存在 PNG 自己的字节里，重新编码会丢。
+        return blobBytes(await (await fetch(node.source.dataURI)).blob());
+    }
     if (!['png', 'jpg', 'jpeg', 'webp'].includes(ext)) throw new Error(t('没有可靠的原格式编码器'));
-    const data = await rasterizeImageDoc(doc, width, height);
+    // 只有一张图时画布大小跟着图走：在编辑器里改过画布，存出来就是新的大小。
+    const [w, h] = plain ? [plain.canvas.width, plain.canvas.height] : [width, height];
+    const data = await rasterizeImageDoc(doc, w, h);
     const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = w;
+    canvas.height = h;
     canvas.getContext('2d')?.putImageData(data, 0, 0);
     const expected = mimeOf(ext);
     const blob = await blobOf(canvas, expected);

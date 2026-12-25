@@ -2,6 +2,13 @@ import type {BlockSpec, VariadicGroup, VariadicSlot} from './compiler';
 import type {VmBlock} from './blocks';
 
 const maximum = 64;
+/** A target selector is a single optional final argument, even if the menu accepts a group of actors. */
+export const isActorGroup = (group: VariadicGroup): boolean => !!group.compact && group.min === 0 &&
+    group.max === 1 && group.start === 0 && group.slots.length === 1 && group.slots[0].name === 'AS' &&
+    !!group.slots[0].shadowOpcode?.endsWith('_menu_gandiActors');
+/** 向量的 X、Y 固定，第三、第四个分量和前两个一样直接跟在后面。 */
+export const isShaderVector = (opcode: string, group: VariadicGroup): boolean =>
+    opcode === 'gandiShader_vector' && group.slots.length === 1 && group.slots[0].name === 'V';
 const input = (name: string, type: VariadicSlot['type'], extra: Partial<VariadicSlot> = {}): VariadicSlot =>
     ({name, kind: 'input', type, ...extra});
 const operatorGroup = (prefix: string, type: VariadicSlot['type'] = 'string'): VariadicGroup => ({slots: [input(prefix, type)], min: 2, max: maximum,
@@ -237,7 +244,8 @@ export const dynamicShape = (opcode: string, base: BlockSpec, keys: string[],
     }
     for (const group of groups) Object.assign(attributes, group.mutation.extra);
     // omitEmpty：一个槽都没有时不写 mutation，积木和没有这个能力时一个字节都不差（带参数的广播）
-    const empty = groups.every(group => group.mutation.omitEmpty) && resolved.every(count => count === 0);
+    const empty = groups.every(group => group.mutation.omitEmpty || isActorGroup(group) || isShaderVector(opcode, group)) &&
+        resolved.every(count => count === 0);
     const grown = !empty && (compact || resolved.some((count, index) => count >= firstDynamic(groups[index])));
     return {spec, counts: resolved, declared: stored.some(item => item !== undefined),
         mutation: grown ? {tagName: 'mutation', children: [], ...attributes} : undefined,

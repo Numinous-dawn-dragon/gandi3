@@ -64,7 +64,9 @@ const writePref = (key: string, value: unknown): void => {
  */
 const DEFAULT_ORDER = [
     tm('位置'), tm('节点'), tm('尺寸'), tm('路径'), tm('外观'), tm('画布'), tm('位图'), tm('文字'),
-    tm('填充'), tm('色板'), tm('样式'), tm('调色'), tm('描边'), tm('导出'), tm('效果')
+    tm('填充'), tm('色板'), tm('样式'), tm('调色'), tm('描边'), tm('导出'), tm('效果'),
+    // 立体造型编辑器的几节
+    'solid-skin', 'solid-form', 'solid-faces', 'solid-many', 'solid-foot'
 ];
 
 const rawOrder = readPref<unknown>(ORDER_KEY, null);
@@ -76,7 +78,7 @@ const rawOrder = readPref<unknown>(ORDER_KEY, null);
  * 求交集 —— 表里有不认识的 id 自然就被忽略了。
  */
 let panelOrder: string[] = Array.isArray(rawOrder)
-    ? rawOrder.filter((id): id is string => typeof id === 'string')
+    ? [...rawOrder.filter((id): id is string => typeof id === 'string'), ...DEFAULT_ORDER.filter(id => id.startsWith('solid-') && !rawOrder.includes(id))]
     : DEFAULT_ORDER.slice();
 
 const rawOpen = readPref<unknown>(OPEN_KEY, {});

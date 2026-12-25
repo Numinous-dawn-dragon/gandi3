@@ -1371,9 +1371,28 @@ export const installFoldGroups = (
     }
     flyout.__foldRowsInstalled = true;
     const show = flyout.show.bind(flyout);
+    // 积木栏是独立的工作区，保留这次展示的列表，切换形态只改副本。
+    // 仍由 flyout 负责布局、命中框、滚动位置与拖出时的克隆。
+    let visible: Any[] = [];
+    flyout.replaceVariant = (block: Any, xml: Element): void => {
+        const index = visible.findIndex(el => el.tagName?.toLowerCase() === 'block' &&
+            el.getAttribute('type') === block.type);
+        if (index < 0) return;
+        const old = visible[index];
+        for (const attr of old.attributes) {
+            if (!['type', 'id'].includes(attr.name)) xml.setAttribute(attr.name, attr.value);
+        }
+        const scroll = flyout.getScrollPos();
+        visible = visible.slice();
+        visible[index] = xml;
+        show(visible);
+        decorate(flyout, toggle);
+        flyout.setScrollPos(scroll);
+    };
     flyout.show = (xmlList: Any): void => {
         // 折起来的**分类**只能在这儿拦：它的标题和内容都是 showAll_ 现拼的。
-        show(withoutCollapsedCategories(xmlList as Any[]));
+        visible = withoutCollapsedCategories(xmlList as Any[]);
+        show(visible);
         decorate(flyout, toggle);
     };
 };

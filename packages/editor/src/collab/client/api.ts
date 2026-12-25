@@ -547,7 +547,8 @@ export const api = {
     putDocument: (id: string, update: Uint8Array, generation?: number) =>
         request<{generation: number}>('PUT', `/api/rooms/${id}/document${expectedGeneration(generation)}`, update, {raw: true}),
     history: (id: string) => request<{history: HistoryEntry[]}>('GET', `/api/rooms/${id}/history`).then(r => r.history),
-    restore: (id: string, hid: number) => request('POST', `/api/rooms/${id}/history/${hid}/restore`),
+    restore: (id: string, hid: number, generation: number) =>
+        request<{generation: number}>('POST', `/api/rooms/${id}/history/${hid}/restore${expectedGeneration(generation)}`),
     createGroup: (id: string, name: string, perms: string[]) =>
         request<{group: Group}>('POST', `/api/rooms/${id}/groups`, {name, perms}).then(r => r.group),
     updateGroup: (id: string, gid: string, patch: {name?: string; perms?: string[]}) =>

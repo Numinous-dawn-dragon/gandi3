@@ -497,17 +497,24 @@ export interface GandiClientBridge {
      * 没给用构建时的 VITE_GANDI_*，都没有就是没有这项功能。编辑器启动时读一次。
      *  - extensionServiceURLs：官方扩展服务（一个注册一批扩展的脚本包）的地址；
      *  - extensionMarketplace：社区扩展集市，lookup / page 是带 `{id}` 的地址模板；
-     *  - extensionDocsURL：扩展库「文档中心」链接。
+     *  - extensionDocsURL：扩展库「文档中心」链接；
+     *  - modelBase：位图编辑器「智能识别」的模型目录，文件见 scripts/fetch-models.mjs。
      */
     extensionServiceURLs?: string[];
     extensionMarketplace?: {lookup: string; page?: string};
     extensionDocsURL?: string;
+    modelBase?: string;
     /** 宿主提供的协作服务地址（优先级高于 VITE_COLLAB_URL，低于地址栏 ?collab= 与用户自定义）。 */
     collabUrl?: string;
     /** 宿主提供的协作邀请链接前缀（桌面端复制邀请链接时拼在该地址后）。 */
     collabInviteBase?: string;
     preparePublishDialog?: (data: {title: string}) => Promise<void>;
-    openPublishDialog?: (data: {title: string; sb3: ArrayBuffer; cover: string | null}) => Promise<{opened: boolean}>;
+    /*
+     * sb3 是完整的作品，宿主可以拿它存成作者自己的一份。真正公开的那份先过一遍 forPlayers：
+     * 去掉位图造型的图层（隐藏的图层别人看不到，文件也小），画面不变。
+     */
+    openPublishDialog?: (data: {title: string; sb3: ArrayBuffer; cover: string | null;
+        forPlayers?: (sb3: ArrayBuffer) => Promise<ArrayBuffer>}) => Promise<{opened: boolean}>;
     /*
      * 导出成可独立运行的作品（网页、桌面程序、安卓应用…）。设置界面在编辑器里（跟着主题走），
      * 宿主只说它能做什么、怎么做：

@@ -14,7 +14,7 @@ import {Vec} from '../model/geom';
  * 对齐，东西才落在每一帧的同一个位置上。
  */
 
-const flushers = new Set<() => void>();
+const flushers = new Set<(quiet: boolean) => void>();
 const pendingEdits = new Set<() => boolean>();
 /** 异步写回或分享确认尚未完成的编辑，也需要离开保护。 */
 export const onPendingEdits = (check: () => boolean): (() => void) => {
@@ -30,19 +30,23 @@ export const onHistoryPosition = (fn: () => {sheet: string; depth: number}): (()
 export const editorHistoryPositions = (): Map<string, number> =>
     new Map([...positions].map(fn => { const p = fn(); return [p.sheet, p.depth]; }));
 
-/** 画板登记「现在就存」；卸载时撤掉。 */
-export const onFlushRequest = (fn: () => void): (() => void) => {
+/** 画板登记「现在就存」；卸载时撤掉。quiet 见 flushEditors。 */
+export const onFlushRequest = (fn: (quiet: boolean) => void): (() => void) => {
     flushers.add(fn);
     return () => {
         flushers.delete(fn);
     };
 };
 
-/** 让所有画板把没落地的改动立刻写回造型。 */
-export const flushEditors = (): void => {
+/**
+ * 让所有画板把没落地的改动立刻写回造型。
+ *
+ * quiet 是后台自己存的（停手一会儿自动存历史版本），不是用户要的：正做到一半的变换、滤镜、抠图不能替他应用。
+ */
+export const flushEditors = (quiet = false): void => {
     for (const fn of flushers) {
         try {
-            fn();
+            fn(quiet);
         } catch {
             // 一块画板存不了不该拦住别的，它自己会报。
         }

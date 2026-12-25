@@ -135,6 +135,25 @@ const spriteDir = (await files.list()).find(f => f.kind === 'sprite' && f.id ===
     await assert.rejects(files.write(`${spriteDir}造型/3.pixels.txt`, art, null), {code: 'E_CREATE'});
 }
 
+// 带图层的像素画：字符画改一格，别的图层、名字、不透明度都还在
+{
+    const {encodeDrawing, decodeDrawing} = await import('../../../../cli/lib/pixel-file.mjs');
+    const paint = (colour, at) => { const out = new Uint8ClampedArray(8 * 8 * 4); at.forEach(i => out.set(colour, i * 4)); return out; };
+    const bytes = encodeDrawing({width: 8, height: 8, cell: 4, centre: [4, 8], layers: [
+        {name: 'hat', opacity: 0.5, pixels: paint([0, 0, 0, 255], [18, 19])}, {name: 'body', pixels: paint([255, 0, 0, 255], [26, 27, 34, 35])}]});
+    await files.write(`${spriteDir}造型/layered.png`, bytes.toString('base64'), null);
+    const costume = sprite.getCostumes().find(c => c.name === 'layered');
+    // 图裁到 2×3 格，旋转中心跟着图层源走
+    assert.deepEqual([costume.bitmapResolution, costume.rotationCenterX, costume.rotationCenterY], [2, 8, 24]);
+    const read = await files.read(`pixels:${sprite.id}:${costume.id}`);
+    assert.match(read.content, /--- layer "hat"; opacity 0\.5\n[^-]*--- layer "body"\n/);
+    await files.write(read.id, read.content.replace(/(layer "body"\n(?:\.+\n)+\.\.)\w/, '$1.'), read.rev);
+    const back = decodeDrawing(Buffer.from(costume.asset.data));
+    assert.deepEqual(back.layers.map(l => [l.name, l.opacity]), [['hat', 0.5], ['body', 1]]);
+    assert.deepEqual([26, 27].map(i => back.layers[1].pixels[i * 4 + 3]), [0, 255]);
+    assert.deepEqual([costume.rotationCenterX, costume.rotationCenterY], [8, 24]);
+}
+
 // ---------- 积木页：新建（带文件夹）、改名、挪文件夹、删页、删文件夹 ----------
 {
     const pageList = async () => (await files.list()).filter(f => f.kind === 'blocks' && f.id.startsWith(`blocks:${sprite.id}:`))
@@ -155,7 +174,7 @@ const spriteDir = (await files.list()).find(f => f.kind === 'sprite' && f.id ===
     assert.match((await files.read(`${spriteDir}enemy/walk.js`)).content, /looks\.say\("patrol"\)/);
     // 空文件夹也能建
     await files.write(`${spriteDir}空文件夹/`, '', null);
-    assert.ok(sprite.codeFiles.folders.includes('空文件夹'));
+    assert.ok(sprite.folders.includes('空文件夹'));
     // 挪整个文件夹
     const folder = (await files.list()).find(f => f.kind === 'folder' && f.path === `${spriteDir}enemy/`);
     const folderRev = (await files.read(folder.id)).rev;
@@ -176,7 +195,7 @@ const spriteDir = (await files.list()).find(f => f.kind === 'sprite' && f.id ===
     // 删文件夹
     const empty = (await files.list()).find(f => f.kind === 'folder' && f.path === `${spriteDir}空文件夹/`);
     await files.remove(empty.id, (await files.read(empty.id)).rev);
-    assert.ok(!sprite.codeFiles.folders.includes('空文件夹'));
+    assert.ok(!sprite.folders.includes('空文件夹'));
 }
 // Independent page revisions remain usable across other page commits; hidden state is still protected.
 {

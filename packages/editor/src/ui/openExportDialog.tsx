@@ -4,6 +4,7 @@ import {engine} from '@/vm/engine';
 import {readProjectSettings} from '@/vm/projectSettings';
 import {showUnappliedSaveNotice} from '@/codemode/saveNotice';
 import ExportDialog from './ExportDialog';
+import {withoutLayers} from '@/vm/withoutLayers';
 import {allowTakeOut} from '@/client/sourcePolicy';
 
 /**
@@ -67,7 +68,7 @@ export const openExportDialog = (host: HostExport, project: {
             introPreviews={host.introPreviews}
             snapshot={async () => {
                 const blob = await project.snapshot();
-                return {sb3: await blob.arrayBuffer(), cover: project.cover?.() ?? null};
+                return {sb3: await withoutLayers(await blob.arrayBuffer()), cover: project.cover?.() ?? null};
             }}
             onClose={() => finish(!completed)}
         />

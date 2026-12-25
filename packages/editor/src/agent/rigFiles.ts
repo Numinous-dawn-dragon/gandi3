@@ -4,6 +4,7 @@
  *   <角色>/装配/<物体>/物理.json          data.physics   刚体：类型、质量、摩擦…（一份）
  *   <角色>/装配/<物体>/材质.json          data.lighting  受光、挡光…（一份）
  *   <角色>/装配/<物体>/动画.json          data.animation 动画片段和动画机（见 animationRig.ts；VM 有动画运行时才列出）
+ *   <角色>/装配/<物体>/立体.json          data.solid     镜头倾斜时怎么摆、立体造型（见 solidRig.ts；装了相机才列出）
  *   <角色>/装配/<物体>/碰撞体.json        items.hull     一列
  *   <角色>/装配/<物体>/光源.json          items.light    一列
  *   <角色>/装配/<物体>/粒子.json          items.emitter  一列
@@ -23,6 +24,7 @@ import * as objects from '@/engine/objects';
 import {getObjectSection, listObjectSections, listSceneSections} from '@/engine/registry';
 import {FileError, type FileSource, type CommitGuard} from './virtualFiles';
 import {costumeKey} from '@/vm/displayName';
+import {SOLID_FIELDS, SOLID_FILE, SOLID_NS, SOLID_VERSION, checkSolid, solidRow, solidValue} from './solidRig';
 import {ANIM_FIELDS, ANIM_FILE, ANIM_NS, ANIM_VERSION, animationValue, sealAnimation} from './animationRig';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -99,7 +101,7 @@ const worldDefaults = (): Record<string, unknown> | null =>
 const OBJECT_NS: NsSpec[] = [
     {ns: 'physics', file: '物理.json', many: false, defaults: () => sectionDefaults('physics'), notes: { // @i18n-ignore virtual path
         type: 'dynamic | static | kinematic | character (character = platformer / top-down controller)',
-        massMode: 'mass | density', hiddenMode: 'keep | pause | noCollision', scriptMove: 'slide | teleport',
+        massMode: 'mass | density', whenHidden: 'keep | off | noCollision', scriptMove: 'slide | teleport',
         collidesWith: '"all" or an array of layer numbers 1-16', layer: 'collision layer 1-16'}},
     {ns: 'hull', file: '碰撞体.json', many: true, defaults: () => sectionDefaults('hull'), version: () => sectionVersion('hull') ?? 1, notes: { // @i18n-ignore virtual path
         source: 'box | circle | capsule | polygon | costume', dx: 'centre offset from the rotation centre, local units, y DOWN',
@@ -114,6 +116,9 @@ const OBJECT_NS: NsSpec[] = [
     {ns: 'lighting', file: '材质.json', many: false, defaults: () => lightingDefaults('material'), version: lightingVersion, notes: { // @i18n-ignore virtual path
         receive: 'percent: 0 = unlit, keeps the original picture (HUD, text)', receiveLights: 'percent of lamp light it takes (lower it for far backgrounds)',
         emission: 'percent: glows by itself', relief: 'percent: depth, or the strength of the normal map', normalMap: 'data URL of a normal map, "" = none',
+        surface: 'auto | flat | normal (normal map only) | bevel (automatic relief only)',
+        bevel: '-1 inherits the scene, 0 disables automatic relief, 1–64 sampling width',
+        specular: '-1 inherits the scene, 0–400 percent edge highlights',
         shadow: 'pixel | whole | none', cast: 'auto | wall | object | none', shape: 'auto | hull | costume', stand: 'auto | upright | flat',
         lift: 'above the ground (side view: off the back wall)', height: '0 = automatic'}},
     {ns: 'emitter', file: '粒子.json', many: true, defaults: () => sectionDefaults('emitter'), seal: sealEmitter, notes: { // @i18n-ignore virtual path
@@ -133,6 +138,8 @@ const SCENE_NS: NsSpec[] = [
         gravityY: 'stage units / s², negative = down', boundary: 'none | floor | box', clock: 'realtime | frame'}},
     {ns: 'lighting', file: '光照.json', many: false, defaults: () => lightingDefaults('scene'), version: lightingVersion, seal: sealSceneLighting, notes: { // @i18n-ignore virtual path
         on: 'false = lighting is off for this scene', style: 'id of the style applied last (plain, …)', ambientColor: '#rrggbb', ambientIntensity: 'percent',
+        bevel: 'automatic relief sampling width in stage units, 0 disables it without disabling normal maps',
+        specular: 'edge highlights in percent, 0 = matte, 35 = default',
         sunDirection: 'where the light comes from: 0 up, 90 right', sunElevation: 'degrees', quality: 'performance | balanced | quality',
         lights: 'lamps placed in the scene: [{id, name, x, y, …light fields, direction: 0 up / 90 right}], stage coordinates; leave id out for a new one'}},
     {ns: 'particles', file: '粒子.json', many: false, defaults: () => ({emitters: []}), seal: sealSceneParticles, notes: { // @i18n-ignore virtual path
@@ -146,7 +153,8 @@ const typeOf = (value: unknown): string => Array.isArray(value) ? 'array' : valu
 
 /** 字段说明：名字 → 类型、默认值、说明 */
 const fieldsOf = (spec: NsSpec, defaults: Record<string, unknown>): Record<string, unknown> => ({
-    ...Object.fromEntries(Object.entries(defaults).filter(([key]) => key !== 'v').map(([key, value]) => [key, {type: typeOf(value), default: value,
+    ...Object.fromEntries(Object.entries(defaults).filter(([key]) => key !== 'v').map(([key, value]) => [key, {
+        type: spec.ns === 'hull' && key === 'polygon' ? 'array' : typeOf(value), default: value,
         ...(spec.notes?.[key] ? {note: spec.notes[key]} : {})}])),
     ...Object.fromEntries(Object.entries(spec.extra ?? {}).map(([key, type]) => [key, {type, optional: true,
         ...(spec.notes?.[key] ? {note: spec.notes[key]} : {})}]))
@@ -186,6 +194,15 @@ const validate = (spec: NsSpec, defaults: Record<string, unknown>, value: Record
             errors.push(`${where}.${key}: unknown field (known: ${[...Object.keys(defaults).filter(k => k !== 'v'), ...Object.keys(spec.extra ?? {})].join(', ')})`);
             continue;
         }
+        // A default hull has no polygon. The editor stores an array of local
+        // coordinate pairs once the user draws an outline.
+        if (spec.ns === 'hull' && key === 'polygon') {
+            if (v !== null && (!Array.isArray(v) || !v.every(point =>
+                Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)))) {
+                errors.push(`${where}.polygon: expected [[x, y], ...] with finite coordinates`);
+            }
+            continue;
+        }
         const want = typeOf(defaults[key]);
         const got = typeOf(v);
         // 默认是空串的，允许填数字（发射器的「按资源」那几项）；collidesWith 字符串或数组都行
@@ -197,6 +214,10 @@ const validate = (spec: NsSpec, defaults: Record<string, unknown>, value: Record
             const options = note.split(/\s*\(|\s*=/)[0].split('|').map(item => item.trim());
             if (!options.includes(v as string)) errors.push(`${where}.${key}: "${v}" is not one of ${options.join(', ')}`);
         }
+    }
+    if (spec.ns === 'hull' && value.source === 'polygon' &&
+        (!Array.isArray(value.polygon) || value.polygon.length < 3)) {
+        errors.push(`${where}.polygon: a polygon needs at least three points`);
     }
     return errors;
 };
@@ -256,6 +277,7 @@ export const rigSources = (target: Any, prefix: string, guard: () => void): File
         const dir = `${prefix}/装配/${object.id === '' ? DEFAULT_OBJECT_DIR : object.id.split('//').map(segment).join('/')}`; // @i18n-ignore virtual path
         const animation = animationRuntime();
         if (animation) sources.push(animationSource(target, object, `${dir}/${ANIM_FILE}`, guard, animation));
+        if (cameraReady()) sources.push(solidSource(target, object, `${dir}/${SOLID_FILE}`, guard));
         for (const spec of OBJECT_NS) {
             const defaults = spec.defaults();
             if (!defaults) continue;
@@ -321,6 +343,38 @@ const animationSource = (target: Any, object: Any, path: string, guard: () => vo
         animation.ensureBlocks?.();
     }
 });
+
+const cameraReady = (): boolean => Boolean((window as Any).__engine?.vm?.runtime?.camera);
+
+/** 立体.json：物体共用的一份加上各造型自己的一份，写在同一个文件里（格式和校验在 solidRig.ts） */
+const solidSource = (target: Any, object: Any, path: string, guard: () => void): FileSource => {
+    const scopeOf = (name: string | null): string => (name === null ? object.id : objects.costumeScope(name));
+    const read = (name: string | null): Record<string, unknown> | undefined => objects.layerData(target, scopeOf(name), SOLID_NS);
+    const names = (): string[] => object.costumes;
+    return {
+        id: `rig:${target.id}:${object.id}:${SOLID_NS}`, path, kind: 'rig',
+        get: () => JSON.stringify({$fields: SOLID_FIELDS, value: solidValue(read, names())}, null, 2) + '\n',
+        stamp: () => JSON.stringify([target.id, object.id, names(), solidValue(read, names())]),
+        put: (value, commitGuard) => {
+            guard();
+            const next = parse(String(value), path) as Record<string, unknown>;
+            const all = new Set<string>((target.getCostumes?.() ?? []).flatMap((costume: Any) => [costumeKey(costume), costume.name]));
+            const errors = checkSolid(next, names(), all);
+            if (errors.length) throw new FileError('E_RIG', errors.slice(0, 10).join('\n'), path);
+            commitGuard?.();
+            objects.beginBatch(`AI: ${SOLID_FILE}`);
+            try {
+                for (const name of [null, ...names()]) {
+                    const row = solidRow(next, name);
+                    if (read(name)) objects.clearLayerData(target, scopeOf(name), SOLID_NS, ['stand', 'shapes', 'v']);
+                    if (row) objects.setLayerData(target, scopeOf(name), SOLID_NS, {...row, v: SOLID_VERSION});
+                }
+                commitGuard?.committed();
+                objects.endBatch();
+            } catch (error) { objects.cancelBatch(); throw error; }
+        }
+    };
+};
 
 /** 一列的那种节：整列替换。带 id 的是改原来那件，不带 id 的新加，没出现的删掉 */
 const itemsSource = (id: string, path: string, spec: NsSpec, defaults: Record<string, unknown>, guard: () => void,

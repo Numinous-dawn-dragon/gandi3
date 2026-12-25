@@ -2,9 +2,12 @@ import {compileDsl, getDslGuide, printDsl, type Schema, type VariableBinding} fr
 import {DslPrintError} from '@/dsl/printer';
 import type {BlockTable, CommentTable, FrameTable} from '@/dsl/blocks';
 import {procedureContext} from '@/dsl/procedureContext';
-import {FileError, batchMemo, createYielder, type CommitGuard, type FileSource, type RemovalPlan} from './virtualFiles';
+import {FileError, batchMemo, decodeBase64, createYielder, type CommitGuard, type FileSource, type RemovalPlan} from './virtualFiles';
 import {sha256} from './sha256';
-import {encodePng, fromStored, MAX_COLOURS, parsePixelText, toPixelText, toStored} from './pixels';
+import {parseUI, uiSource, type CompileUI} from './uiSvg';
+import {encodePng} from './pixels';
+import {costumeOfText, textOfCostume, type PixelCostume} from './pixelCostume';
+import {centreOfPng, hasSource} from '@/bitmap/io/source';
 import {kindForExt} from '@/files/fileTypes';
 import {readChunks, encodeWavAsync} from '@/sound2/io/wav';
 import type {Score} from '@/sound2/model/types';
@@ -22,6 +25,14 @@ import {anySpriteHasName, sceneHasSpriteName, sceneOfPath, sceneTable} from './s
 type Any = any;
 
 export interface VmProjectOptions {
+    compileUI?: CompileUI;
+    /** 立体造型（造型/<名字>.solid.json）的读写，由编辑器注入（solid/io/costume.ts），这里不直接依赖它。 */
+    solid?: {
+        text: (costume: Any, costumes: Any[]) => string;
+        read: (text: string, costumes: Any[]) => Promise<{parts: Any[]; pictures: Map<string, Any>}>;
+        make: (parts: Any[], pictures: Map<string, Any>, name: string) => Any;
+        write: (targetId: string, costumeId: string, made: {parts: Any[]; pictures: Map<string, Any>}) => void;
+    };
     codec?: MediaCodec;
     schema?: () => Schema;
     canWrite?: () => boolean;
@@ -259,6 +270,19 @@ export const validateSvg = (source: string): void => {
         if (!ref.startsWith('#') && !/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(ref))
             throw new FileError('E_MEDIA', 'SVG contains an external reference');
     }
+};
+
+const readSolid = async (solid: NonNullable<VmProjectOptions['solid']>, text: string, costumes: Any[], path: string): ReturnType<typeof solid.read> => {
+    try { return await solid.read(text, costumes); } catch (error) { throw new FileError('E_SOLID', (error as Error).message, path); }
+};
+
+const prepareSvg = async (source: string, options: VmProjectOptions, existing = false) => {
+    const {svg, design, clear} = parseUI(source, existing);
+    validateSvg(svg);
+    if (design && !options.compileUI) throw new FileError('E_MEDIA', 'UI costumes require the editor SVG compiler');
+    const center = svgCentre(svg);
+    const props = design ? {gandiUI: await options.compileUI!(svg, center, design)} : clear ? {gandiUI: null} : {};
+    return {svg, center, props};
 };
 
 const svgCentre = (source: string): [number, number] => {
@@ -552,9 +576,10 @@ const assertRunnableTarget = (vm: Any, target: Any, path: string): void => {
 /** base64 text of a binary file (what write_file carries for png / wav / mp3) → bytes; a clear error otherwise. */
 const base64Bytes = (content: string, path: string, what: string): Uint8Array => {
     const text = content.replace(/\s+/g, '');
-    if (!text || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text))
-        throw new FileError('E_ENCODING', `${what} content must be base64 (gandi write --file and gandi push encode binary files themselves)`, path);
-    return Uint8Array.from(atob(text), char => char.charCodeAt(0));
+    if (text) {
+        try { return decodeBase64(text); } catch { /* include the asset path below */ }
+    }
+    throw new FileError('E_ENCODING', `${what} content must be base64 (gandi write --file and gandi push encode binary files themselves)`, path);
 };
 const isPng = (bytes: Uint8Array): boolean => bytes.length > 24 && [137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => bytes[i] === byte);
 /** Width and height from the IHDR chunk (always the first chunk of a PNG). */
@@ -591,6 +616,32 @@ export const createVmResource = async (vm: Any, path: string, content: string,
         if (canWrite?.() === false) throw new FileError('E_PERM', 'Project editing is unavailable', path);
     };
     const guard = vmGuard(check, options.commitGuard);
+    const fontFile = /^\/字体\/([^/]+)\.(woff2?|ttf|otf)$/i.exec(path); // @i18n-ignore virtual path
+    if (fontFile) {
+        check();
+        const manager = vm.runtime.fontManager;
+        const label = createdName(path, '/字体/', '.' + fontFile[2], 'font'); // @i18n-ignore virtual path
+        const bytes = base64Bytes(content, path, 'font');
+        const format = fontFile[2].toLowerCase();
+        const header = String.fromCharCode(...bytes.subarray(0, 4));
+        const headers: Record<string, string> = {woff2: 'wOF2', woff: 'wOFF', otf: 'OTTO', ttf: '\x00\x01\x00\x00'};
+        if (bytes.length > 8 * 1024 * 1024 || header !== headers[format]) {
+            throw new FileError('E_MEDIA', 'Invalid font header or font larger than 8 MiB', path);
+        }
+        const prepared = await manager.prepareUI(bytes, format, label).catch(() => {
+            throw new FileError('E_MEDIA', 'Could not load font', path);
+        });
+        guard();
+        if (manager !== vm.runtime.fontManager || manager.hasFont(prepared.family) ||
+            manager.fonts.some((font: Any) => font.uiLabel === label)) {
+            throw new FileError('E_CONFLICT', 'Project changed or font already exists', path);
+        }
+        manager.installUI(prepared);
+        const id = 'font:' + prepared.family;
+        options.commitGuard?.committed(id);
+        vm.runtime.emitProjectChanged?.();
+        return id;
+    }
     const checkTarget = (target: Any): void => {
         check();
         if (!target || currentTarget(vm, target.id) !== target)
@@ -721,28 +772,30 @@ export const createVmResource = async (vm: Any, path: string, content: string,
             name === '_stage_' || name === '_mouse_' || name === '_myself_') {
             throw new FileError('E_CREATE', 'Invalid or duplicate sprite name', path);
         }
-        const svgs: Array<{name: string; svg?: string; pixels?: string; png?: string; bitmapResolution?: number;
+        const svgs: Array<{name: string; svg?: string; pixels?: string; png?: string; solid?: string; bitmapResolution?: number;
             rotationCenterX?: number; rotationCenterY?: number}> = Array.isArray(spec?.costumes) && spec.costumes.length ?
             spec.costumes : [{name: 'costume1', // @i18n-ignore 作品数据里的造型名
                 svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><rect width="20" height="20" fill="#e53935"/></svg>'}];
         const storage = vm.runtime.storage;
-        const costumes = svgs.map((item, index) => {
+        // 有立体造型的角色：每张造型先定好 id，立体造型的贴图才指得到
+        const linked = svgs.some(item => typeof item?.solid === 'string');
+        const costumes: Any[] = await Promise.all(svgs.map(async (item, index): Promise<Any> => {
             const costumeName = String(item?.name ?? `costume${index + 1}`);
             if (/^\d+$/.test(costumeName)) throw new FileError('E_CREATE', `costumes[${index}]: a costume name that is only digits would be read as a costume number`, path);
+            const own = (asset: Any): Any => (linked ? {id: `costume-${index}-${asset.assetId.slice(0, 8)}`, asset} : {});
+            // 贴图齐了再做，见下面
+            if (typeof item?.solid === 'string') return {name: costumeName, solidSource: item.solid};
             // 像素画：和 .pixels.txt 同一种写法，存成位图造型
             if (typeof item?.pixels === 'string') {
-                let stored: ReturnType<typeof toStored>;
-                try {
-                    const {image, meta} = parsePixelText(item.pixels);
-                    stored = toStored(image, meta.scale ?? 1, meta.rotationCenter ?? [image.width / 2, image.height]);
-                } catch (error) {
+                let stored: PixelCostume;
+                try { stored = await costumeOfText(item.pixels); } catch (error) {
                     throw new FileError('E_PIXELS', `costumes[${index}]: ${(error as Error).message}`, path);
                 }
-                const bytes = encodePng(stored.image);
+                const {bytes} = stored;
                 const asset = storage.createAsset(storage.AssetType.ImageBitmap, 'png', bytes, null, true);
                 storage.builtinHelper?._store?.(storage.AssetType.ImageBitmap, 'png', bytes, asset.assetId);
-                return {name: costumeName, bitmapResolution: stored.resolution, dataFormat: 'png', assetId: asset.assetId,
-                    md5ext: `${asset.assetId}.png`, rotationCenterX: stored.rotationCenter[0], rotationCenterY: stored.rotationCenter[1]};
+                return {...own(asset), name: costumeName, bitmapResolution: stored.resolution, dataFormat: 'png', assetId: asset.assetId,
+                    md5ext: `${asset.assetId}.png`, rotationCenterX: stored.centre[0], rotationCenterY: stored.centre[1]};
             }
             // 位图：png 是 base64 的 PNG 字节，旋转中心默认在图的正中
             if (typeof item?.png === 'string') {
@@ -751,21 +804,31 @@ export const createVmResource = async (vm: Any, path: string, content: string,
                 const size = pngSize(bytes);
                 const asset = storage.createAsset(storage.AssetType.ImageBitmap, 'png', bytes, null, true);
                 storage.builtinHelper?._store?.(storage.AssetType.ImageBitmap, 'png', bytes, asset.assetId);
-                const resolution = Number(item.bitmapResolution ?? 1) === 2 ? 2 : 1;
-                return {name: costumeName, bitmapResolution: resolution, dataFormat: 'png', assetId: asset.assetId,
-                    md5ext: `${asset.assetId}.png`, rotationCenterX: Number(item.rotationCenterX ?? size[0] / 2),
-                    rotationCenterY: Number(item.rotationCenterY ?? size[1] / 2)};
+                const centre = await centreOfPng(bytes, size[0], size[1]);
+                const resolution = Number(item.bitmapResolution ?? 1) === 2 || hasSource(bytes) ? 2 : 1;
+                return {...own(asset), name: costumeName, bitmapResolution: resolution, dataFormat: 'png', assetId: asset.assetId,
+                    md5ext: `${asset.assetId}.png`, rotationCenterX: Number(item.rotationCenterX ?? centre?.[0] ?? size[0] / 2),
+                    rotationCenterY: Number(item.rotationCenterY ?? centre?.[1] ?? size[1] / 2)};
             }
-            if (typeof item?.svg !== 'string') throw new FileError('E_CREATE', `costumes[${index}] needs svg (SVG text), pixels (pixel art text) or png (base64 PNG)`, path);
-            validateSvg(item.svg);
-            const bytes = new TextEncoder().encode(item.svg);
+            if (typeof item?.svg !== 'string') throw new FileError('E_CREATE', `costumes[${index}] needs svg (SVG text), pixels (pixel art text), png (base64 PNG) or solid (.solid.json text)`, path);
+            const {svg, center, props} = await prepareSvg(item.svg, options);
+            const bytes = new TextEncoder().encode(svg);
             const asset = storage.createAsset(storage.AssetType.ImageVector, 'svg', bytes, null, true);
             // 按 JSON 加的角色，造型由 VM 按 md5 从存储里取：先放进内置存储，取的时候本地就有
             storage.builtinHelper?._store?.(storage.AssetType.ImageVector, 'svg', bytes, asset.assetId);
-            const [rotationCenterX, rotationCenterY] = svgCentre(item.svg);
-            return {name: costumeName, bitmapResolution: 1, dataFormat: 'svg',
+            const [rotationCenterX, rotationCenterY] = center;
+            return {...own(asset), ...props, name: costumeName, bitmapResolution: 1, dataFormat: 'svg',
                 assetId: asset.assetId, md5ext: `${asset.assetId}.svg`, rotationCenterX, rotationCenterY};
-        });
+        }));
+        for (const [index, item] of costumes.entries()) {
+            if (item.solidSource === undefined) continue;
+            if (!options.solid) throw new FileError('E_CREATE', 'Solid costumes need the editor runtime', path);
+            const made = await readSolid(options.solid, item.solidSource, costumes.filter(one => one.asset), `${path.slice(0, -'sprite.json'.length)}造型/${item.name}.solid.json`); // @i18n-ignore virtual path
+            const {asset, md5, ...costume} = options.solid.make(made.parts, made.pictures, item.name);
+            storage.builtinHelper?._store?.(storage.AssetType.ImageBitmap, 'png', asset.data, asset.assetId);
+            costumes[index] = {...costume, md5ext: md5};
+        }
+        for (const item of costumes) delete item.asset;
         const group = spriteGroupOf(name);
         const sprite = {isStage: false, name: bareSpriteName(name), x: Number(spec?.x ?? 0), y: Number(spec?.y ?? 0),
             size: Number(spec?.size ?? 100), direction: Number(spec?.direction ?? 90), visible: spec?.visible !== false,
@@ -940,7 +1003,7 @@ export const createVmResource = async (vm: Any, path: string, content: string,
         if (!sound.id) throw new FileError('E_MEDIA', 'Sound was not added', path);
         return `sound:${targetId}:${sound.id}`;
     }
-    // 新的位图造型：<角色>/造型/<名字>.png，内容是 base64 的 PNG；旋转中心在图的正中（要指定就用 .pixels.txt）
+    // 新的位图造型：<角色>/造型/<名字>.png，内容是 base64 的 PNG；旋转中心看图层源里记的，没有就在图的正中
     if (path.endsWith('.png')) {
         const orderFile = vmProjectSources(vm).find(file => file.kind === 'order' &&
             path.startsWith(file.path.replace(/\/造型\/order\.json$/, '/造型/'))); // @i18n-ignore virtual path
@@ -955,10 +1018,13 @@ export const createVmResource = async (vm: Any, path: string, content: string,
         if (!isPng(bytes)) throw new FileError('E_MEDIA', 'Expected PNG bytes', path);
         const [width, height] = pngSize(bytes);
         if (!width || !height || width > 8192 || height > 8192) throw new FileError('E_MEDIA', 'PNG dimensions out of range', path);
+        const [centerX, centerY] = await centreOfPng(bytes, width, height) ?? [width / 2, height / 2];
         const storage = vm.runtime.storage;
         const asset = storage.createAsset(storage.AssetType.ImageBitmap, 'png', bytes, null, true);
         const costume = {name, dataFormat: 'png', asset, assetId: asset.assetId, md5: `${asset.assetId}.png`,
-            rotationCenterX: width / 2, rotationCenterY: height / 2, bitmapResolution: 1};
+            rotationCenterX: centerX, rotationCenterY: centerY,
+            // 带图层的图是位图编辑器存的，本来就是两个像素一个单位；写成 1 会被 VM 放大重编，图层就丢了。
+            bitmapResolution: hasSource(bytes) ? 2 : 1};
         const commit = vmGuard(() => {checkTarget(target);
             if (target.getCostumes().some((item: Any) => item.name === name))
                 throw new FileError('E_CONFLICT', 'Costume name was taken during loading', path);
@@ -970,6 +1036,29 @@ export const createVmResource = async (vm: Any, path: string, content: string,
             target.getCostumes().find((item: Any) => item.assetId === asset.assetId && item.name === name);
         if (!created?.id) throw new FileError('E_MEDIA', 'Costume was not added', path);
         return `costume:${targetId}:${created.id}`;
+    }
+    // 新的立体造型：<角色>/造型/<名字>.solid.json，贴图写这个角色别的造型的名字
+    if (path.endsWith('.solid.json') && options.solid) {
+        const orderFile = vmProjectSources(vm).find(file => file.kind === 'order' &&
+            path.startsWith(file.path.replace(/\/造型\/order\.json$/, '/造型/'))); // @i18n-ignore virtual path
+        if (!orderFile) throw new FileError('E_CREATE', 'Create a solid costume under an existing sprite: <sprite>/造型/<name>.solid.json', path); // @i18n-ignore virtual path
+        const targetId = orderFile.id.slice('costume-order:'.length);
+        const target = vm.runtime.scenes?.getTargetInAnyScene?.(targetId) ?? vm.runtime.getTargetById(targetId);
+        if (!target || target.isStage) throw new FileError('E_CREATE', 'Solid costumes belong to sprites, not the stage', path);
+        const name = createdName(path, orderFile.path.slice(0, -'order.json'.length), '.solid.json', 'costume');
+        if (/^\d+$/.test(name)) throw new FileError('E_CREATE', 'A costume name that is only digits would be read as a costume number', path);
+        const taken = (): boolean => target.getCostumes().some((item: Any) => item.name === name);
+        if (taken()) throw duplicateName(vm, path, 'costume', name, ['svg', 'png', 'pixels', 'solid']);
+        const {parts, pictures} = await readSolid(options.solid, content, target.getCostumes(), path);
+        const costume = options.solid.make(parts, pictures, name);
+        const commit = vmGuard(() => {checkTarget(target);
+            if (taken()) throw new FileError('E_CONFLICT', 'Costume name was taken during loading', path);
+        }, options.commitGuard, id => `solid:${targetId}:${id}`);
+        commit();
+        assertRunnableTarget(vm, target, path);
+        await vm.addCostume(costume.md5, costume, targetId, undefined, false, {origin: 'agent', commitGuard: commit});
+        if (!target.getCostumes().includes(costume)) throw new FileError('E_MEDIA', 'Costume was not added', path);
+        return `solid:${targetId}:${costume.id}`;
     }
     // 新的像素画造型：<角色>/造型/<名字>.pixels.txt → 位图造型（PNG）
     if (path.endsWith('.pixels.txt')) {
@@ -987,22 +1076,15 @@ export const createVmResource = async (vm: Any, path: string, content: string,
             throw new FileError('E_CREATE', 'Invalid costume name (names that are only digits are not allowed: "switch costume to 3" would pick the 3rd costume)', path);
         }
         if (target.getCostumes().some((item: Any) => item.name === name)) throw duplicateName(vm, path, 'costume', name, ['svg', 'png', 'pixels']);
-        let parsed: ReturnType<typeof parsePixelText>;
-        try { parsed = parsePixelText(content); } catch (error) {
+        let stored: PixelCostume;
+        try { stored = await costumeOfText(content); } catch (error) {
             throw new FileError('E_PIXELS', (error as Error).message, path);
         }
-        const {image, meta} = parsed;
-        let stored: ReturnType<typeof toStored>;
-        try {
-            stored = toStored(image, meta.scale ?? 1, meta.rotationCenter ?? [image.width / 2, image.height]);
-        } catch (error) {
-            throw new FileError('E_PIXELS', (error as Error).message, path);
-        }
-        const bytes = encodePng(stored.image);
+        const {bytes, meta} = stored;
         const storage = vm.runtime.storage;
         const asset = storage.createAsset(storage.AssetType.ImageBitmap, 'png', bytes, null, true);
         const costume = {name, dataFormat: 'png', asset, assetId: asset.assetId, md5: `${asset.assetId}.png`,
-            rotationCenterX: stored.rotationCenter[0], rotationCenterY: stored.rotationCenter[1],
+            rotationCenterX: stored.centre[0], rotationCenterY: stored.centre[1],
             bitmapResolution: stored.resolution};
         const commit = vmGuard(() => {checkTarget(target);
             if (target.getCostumes().some((item: Any) => item.name === name))
@@ -1039,12 +1121,12 @@ export const createVmResource = async (vm: Any, path: string, content: string,
     try { name = decodeURIComponent(encoded); } catch { throw new FileError('E_CREATE', 'Invalid costume name', path); }
     if (!name || name.length > 64 || /[\/\\\x00-\x1f]/.test(name)) throw new FileError('E_CREATE', 'Invalid costume name', path);
     if (target.getCostumes().some((item: Any) => item.name === name)) throw duplicateName(vm, path, 'costume', name, ['svg', 'png', 'pixels']);
-    validateSvg(content);
+    const {svg, center, props} = await prepareSvg(content, options);
     const storage = vm.runtime.storage;
     const asset = storage.createAsset(storage.AssetType.ImageVector, 'svg',
-        new TextEncoder().encode(content), null, true);
-    const [rotationCenterX, rotationCenterY] = svgCentre(content);
-    const costume = {name, dataFormat: 'svg', asset, assetId: asset.assetId,
+        new TextEncoder().encode(svg), null, true);
+    const [rotationCenterX, rotationCenterY] = center;
+    const costume = {...props, name, dataFormat: 'svg', asset, assetId: asset.assetId,
         md5: `${asset.assetId}.svg`, rotationCenterX, rotationCenterY, bitmapResolution: 1};
     const commit = vmGuard(() => {checkTarget(target);
         if (target.getCostumes().some((item: Any) => item.name === name))
@@ -1062,7 +1144,12 @@ export const createVmResource = async (vm: Any, path: string, content: string,
 
 /** 字符画写回时用的色板，按写出来的资源 id 记（资源换了——别人在画板里改过——就不再沿用） */
 const pixelPalettes = new Map<string, Map<string, string>>();
-const pixelColourCounts = new WeakMap<object, number>();
+/** 读过一次、写不成字符画的造型 → 那一版的资源和原因；换了内容要重新看 */
+const notPixels = new WeakMap<object, {assetId: string; why: string}>();
+const whyNotPixels = (costume: Any): string | null => {
+    const known = notPixels.get(costume);
+    return known && known.assetId === costume.assetId ? known.why : null;
+};
 
 /** Node 里没有 ImageData：VM 只读 width / height / data，给个同形的就行 */
 class ImageDataLike {
@@ -1084,7 +1171,9 @@ const toImageData = (image: {width: number; height: number; data: Uint8ClampedAr
 /** 换一张位图造型的像素（等 VM 真的换完：画板、舞台都拿到新图） */
 const putBitmap = async (vm: Any, target: Any, costume: Any, bitmap: {width: number; height: number; data: Uint8ClampedArray},
     centerX = costume.rotationCenterX, centerY = costume.rotationCenterY,
-    resolution = costume.bitmapResolution || 1, commitGuard?: CommitGuard): Promise<void> => {
+    resolution = costume.bitmapResolution || 1, commitGuard?: CommitGuard,
+    /** 原样存的 PNG：图层在字节里，重新编码会丢。不给就按 bitmap 编一份。 */
+    bytes?: Uint8Array): Promise<void> => {
     if (!bitmap.width || !bitmap.height || bitmap.width > 8192 || bitmap.height > 8192)
         throw new FileError('E_MEDIA', 'Bitmap dimensions out of range');
     if (!vm.runtime.renderer) {
@@ -1094,7 +1183,7 @@ const putBitmap = async (vm: Any, target: Any, costume: Any, bitmap: {width: num
          */
         const storage = vm.runtime.storage;
         const asset = storage.createAsset(storage.AssetType.ImageBitmap, 'png',
-            encodePng({width: bitmap.width, height: bitmap.height, data: bitmap.data}), null, true);
+            bytes ?? encodePng({width: bitmap.width, height: bitmap.height, data: bitmap.data}), null, true);
         commitGuard?.();
         costume.editSeq = (costume.editSeq || 0) + 1;
         costume.loadSeq = (costume.loadSeq || 0) + 1;
@@ -1113,7 +1202,7 @@ const putBitmap = async (vm: Any, target: Any, costume: Any, bitmap: {width: num
         return;
     }
     const pending = vm.updateBitmapById(target.id, costume.id, bitmap, centerX, centerY, resolution,
-        {origin: 'agent', commitGuard});
+        {origin: 'agent', commitGuard, bytes});
     if (!pending?.then) throw new FileError('E_CAS_UNSUPPORTED', 'VM lacks guarded asynchronous bitmap completion');
     await pending;
 };
@@ -1445,6 +1534,13 @@ export const vmProjectSources = (vm: Any, options: VmProjectOptions = {}): FileS
     const codec = options.codec ?? browserMediaCodec;
     const knownIds = (): string[] => [...vmExtensionIds(vm), ...(options.knownExtensionIds?.() ?? [])];
     const sources: FileSource[] = [];
+    for (const font of vm.runtime.fontManager?.fonts ?? []) {
+        if (!font.uiLabel || !font.asset) continue;
+        sources.push({id: 'font:' + font.family, kind: 'font',
+            path: `/字体/${segment(font.uiLabel)}.${font.asset.dataFormat}`, // @i18n-ignore virtual path
+            stamp: () => font.asset.assetId, get: () => data(font.asset),
+            meta: () => ({size: assetLength(font.asset), binary: true})});
+    }
     const guard = (): void => assertOptions(options);
     const scenes: Any[] = vm.getScenes?.() ?? [];
     const items = scenes.length ? scenes : [{id: 'default', name: 'Scene', targets:
@@ -2155,12 +2251,35 @@ export const vmProjectSources = (vm: Any, options: VmProjectOptions = {}): FileS
             for (const costume of target.getCostumes()) {
                 const format = String(costume.dataFormat).toLowerCase();
                 if (format !== 'svg' && format !== 'png') continue;
+                if (costume.solid && options.solid) {
+                    const {solid} = options;
+                    const solidPath = `${prefix}/造型/${segment(costume.name)}~${segment(String(costume.id).slice(0, 6))}.solid.json`; // @i18n-ignore virtual path
+                    sources.push({id: `solid:${target.id}:${costume.id}`, path: solidPath, kind: 'solid',
+                        get: () => solid.text(costume, target.getCostumes()),
+                        stamp: () => JSON.stringify([identity(target), mediaState(costume)]),
+                        checkRemove: plan => {guardTarget(); assertCostumeRemovable(target, solidPath, plan);},
+                        remove: commitGuard => removeCostume(vm, target, costume, solidPath, guardTarget, commitGuard),
+                        put: async (value, commitGuard) => {
+                            guardTarget();
+                            const raw = JSON.stringify(mediaState(costume));
+                            const made = await readSolid(solid, String(value), target.getCostumes(), solidPath);
+                            const commit = vmGuard(() => {guardTarget();
+                                if (!target.getCostumes().includes(costume) || JSON.stringify(mediaState(costume)) !== raw)
+                                    throw new FileError('E_CONFLICT', 'Costume changed');
+                            }, commitGuard);
+                            commit();
+                            solid.write(target.id, costume.id, made);
+                            commit.committed();
+                        }});
+                    continue;
+                }
                 const id = `costume:${target.id}:${costume.id}`;
                 const kind = format as 'svg' | 'png';
                 const costumePath = `${prefix}/造型/${segment(costume.name)}~${segment(String(costume.id).slice(0, 6))}.${format}`; // @i18n-ignore virtual path
                 sources.push({id, path: costumePath,
-                    kind, get: () => kind === 'svg' ? text(costume.asset) : data(costume.asset),
-                    meta: () => ({size: assetLength(costume.asset), binary: kind === 'png'}),
+                    kind, get: () => kind === 'svg' ? uiSource(text(costume.asset), costume.gandiUI) : data(costume.asset),
+                    meta: () => ({size: costume.gandiUI ? new TextEncoder().encode(
+                        uiSource(text(costume.asset), costume.gandiUI)).length : assetLength(costume.asset), binary: kind === 'png'}),
                     stamp: () => JSON.stringify([identity(target), mediaState(costume)]),
                     removalEntity: () => `costume:${target.id}:${costume.id}`,
                     checkRemove: plan => {guardTarget(); assertCostumeRemovable(target, costumePath, plan);},
@@ -2174,10 +2293,9 @@ export const vmProjectSources = (vm: Any, options: VmProjectOptions = {}): FileS
                         }, commitGuard);
                         if (kind === 'svg') {
                             if (typeof value !== 'string') throw new FileError('E_ENCODING', 'Expected SVG text');
-                            validateSvg(value);
-                            const [centerX, centerY] = svgCentre(value);
-                            vm.updateSvgById(target.id, costume.id, value, centerX,
-                                centerY, {origin: 'agent', commitGuard: commit});
+                            const {svg, center, props} = await prepareSvg(value, options, !!costume.gandiUI);
+                            vm.updateSvgById(target.id, costume.id, svg, center[0],
+                                center[1], {...props, origin: 'agent', commitGuard: commit});
                         } else {
                             const assetId = costume.assetId;
                             if (!(value instanceof Uint8Array) || value.length < 24 ||
@@ -2185,10 +2303,11 @@ export const vmProjectSources = (vm: Any, options: VmProjectOptions = {}): FileS
                                 throw new FileError('E_MEDIA', 'Expected PNG bytes');
                             const bitmap = await codec.png(value);
                             guardTarget();
+                            const own = await centreOfPng(value, bitmap.width, bitmap.height);
                             if (costume.assetId !== assetId) throw new FileError('E_CONFLICT',
                                 'Costume changed during decoding; reread it');
-                            await putBitmap(vm, target, costume, bitmap, costume.rotationCenterX, costume.rotationCenterY,
-                                costume.bitmapResolution || 1, commit);
+                            await putBitmap(vm, target, costume, bitmap, own?.[0] ?? costume.rotationCenterX, own?.[1] ?? costume.rotationCenterY,
+                                hasSource(value) ? 2 : costume.bitmapResolution || 1, commit, value);
                         }
                     }});
                 if (kind === 'png') {
@@ -2197,7 +2316,6 @@ export const vmProjectSources = (vm: Any, options: VmProjectOptions = {}): FileS
                      * 走和 .png 同一条路（updateBitmapById），画板、舞台跟着变。颜色太多就只读。
                      */
                     const pixelsPath = `${prefix}/造型/${segment(costume.name)}~${segment(String(costume.id).slice(0, 6))}.pixels.txt`; // @i18n-ignore virtual path
-                    let colourCount = pixelColourCounts.get(costume) ?? 0;
                     sources.push({id: `pixels:${target.id}:${costume.id}`, path: pixelsPath, kind: 'pixels',
                         // Deleting the pixel view deletes the same costume as deleting its .png (also when the view is
                         // read-only because it has too many colours: the delete never needs the pixel text)
@@ -2210,38 +2328,29 @@ export const vmProjectSources = (vm: Any, options: VmProjectOptions = {}): FileS
                         stamp: () => JSON.stringify([identity(target), mediaState(costume),
                             [...(pixelPalettes.get(costume.assetId) ?? [])]]),
                         get: async () => {
-                            const bitmap = await codec.png(data(costume.asset));
-                            // 存着的是放大过的位图（几个像素一格）：还原成一格一个字符
-                            const view = fromStored({width: bitmap.width, height: bitmap.height, data: bitmap.data},
-                                costume.bitmapResolution || 1, [costume.rotationCenterX, costume.rotationCenterY]);
-                            const result = toPixelText(view.image, {rotationCenter: view.rotationCenter, scale: view.scale,
-                                palette: pixelPalettes.get(costume.assetId)});
-                            colourCount = result.colours;
-                            pixelColourCounts.set(costume, colourCount);
-                            return result.text ?? `# ${bitmap.width}×${bitmap.height} pixels, ${result.colours} colours: ` +
-                                `too many for pixel art (max ${MAX_COLOURS}). Read-only; replace the .png instead.\n`;
+                            const {assetId} = costume;
+                            const bytes = data(costume.asset);
+                            const bitmap = await codec.png(bytes);
+                            const result = await textOfCostume(bytes, {width: bitmap.width, height: bitmap.height, data: bitmap.data},
+                                costume.bitmapResolution || 1, [costume.rotationCenterX, costume.rotationCenterY], pixelPalettes.get(assetId));
+                            if (result.text !== null) return result.text;
+                            notPixels.set(costume, {assetId, why: result.why});
+                            return `# ${bitmap.width}×${bitmap.height} pixels, ${result.why}. Read-only; replace the .png instead.\n`;
                         },
-                        canWrite: () => (pixelColourCounts.get(costume) ?? colourCount) <= MAX_COLOURS && options.canWrite?.() !== false,
+                        canWrite: () => !whyNotPixels(costume) && options.canWrite?.() !== false,
                         put: async (value, commitGuard) => {
                             guardTarget();
-                            if (colourCount > MAX_COLOURS) {
-                                throw new FileError('E_READ_ONLY', `This costume has ${colourCount} colours; only pixel art (≤ ${MAX_COLOURS}) is editable as text. Replace the .png instead.`, pixelsPath);
-                            }
-                            let parsed: ReturnType<typeof parsePixelText>;
-                            try { parsed = parsePixelText(String(value)); } catch (error) {
+                            const {assetId} = costume;
+                            const why = whyNotPixels(costume);
+                            if (why) throw new FileError('E_READ_ONLY', `This costume has ${why}. Replace the .png instead.`, pixelsPath);
+                            let stored: PixelCostume;
+                            try { stored = await costumeOfText(String(value)); } catch (error) {
                                 throw new FileError('E_PIXELS', (error as Error).message, pixelsPath);
                             }
-                            const {image, meta} = parsed;
-                            const scale = meta.scale ?? 1;
-                            let stored: ReturnType<typeof toStored>;
-                            try {
-                                stored = toStored(image, scale, meta.rotationCenter ?? [image.width / 2, image.height]);
-                            } catch (error) {
-                                throw new FileError('E_PIXELS', (error as Error).message, pixelsPath);
-                            }
-                            const canonicalView = fromStored(stored.image, stored.resolution, stored.rotationCenter);
-                            const canonical = toPixelText(canonicalView.image, {rotationCenter: canonicalView.rotationCenter,
-                                scale: canonicalView.scale, palette: meta.palette});
+                            const {meta} = stored;
+                            const canonical = await textOfCostume(stored.bytes, stored.image, stored.resolution, stored.centre, meta.palette);
+                            guardTarget();
+                            if (costume.assetId !== assetId) throw new FileError('E_CONFLICT', 'Costume was replaced or changed');
                             if (canonical.text == null) throw new FileError('E_PIXELS', 'Written pixel projection cannot be represented', pixelsPath);
                             const canonicalText = canonical.text;
                             const raw = JSON.stringify(mediaState(costume));
@@ -2253,8 +2362,8 @@ export const vmProjectSources = (vm: Any, options: VmProjectOptions = {}): FileS
                                 if (meta.palette) pixelPalettes.set(costume.assetId, meta.palette);
                                 commitGuard?.committed(undefined, canonicalText);
                             };
-                            await putBitmap(vm, target, costume, toImageData(stored.image), stored.rotationCenter[0],
-                                stored.rotationCenter[1], stored.resolution, commit);
+                            await putBitmap(vm, target, costume, toImageData(stored.image), stored.centre[0], stored.centre[1],
+                                stored.resolution, commit, stored.layers ? stored.bytes : undefined);
                         }});
                 }
             }

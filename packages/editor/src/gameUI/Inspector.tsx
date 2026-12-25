@@ -2,6 +2,8 @@ import {useRef, useState} from 'react';
 import {getLocale, t} from '@/i18n';
 import {CostumePicker, SkinField, type Costume} from './Costumes';
 import {Fonts, type useProjectFonts} from './Fonts';
+import {MotionControls} from './MotionControls';
+import {curveTitle, MotionTuning} from './MotionTuning';
 import {type Row} from './model';
 
 type Props = {
@@ -14,6 +16,27 @@ type Props = {
 
 export const caption = (table: Record<string, string>, key: string) =>
     getLocale() === 'en' ? key.replace(/([A-Z])/g, ' $1') : table[key];
+
+const anchorPoints = [
+    [0, 0], [50, 0], [100, 0],
+    [0, 50], [50, 50], [100, 50],
+    [0, 100], [50, 100], [100, 100]
+] as const;
+
+const AnchorGrid = ({title, x, y, currentX, currentY, set}: {
+    title: string; x: string; y: string; currentX: number; currentY: number;
+    set: (patch: Record<string, number>) => void;
+}) => <div className="gui-anchor-group">
+    <div className="gui-anchor-title">{title}</div>
+    <div className="gui-anchor-grid" role="group" aria-label={title}>
+        {anchorPoints.map(([px, py]) => <button type="button" key={px + ':' + py}
+            className={currentX === px && currentY === py ? 'selected' : ''}
+            aria-label={px + '%, ' + py + '%'} aria-pressed={currentX === px && currentY === py}
+            title={px + '%, ' + py + '%'} onClick={() => set({[x]: px, [y]: py})}>
+            <i />
+        </button>)}
+    </div>
+</div>;
 
 export const Inspector = ({host, stage, rows, node, record, items, change, fonts,
     replay, blocks, open, sample, editable, lists, drafts, editItem}: Props) => {
@@ -31,12 +54,12 @@ export const Inspector = ({host, stage, rows, node, record, items, change, fonts
         const table = schema.options[key];
         const color = ['bg', 'color', 'accent', 'stroke', 'trackColor', 'thumbColor', 'hoverColor', 'pressedColor'].includes(key);
         const suggestions = key === 'bind' ? vars : key === 'list' ? lists :
-            key === 'template' ? rows.filter(r => r.unit === 'component') : null;
+            key === 'template' || key === 'slotContent' ? rows.filter(r => r.unit === 'component') : null;
         return <label key={key} title={key}>
             <span>{label}</span>
             {table ? <select value={value} onChange={e => set(e.target.value)}>
                 {Object.keys(table).filter(k => key !== 'layout' || p.kind !== 'list' || ['column', 'grid'].includes(k))
-                    .map(k => <option key={k} value={k}>{caption(table, k)}</option>)}
+                    .map(k => <option key={k} value={k}>{key === 'easing' ? curveTitle(schema, k) : caption(table, k)}</option>)}
             </select> : typeof value === 'boolean' ?
                 <input type="checkbox" checked={value} onChange={e => set(e.target.checked)} /> :
                 <div className="gui-value">
@@ -145,21 +168,27 @@ export const Inspector = ({host, stage, rows, node, record, items, change, fonts
             <summary>{t('位置与尺寸')}</summary>
             {fields('x y width height fit scale rotation')}
             <details><summary>{t('锚点与偏移')}</summary>
+                <p className="gui-anchor-help">{t('锚点决定父容器上的参照位置，轴心决定控件自身对齐的点。')}</p>
+                <AnchorGrid title={t('父容器锚点')} x="anchorX" y="anchorY"
+                    currentX={p.anchorX} currentY={p.anchorY}
+                    set={patch => change(patch)} />
+                <AnchorGrid title={t('控件轴心')} x="pivotX" y="pivotY"
+                    currentX={p.pivotX} currentY={p.pivotY}
+                    set={patch => change(patch)} />
                 {fields('anchorX anchorY pivotX pivotY dx dy')}
             </details>
         </details>
         {p.kind !== 'list' && <details open={record?.unit !== 'window' && ['group', 'panel', 'scroll'].includes(p.kind)}>
             <summary>{t('布局')}</summary>
             {fields('layout padding gap columns orbit clip scroll slot')}
-            {fields('maxWidth maxHeight reflow parameter')}
+            {fields('maxWidth maxHeight reflow parameter slotContent')}
             {p.layout === 'path' && fields('pathPoints')}
             {p.kind === 'scroll' && fields('inertia')}
         </details>}
         <details open={record?.unit === 'window' || !!p.duration}>
             <summary>{t('入场动画')}</summary>
             {fields('entrance duration easing backdropBlur')}
-            {p.easing === 'back' && control('spring')}
-            {p.easing === 'elastic' && fields('frequency damping')}
+            <MotionTuning mode={p.easing} schema={schema} spec={p} change={change}/>
             <svg className="gui-curve" viewBox="0 0 200 72">
                 <path d="M0 28H200" stroke="currentColor" opacity=".3" strokeDasharray="3 3" />
                 <polyline stroke="var(--g-accent)" strokeWidth="2" fill="none"
@@ -167,9 +196,15 @@ export const Inspector = ({host, stage, rows, node, record, items, change, fonts
             </svg>
             <button className="gui-wide" disabled={!p.duration} onClick={replay}>{t('播放动效')}</button>
         </details>
+        <MotionControls key={p.name} source={rows} value={p.motion} schema={schema} change={motion => change({motion})}
+            preview={() => {
+                const ui = host.preview(stage, rows, rows.find(r => r.name === node.instance)?.parent || '');
+                const view = ui.get(p.name) ? ui : host.preview(stage, rows, node.instance || p.name);
+                return {ui: view, node: view.get(p.name)};
+            }}/>
         <details open={track || p.kind === 'input'}>
             <summary>{t('数据与交互')}</summary>
-            {fields('value min max step bind writable enabled hit draggable follow data')}
+            {fields('value min max step bind writable enabled hit draggable dropTarget state follow data')}
         </details>
         {editable && windows.length > 0 && <details open>
             <summary>{t('点击事件')}</summary>

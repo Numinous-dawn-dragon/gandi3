@@ -1,5 +1,38 @@
-<svg width="600" height="372" viewBox="0 0 600 372" xmlns="http://www.w3.org/2000/svg"><title>input</title>
-<rect width="600" height="372" fill="#14202e"/>
-<g transform="translate(150 66) scale(7.5)"><path d="M12 12h16c4.4 0 7.4 3.6 8 8l1 6.5c.5 3.3-3.6 5.3-6 3L27 26H13l-4 3.5c-2.4 2.3-6.5.3-6-3L4 20c.6-4.4 3.6-8 8-8z" fill="#3f8ee6"/><g fill="#e8f2ff"><rect x="10" y="17" width="2.6" height="8" rx="1"/><rect x="7.3" y="19.7" width="8" height="2.6" rx="1"/><circle cx="27" cy="18" r="1.9"/><circle cx="30.6" cy="21.6" r="1.9"/><circle cx="23.4" cy="21.6" r="1.9"/><circle cx="27" cy="25.2" r="1.9"/></g></g>
-<g fill="none" stroke="#3f8ee6" stroke-opacity=".45" stroke-width="3"><rect x="60" y="292" width="44" height="44" rx="8"/><rect x="112" y="292" width="44" height="44" rx="8"/><rect x="164" y="292" width="44" height="44" rx="8"/><rect x="392" y="292" width="148" height="44" rx="8"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="372" viewBox="0 0 600 372">
+  <title>input-cover</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4DB2F8"/>
+      <stop offset="1" stop-color="#2459BD"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D3E4FB"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="372" fill="url(#bg)"/>
+  <circle cx="500" cy="60" r="170" fill="#FFFFFF" opacity=".07"/>
+  <circle cx="90" cy="340" r="140" fill="#000000" opacity=".1"/>
+  <ellipse cx="300" cy="312" rx="170" ry="11" fill="#143A86" opacity=".32"/>
+  <g transform="rotate(-6 300 180)">
+    <path d="M186 108Q190 78 222 78H242Q258 78 258 108ZM342 108Q342 78 358 78H378Q410 78 414 108Z" fill="#1F4A94"/>
+    <path d="M212 96H388C432 96 456 126 465 168L480 240C488 284 442 304 414 272L382 236H218L186 272C158 304 112 284 120 240L135 168C144 126 168 96 212 96Z" fill="#9DBEEA" transform="translate(0 8)"/>
+    <path d="M212 96H388C432 96 456 126 465 168L480 240C488 284 442 304 414 272L382 236H218L186 272C158 304 112 284 120 240L135 168C144 126 168 96 212 96Z" fill="url(#body)"/>
+    <path d="M196 126H216V146H236V166H216V186H196V166H176V146H196Z" fill="#1F4A94" stroke="#1F4A94" stroke-width="8" stroke-linejoin="round"/>
+    <circle cx="394" cy="128" r="14" fill="#FFC94D"/>
+    <circle cx="422" cy="156" r="14" fill="#FF6F7D"/>
+    <circle cx="394" cy="184" r="14" fill="#4CD6AC"/>
+    <circle cx="366" cy="156" r="14" fill="#4F9BF5"/>
+    <circle cx="256" cy="204" r="23" fill="#1F4A94"/>
+    <circle cx="256" cy="201" r="15" fill="#4A7CCB"/>
+    <circle cx="344" cy="204" r="23" fill="#1F4A94"/>
+    <circle cx="344" cy="201" r="15" fill="#4A7CCB"/>
+    <rect x="282" y="122" width="36" height="12" rx="6" fill="#A9C6EE"/>
+  </g>
+  <g transform="rotate(8 424 266)">
+    <rect x="378" y="224" width="92" height="92" rx="20" fill="#C98A12"/>
+    <rect x="378" y="216" width="92" height="88" rx="20" fill="#F5B430"/>
+    <rect x="388" y="220" width="72" height="68" rx="15" fill="#FFD567"/>
+    <path d="M424 272V238M409 252L424 237L439 252" fill="none" stroke="#7A4E00" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
 </svg>

@@ -1,3 +1,4 @@
+import type {IncomingMessage, ServerResponse} from 'node:http';
 import {defineConfig, type BuildOptions, type PluginOption, type ProxyOptions} from 'vite';
 import react from '@vitejs/plugin-react';
 import {webpackLoaderCompat, webpackLoaderCompatEsbuild} from './vite-plugin-webpack-loaders';
@@ -6,6 +7,7 @@ import {uiScale} from './vite-plugin-ui-scale';
 import path from 'node:path';
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -16,6 +18,8 @@ const pkg = (...p: string[]) => path.resolve(here, '..', ...p);
 // installed copies, so changing them shows up here without a publish.
 const VM = pkg('vm');
 const RENDER = pkg('render');
+// pnpm serves Monaco's CSS font from its resolved package, outside the editor root.
+const CODICON = createRequire(import.meta.url).resolve('monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.ttf');
 /*
  * GANDI_BLOCKS_DIR 指到别处就用别处的积木库产物。
  *
@@ -144,6 +148,24 @@ const copyPublic = (outDir: string, dirs: string[]) => ({
     }
 });
 
+/** 开发时从 models/ 直接给出智能识别的模型（scripts/fetch-models.mjs 下载），构建不带它。 */
+const serveModels = () => ({
+    name: 'gandi-models',
+    apply: 'serve' as const,
+    configureServer(server: {middlewares: {use: (at: string, fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void}}) {
+        server.middlewares.use('/models/', (req, res, next) => {
+            const file = path.join(here, 'models', path.basename((req.url ?? '').split('?')[0]));
+            if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
+                next();
+                return;
+            }
+            const type = {'.js': 'text/javascript', '.wasm': 'application/wasm'}[path.extname(file)] ?? 'application/octet-stream';
+            res.writeHead(200, {'Content-Type': type, 'Content-Length': fs.statSync(file).size, 'Cache-Control': 'no-cache'});
+            fs.createReadStream(file).pipe(res);
+        });
+    }
+});
+
 export interface EditorViteOptions {
     /** 替换编辑器的宿主启动模块（例如桌面壳注入 window.GandiEditorHost）。 */
     hostBootstrapPath?: string;
@@ -252,6 +274,7 @@ export const createEditorViteConfig = (options: EditorViteOptions = {}) => defin
             webpackLoaderCompat(), react(), copyBlocks(resolvedOutDir),
             ...(mode === 'embed' ? [copyPublic(EMBED_OUT, EMBED_PUBLIC)] : []),
             ...(options.extraPlugins ?? []),
+            serveModels(),
             engineStaleWarning([VM, RENDER])
         ],
         ...(mode === 'embed' ? {base: './', publicDir: false as const} : {}),
@@ -321,7 +344,7 @@ export const createEditorViteConfig = (options: EditorViteOptions = {}) => defin
             ...(options.proxy ? {proxy: options.proxy} : {}),
             fs: {
                 // Reading source out of the other workspace packages.
-                allow: [here, VM, RENDER, BLOCKS, ...(options.extraFsAllow ?? [])]
+                allow: [here, VM, RENDER, BLOCKS, CODICON, ...(options.extraFsAllow ?? [])]
             }
         },
         // Workers are started with {type: 'module'}, and the agent sandbox worker
@@ -332,7 +355,8 @@ export const createEditorViteConfig = (options: EditorViteOptions = {}) => defin
         },
         build: {
             target: 'es2020',
-            sourcemap: true,
+            sourcemap: mode !== 'cli',
+            ...(mode === 'cli' ? {reportCompressedSize: false} : {}),
             outDir: resolvedOutDir,
             ...(options.outDir && mode !== 'embed' ? {emptyOutDir: true} : {}),
             // runner.html：AI 的后台舞台（同源 iframe 里的一台独立 VM），见 src/runner/main.ts

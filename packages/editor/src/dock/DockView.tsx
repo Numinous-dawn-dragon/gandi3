@@ -1,4 +1,5 @@
-import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
+import {LuChevronDown, LuChevronRight} from 'react-icons/lu';
 import {onUiScale, uiPx, uiScale} from '@/ui/uiScale';
 import {DockGroup, DockNode, DockSplit, PanelId, isGroup} from './model';
 import {useDock, usePanelDef} from './DockContext';
@@ -7,6 +8,7 @@ import {useMaximiseMotion} from './maximiseMotion';
 import PanelBoundary from './PanelBoundary';
 import {presentFloat} from './floatContext';
 import {dockedStageMode, setDockedStageOverride, useDockedStageVersion} from './dockedStage';
+import {PaletteRoom, paletteRoom, showPalette, usePaletteChoice} from './paletteRoom';
 import {useSettings} from '@/settings';
 import {useFollowView} from '@/files/followView';
 import {comboFor, matchMouse} from '@/ui/keymap';
@@ -203,7 +205,11 @@ const minHeightOf = (node: DockNode, dock: PanelSizes): number => {
         : kids.reduce((most, one) => Math.max(most, one), 0);
 };
 
-const TabStrip: React.FC<{group: DockGroup}> = ({group}) => {
+const TabStrip: React.FC<{
+    group: DockGroup;
+    /** 这一组是积木栏、此刻可以让位：点标题展开 / 收起。 */
+    room: PaletteRoom | null;
+}> = ({group, room}) => {
     /** 上一下按在哪个页签、什么时候 —— 自己数双击，见下面 onMouseDown。 */
     const lastTap = useRef<{id: PanelId; at: number} | null>(null);
     const dock = useDock();
@@ -313,6 +319,13 @@ const TabStrip: React.FC<{group: DockGroup}> = ({group}) => {
                               * 绑成中键 / 右键也该算数，所以自己数两下。见 ui/keymap 的
                               * MOUSE_ACTIONS。
                               */
+                            title={room ? (room.given ? t('展开积木栏') : t('收起积木栏')) : undefined}
+                            aria-expanded={room ? !room.given : undefined}
+                            onClick={() => {
+                                if (room && !dragged.current) {
+                                    showPalette(room.kind, room.given);
+                                }
+                            }}
                             onContextMenu={e => {
                                 if (e.defaultPrevented) {
                                     return;
@@ -357,6 +370,7 @@ const TabStrip: React.FC<{group: DockGroup}> = ({group}) => {
                                 }
                             }}
                         >
+                            {room ? <span className="dock-tab-icon">{room.given ? <LuChevronRight size={13} /> : <LuChevronDown size={13} />}</span> : null}
                             {def?.icon ? <span className="dock-tab-icon">{def.icon}</span> : null}
                             <span className="dock-tab-title">{def?.title ?? id}</span>
                             <button
@@ -454,9 +468,42 @@ const ParkedChips: React.FC<{group: DockGroup}> = ({group}) => {
     );
 };
 
+/**
+ * 编辑区的内容伸到积木栏那边去，伸多远现场量：两组之间隔着缝和分隔条，宽度又会被拖动、被最小宽度撑开。
+ * 直接写 CSS 变量，不走 state：拖分隔条时每一下都要跟上。
+ */
+const useReach = (host: React.RefObject<HTMLDivElement>, room: PaletteRoom | null): void => {
+    const palette = room?.palette;
+    const side = room?.side;
+    useLayoutEffect(() => {
+        const mine = host.current;
+        const other = palette ? document.querySelector<HTMLElement>(`.dock-group[data-group-id="${CSS.escape(palette)}"]`) : null;
+        if (!mine || !other) {
+            return undefined;
+        }
+        const measure = (): void => {
+            const [a, b] = [mine.getBoundingClientRect(), other.getBoundingClientRect()];
+            const reach = side === 'left' ? a.left - b.left : b.right - a.right;
+            // 两组的边框一样宽，正好抵消。
+            mine.style.setProperty('--dock-reach', `${Math.max(0, reach)}px`);
+        };
+        measure();
+        const watch = new ResizeObserver(measure);
+        watch.observe(mine);
+        watch.observe(other);
+        return () => watch.disconnect();
+    }, [host, palette, side]);
+};
+
 const GroupView: React.FC<{group: DockGroup}> = ({group}) => {
     const dock = useDock();
     useFollowView();
+    usePaletteChoice();
+    const host = useRef<HTMLDivElement>(null);
+    const room = paletteRoom(dock.layout);
+    const isPalette = room?.palette === group.id;
+    const reaching = room?.given && room.editor === group.id ? room : null;
+    useReach(host, reaching);
     const target = dock.dropTarget;
     // Where this group would take the drop, if the drop landed here.
     const here = target?.kind === 'group' && target.groupId === group.id ? target : null;
@@ -473,20 +520,22 @@ const GroupView: React.FC<{group: DockGroup}> = ({group}) => {
     const from = dock.drag?.panels.some(id => group.panels.includes(id));
     /*
      * 布局锁着时，只有一页的组不要标签条（CSS 按 is-bare 收掉）。标签条上挂着收起的
-     * 浮窗胶囊时留着 —— 那是把舞台拿回来的入口。
+     * 浮窗胶囊时留着 —— 那是把舞台拿回来的入口。让位的积木栏也留着，点它才能展开。
      */
-    const bare = group.panels.length === 1 && !dock.layout.floating.some(w => {
+    const bare = group.panels.length === 1 && !(isPalette && room.given) && !dock.layout.floating.some(w => {
         const shown = presentFloat(dock.layout, w);
         return shown.mode === 'hidden' && shown.context?.groupId === group.id;
     });
 
     return (
         <div
-            className={`dock-group${bare ? ' is-bare' : ''}${
+            ref={host}
+            className={`dock-group${bare ? ' is-bare' : ''}${isPalette && room.given ? ` is-given is-${room.side}` : ''}${
+                reaching ? ` is-reaching is-${reaching.side}` : ''}${
                 dock.drag?.source.kind === 'tab' && !from ? ' is-dock-target' : ''}`}
             data-group-id={group.id}
         >
-            <TabStrip group={group} />
+            <TabStrip group={group} room={isPalette ? room : null} />
             <div className="dock-content">
                 {group.panels.map(id => (
                     <PanelBody key={id} id={id} visible={id === group.active} />
@@ -513,7 +562,9 @@ const Divider: React.FC<{
     index: number;
     containerRef: React.RefObject<HTMLDivElement>;
     factors?: readonly number[];
-}> = ({split, index, containerRef, factors}) => {
+    /** 积木栏让位了，这条分隔条只剩标题那一段。 */
+    short?: boolean;
+}> = ({split, index, containerRef, factors, short}) => {
     const dock = useDock();
     const [dragging, setDragging] = useState(false);
 
@@ -594,7 +645,7 @@ const Divider: React.FC<{
 
     return (
         <div
-            className={`dock-divider is-${split.direction}${dragging ? ' is-dragging' : ''}`}
+            className={`dock-divider is-${split.direction}${dragging ? ' is-dragging' : ''}${short ? ' is-short' : ''}`}
             onPointerDown={e => {
                 e.preventDefault();
                 setDragging(true);
@@ -609,6 +660,9 @@ const SplitView: React.FC<{split: DockSplit}> = ({split}) => {
     useSyncExternalStore(onUiScale, uiScale);
     const {dockedStageAutoFit, dockedStageCollapseSide} = useSettings();
     useDockedStageVersion();
+    useFollowView();
+    usePaletteChoice();
+    const room = paletteRoom(dock.layout);
     // 先算完这一排每格的自动缩放系数与原始 flex-grow，再把总和归一化到 100：
     // CSS Flexbox 规定当所有子项 flex-grow 之和 < 1 时，剩余空间只按总和比例分配，
     // 剩下 (1 - sum) 会留成空白黑洞（#675：竖屏下舞台缩小/收起后角色栏不撑满右侧）。
@@ -628,7 +682,8 @@ const SplitView: React.FC<{split: DockSplit}> = ({split}) => {
             {cells.map(({child, auto, parked, sideParked, rawGrow}, i) => (
                 <React.Fragment key={child.id}>
                     {i > 0 && !cells[i - 1].sideParked && !sideParked ? (
-                        <Divider split={split} index={i - 1} containerRef={ref} factors={factors} />
+                        <Divider split={split} index={i - 1} containerRef={ref} factors={factors}
+                            short={room?.given && room.split === split.id && room.divider === i - 1} />
                     ) : null}
                     <div
                         className={`dock-cell${parked ? ' is-stage-parked' : ''}${sideParked ? ' is-side-parked' : ''}${auto.mode === 'mini' ? ' is-stage-mini' : ''}`}

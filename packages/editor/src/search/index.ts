@@ -6,6 +6,7 @@ import {getScenesSnapshot} from '@/scenes/useScenes';
 import {matchQuery, tokenize} from './match';
 import {t as i18nT, tm} from '@/i18n';
 import {displayName} from '@/vm/displayName';
+import {variantText, visibleWords} from '@/blocks/variantSearch';
 
 /**
  * 全局搜索的索引与匹配。
@@ -130,8 +131,8 @@ const VARIABLE_KIND: Record<string, HitKind> = {'': 'variable', list: 'list', br
  * 按当前语言翻好、写进给积木库的 JSON（message0 … 里 %1 %2 是参数），这里反过来读：
  * %n 换成参数名，图标和分隔符那种没名字的参数去掉，多行（带分支的）拼成一行。
  */
-const extensionTemplates = (): Map<string, {text: string; category: string}> => {
-    const map = new Map<string, {text: string; category: string}>();
+const extensionTemplates = () => {
+    const map = new Map<string, {text: string; category: string; original?: string}>();
     const runtime = (engine.vm as Any)?.runtime;
     for (const cat of (runtime?._blockInfo ?? []) as Any[]) {
         const category = String(cat?.name ?? cat?.id ?? '');
@@ -141,17 +142,19 @@ const extensionTemplates = (): Map<string, {text: string; category: string}> => 
                 continue;
             }
             const lines: string[] = [];
+            const variant = variantText(entry.info?.opcode, entry.info?.variantGroup, entry.info?.variantText);
             for (let n = 0; json[`message${n}`] !== undefined; n++) {
                 const args: Any[] = json[`args${n}`] ?? [];
                 const line = String(json[`message${n}`]).replace(/%(\d+)/g, (_, k) => {
                     const arg = args[Number(k) - 1];
+                    if (variant && arg?.name === 'VARIANT') return variant.label;
                     return arg?.name ? `{${arg.name}}` : '';
                 });
                 lines.push(line.trim());
             }
             const text = lines.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
             if (text) {
-                map.set(String(json.type), {text, category});
+                map.set(String(json.type), {text, category, original: variant && visibleWords(entry.info.text)});
             }
         }
     }
@@ -343,7 +346,7 @@ const build = (): Hit[] => {
             }
             const fileId = resolveBlockPage(targetId, id) ?? undefined;
             // 全名也放进副文字：主文字里的长名字是截过的，搜全名照样要命中。
-            const sub = [known ? `${known.category} ${opcode}` : opcode, ...names, ...literals].join(' ');
+            const sub = [known ? `${known.category} ${opcode}` : opcode, known?.original, ...names, ...literals].filter(Boolean).join(' ');
             hits.push({
                 ...base, kind: 'block', key: `block:${targetId}:${id}`,
                 text, sub, blockId: id, opcode,

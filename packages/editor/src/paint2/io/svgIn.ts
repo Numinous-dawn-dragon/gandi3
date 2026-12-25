@@ -761,13 +761,24 @@ const BLENDS = new Set<string>([
     'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'
 ]);
 
+/** 作图软件自动起的 id（path1234、svg_3、Layer_1），当名字没有意义。 */
+const AUTO_ID = /^(?:svg|g|path|rect|circle|ellipse|line|poly(?:gon|line)|text|tspan|image|use|layer|group|xmlid)?[-_]*[\d_-]*$/i;
+
+/** 图层名：画板自己写的，或者外面的 SVG 给元素起的 id、Inkscape 的图层名。 */
+const nameOf = (el: Element): {name?: string} => {
+    const own = el.getAttribute('data-p2-name');
+    // 画板存过的元素没有名字就是没起过，不拿 id 顶。
+    const name = own ?? (el.hasAttribute('data-p2-id') ? '' : el.getAttribute('inkscape:label') ?? el.getAttribute('id') ?? '');
+    return own || (name && !AUTO_ID.test(name)) ? {name: name.slice(0, 200)} : {};
+};
+
 /** 同上，效果的种类。 */
 const EFFECTS = new Set<string>([
     'dropShadow', 'innerShadow', 'layerBlur', 'backgroundBlur'
 ]);
 
 /**
- * 这个元素的「外观」—— 混合模式和效果。
+ * 这个元素的名字和「外观」—— 混合模式和效果。
  *
  * 混合模式从 `mix-blend-mode` 读，别的工具导出的文件也认。效果读我们自己写的
  * `data-p2-fx`（见 svgOut 的 fxAttr）：滤镜反解不回参数，而这里要的正是参数。
@@ -776,8 +787,8 @@ const EFFECTS = new Set<string>([
  *
  * 属性坏了就当没有：这是别人可以随便改的一串文本，不该让整张造型打不开。
  */
-const lookOf = (el: Element): {blend?: BlendMode; effects?: Effect[]} => {
-    const out: {blend?: BlendMode; effects?: Effect[]} = {};
+const lookOf = (el: Element): {name?: string; blend?: BlendMode; effects?: Effect[]} => {
+    const out: {name?: string; blend?: BlendMode; effects?: Effect[]} = nameOf(el);
 
     const blend = styleOf(el, 'mix-blend-mode');
     if (blend && blend !== 'normal' && BLENDS.has(blend)) {
@@ -1174,7 +1185,7 @@ const unwrap = (nodes: SceneNode[]): SceneNode[] => nodes.map(node => {
     while (current.kind === 'group' && bare.has(current.id) && !current.clip &&
         current.children.length === 1) {
         const only: SceneNode = current.children[0];
-        current = {...only, transform: compose(current.transform, only.transform)} as SceneNode;
+        current = {...only, name: only.name ?? current.name, transform: compose(current.transform, only.transform)} as SceneNode;
     }
     return current;
 });

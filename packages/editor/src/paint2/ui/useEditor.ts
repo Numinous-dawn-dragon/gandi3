@@ -19,16 +19,6 @@ import {
     AnchorSnapTargets, Guide, SnapTargets, SpacingGuide, anchorSnapTargets, gridStep, snapAnchor, snapBox, snapPoint,
     snapTargets
 } from '../model/snap';
-import {
-    BrushMode, Region, clearRegion, cropToRegion, cutRegion, floodFill, invertRegion, lineOn,
-    rectRegion, regionBounds, regionEmpty, pixelate, regionHas, sampleAt, shapeOn, stampPiece,
-    toCanvas, translateRegion, wandRegion, withPixels
-} from '../model/raster';
-import {
-    PixelFrame, ScaleHandle, frameHas, frameMatrix, frameOf, opaqueBounds, resamplePiece, rotateFrame,
-    sameFrame, scaleFrame, transformRegion
-} from '../model/pixelTransform';
-import {StrokePoint, StrokeSession} from '../model/brush';
 
 /**
  * 用户点过「完成编辑」主动退出像素模式的造型（按 sheet 记）。
@@ -36,10 +26,8 @@ import {StrokePoint, StrokeSession} from '../model/brush';
  * 双击位图重新进像素模式时会清除该记录。
  */
 const exitedPixelSheets = new Set<string>();
-import {forgetMips} from '../render/render';
 import {
-    IDENTITY, Mat, Rect, Vec, apply, compose, distance, invert, rect, rectFrom, rectGrow, rectTransform,
-    rotation, scaleOf, scaling, translation, vec
+    IDENTITY, Mat, Rect, Vec, apply, compose, distance, invert, rect, rectFrom, rectGrow, scaling, translation, vec
 } from '../model/geom';
 import {hitAnchors, hitBand, hitBandTouching, hitOutline, hitPaint, hitTest} from '../model/hit';
 import {
@@ -58,7 +46,7 @@ import {editCursor, penCursor} from './penCursor';
 import {
     HandleId, applyToSelection, moveSelection, rotateMatrix, scaleMatrix, selectionBounds, selectionGeometryBounds, scaleSelection
 } from '../model/transform';
-import {handleAt, handleCursor as cursorForHandle, pixelFrameHandleAt, pixelFrameHandles} from '../render/overlay';
+import {handleAt, handleCursor as cursorForHandle} from '../render/overlay';
 import {
     GradKey, GradientTarget, dragGradient, gradientCursor, gradientHandleAt, gradientPoint,
     gradientRig
@@ -69,7 +57,7 @@ import {Station, sendCrossEditorPaintDrop, stationAtEvent} from './transfer';
 import {elementsAtScreenPoint} from '@/dock/tearOffBridge';
 import {type DragGhostImage, hideDragGhost, isDragGhostSupported, showDragGhostImage} from '@/dock/dragGhost';
 import {setCopiedShapes} from './editorSync';
-import {Swap, swapDoc, swapPixels} from '../model/replaceColour';
+import {Swap, swapDoc} from '../model/replaceColour';
 import {bandTouching, useSnapping} from './canvasPrefs';
 import {getSettings} from '@/settings';
 import {createStarSpec} from '../model/starShape';
@@ -170,68 +158,6 @@ const DEFAULT_STYLE: Style = {
     font: 'Noto Sans',
     size: 32
 };
-
-/** 位图模式里手上拿的是什么。 */
-export type BitmapTool =
-    /* 选区：矩形、套索、按颜色。 */
-    | 'marquee' | 'lasso' | 'wand'
-    /* 绘制。 */
-    | 'brush' | 'pencil' | 'eraser' | 'fill'
-    /* 形状。 */
-    | 'line' | 'rect' | 'ellipse'
-    /* 其它。 */
-    | 'pick' | 'move';
-
-/** 位图模式的画笔状态。 */
-export interface BrushState {
-    /** 前景色：画笔、铅笔、油漆桶、形状的填充。 */
-    colour: string;
-    /** 背景色：形状的描边色；X 键和前景互换。 */
-    back: string;
-    size: number;
-    /** 铅笔的粗细，1..8，和画笔分开记 —— 两个工具的常用粗细差一个数量级。 */
-    pencilSize: number;
-    mode: BrushMode;
-    tool: BitmapTool;
-    /** 硬边(像素画),坐标取整、不抗锯齿。 */
-    hard: boolean;
-    /** 0..1 不透明度。 */
-    opacity: number;
-    /** 0..1 画笔硬度：笔尖实心部分占的比例。 */
-    hardness: number;
-    /** 0..1 稳定器强度。 */
-    smoothing: number;
-    /** 压感笔的压力影响粗细。 */
-    pressure: boolean;
-    /** 油漆桶和魔棒的容差，0..255。 */
-    tolerance: number;
-    /** 油漆桶和魔棒：只选连通的一片，还是整张图里颜色接近的都算。 */
-    contiguous: boolean;
-    /** 形状：只描边、只填充、两样都要。 */
-    shape: 'stroke' | 'fill' | 'both';
-    /** 形状和直线的线宽。 */
-    strokeWidth: number;
-}
-
-export const DEFAULT_BRUSH: BrushState = {
-    colour: '#000000', back: '#ffffff', size: 8, pencilSize: 1, mode: 'paint', tool: 'brush',
-    hard: false, opacity: 1, hardness: 0.8, smoothing: 0, pressure: true,
-    tolerance: 24, contiguous: true, shape: 'stroke', strokeWidth: 4
-};
-
-/** 形状工具正拉着的那个形状，抬手前只画在覆盖层上。 */
-export interface ShapePreview {
-    id: NodeId;
-    kind: 'rect' | 'ellipse' | 'line';
-    from: Vec;
-    to: Vec;
-    fill: boolean;
-    stroke: boolean;
-    colour: string;
-    strokeColour: string;
-    width: number;
-    opacity: number;
-}
 
 /** 撤销栈的一格；pen / lone 见 penStep。 */
 type Step = {doc: Doc; selection: NodeId[]; pen?: PenTip | null; lone?: string};
@@ -435,52 +361,12 @@ type Drag =
     | {kind: 'bend'; id: NodeId; sub: number; index: number; t: number; from: Vec; base: Doc; moved: boolean}
     /* 矢量的画笔 / 橡皮：先攒点，抬手才成形、落到文档上。 */
     | {kind: 'paint'; erase: boolean}
-    /* 位图模式里的一笔：整笔由 brush.ts 的会话管着。 */
-    | {kind: 'dab'; session: StrokeSession}
-    /* 位图模式里拉一个形状，抬手才落到像素上。`to` 是最近一次算好的终点（约束已经套过）。 */
-    | {kind: 'dabShape'; from: Vec; shape: 'rect' | 'ellipse' | 'line'; to: Vec | null}
     /* 拉一块新的空白位图区域。 */
     | {kind: 'bitmapArea'; from: Vec}
-    /* 圈一块选区，坐标是像素坐标。 */
-    | {kind: 'marquee'; from: Vec; lasso: boolean; points: Vec[]}
     /* 拖画布上的渐变控制器。startFill 是按下那一刻的那层填充：每一次移动都从它
        算起，而不是在上一帧的结果上再改一次 —— 叠着改的话拖回原处不会回到原样。 */
     | {kind: 'grad'; target: GradientTarget; key: GradKey; base: Doc; box: Rect;
-        matrix: Mat; startFill: GradientFill; start: Vec; moved: boolean}
-    /* 拖动抠出来的那一块。`whole` 是「没有选区、搬的是整张图」：抬手就落下。 */
-    | {kind: 'floatMove'; from: Vec; start: Vec; region0: Region; whole?: boolean}
-    /* 位图自由变换里的一次拖动：挪框、拉手柄、转。`start` 是按下那一刻的框，每一帧都从它算。 */
-    | {kind: 'pixelXform'; mode: 'move' | 'rotate' | ScaleHandle; from: Vec; start: PixelFrame; moved: boolean};
-
-/**
- * 自由变换的画面：底图上叠一层「原始那块按框采样」的结果。预览和应用走同一个
- * 函数，看到什么落下就是什么。
- */
-const paintXform = (
-    into: CanvasRenderingContext2D, base: HTMLCanvasElement, piece: ImageData,
-    frame: PixelFrame, smooth: boolean
-): void => {
-    into.drawImage(base, 0, 0);
-    const out = resamplePiece(piece, frameMatrix(frame), smooth, base.width, base.height);
-    if (!out) {
-        return;
-    }
-    // putImageData 是整块替换，不跟底下混合；先放进一张小画布再画上去。
-    const layer = document.createElement('canvas');
-    layer.width = out.image.width;
-    layer.height = out.image.height;
-    layer.getContext('2d')?.putImageData(out.image, 0, 0);
-    into.drawImage(layer, out.x, out.y);
-};
-
-/** 自由变换的缩放手柄上该是哪个方向的箭头：跟着框转，框翻过去了斜的两种对调。 */
-const xformCursor = (handle: ScaleHandle, m: Mat, frame: PixelFrame): string => {
-    const cursor = cursorForHandle(handle, compose(m, rotation(frame.angle)));
-    if (frame.sx * frame.sy >= 0) {
-        return cursor;
-    }
-    return cursor === 'nwse-resize' ? 'nesw-resize' : cursor === 'nesw-resize' ? 'nwse-resize' : cursor;
-};
+        matrix: Mat; startFill: GradientFill; start: Vec; moved: boolean};
 
 /** How far the pointer must move before a click becomes a drag, in pixels. */
 const THRESHOLD = 3;
@@ -650,28 +536,15 @@ const containsNode = (group: SceneNode, id: NodeId): boolean => {
     return false;
 };
 
-/*
- * 位图快照拍下那一刻节点自己的变换。
- *
- * 逐笔撤销栈存的是 ImageData。像素化、扩大画布这两件会换掉画布尺寸，还会改节点的变换
- * （像素化放大每一格、扩大画布把原点挪到新加的那一圈外面），光退像素不退变换，图就缩成
- * 一小块或者跳到别处。所以拍快照时顺手记下变换，退回去时一起还原。挂在模块上而不是
- * 钩子里：costumeDrawingHistory 跨画板留着同一批 ImageData，变换得跟着它们走。
- */
-const pixelFrames = new WeakMap<ImageData, Mat>();
-
 /**
  * 「复制样式」记下的那一份。挂在模块上：换一张造型、另开一块画板也贴得上 —— 人复制样式就是为了
  * 贴到别处去。只在这次打开编辑器期间有效，不进作品。
  */
 const styleClipboard: {current: CopiedStyle | null} = {current: null};
 
-/** 扩大画布后任一边最多多少像素：再大浏览器的 canvas 就可能分配失败，撤销快照也吃不消。 */
-export const MAX_EXPAND = 8192;
-
 // 造型列表操作会切帧甚至卸载画板；按造型身份和资源版本保留历史，远端换图不沿用旧栈。
 const costumeDrawingHistory = new Map<string, {
-    assetId: string; undo: Step[]; redo: Step[]; pixelsUndo: ImageData[]; pixelsRedo: ImageData[];
+    assetId: string; undo: Step[]; redo: Step[];
 }>();
 
 export const useEditor = (initial?: Doc) => {
@@ -831,17 +704,6 @@ export const useEditor = (initial?: Doc) => {
      */
     const undoStack = useRef<Step[]>([]);
     const redoStack = useRef<Step[]>([]);
-    /*
-     * 位图模式里逐笔撤销,存的是画布快照(ImageData)。
-     *
-     * 文档级撤销退的是「进位图前」整份文档,一步退掉整段编辑;而在里面画画的时候,
-     * 人要的是「撤掉刚画的这一笔」。所以每一笔改像素之前拍一张快照压进这个栈,位图
-     * 模式里的 Ctrl+Z 就逐笔弹回来,不退出位图模式。
-     */
-    const bitmapUndo = useRef<ImageData[]>([]);
-    const bitmapRedo = useRef<ImageData[]>([]);
-    /** 强制刷新一下,让 canUndo/canRedo 之类跟上位图撤销栈的变化。 */
-    const [, bumpBitmapUndo] = useState(0);
     const drag = useRef<Drag>({kind: 'none'});
     /** 上一次按下，用来自己数连击。 */
     const lastDown = useRef<{at: Vec; time: number; clicks: number} | null>(null);
@@ -908,68 +770,13 @@ export const useEditor = (initial?: Doc) => {
     /** 多边形和星形有几条边／几个角。 */
     const [sides, setSides] = useState(5);
     /**
-     * 正在改像素的那个位图。
+     * 正在改像素的那张图片，界面在 bitmap/ui/ImageEditor。
      *
-     * 画布是编辑用的那份像素，一笔一笔直接落在上面；`before` 是进来时的样子，
-     * 退出时拿它记一步撤销 —— 每一笔都记的话，撤销一次只退掉一小段线，跟别的
-     * 编辑器的手感不一样，而且几十笔之后撤销栈全是位图。
+     * `before` 是进来时的样子：里面有自己的逐笔撤销，外面整段编辑只算一步，退出时拿它记。
      */
-    const [bitmap, setBitmap] = useState<
-        {id: NodeId; canvas: HTMLCanvasElement; before: Doc} | null
-    >(null);
-    const [brush, setBrush] = useState<BrushState>(DEFAULT_BRUSH);
-    /** 形状工具的橡皮筋；见 ShapePreview。 */
-    const [shapePreview, setShapePreview] = useState<ShapePreview | null>(null);
-    /**
-     * 局部重画的入口，Canvas 装上之后填进来。
-     *
-     * 画一笔的过程中不换文档、不进 React：每个指针事件只把改到的那块重画一遍。
-     * 见 Canvas 的 patchRef。
-     */
-    const patch = useRef<((doc: Doc, area: Rect) => void) | null>(null);
-    /** 用键盘调笔尖大小 / 硬度时在指针旁边闪一下的读数；n 用来让同一个数字也重放动画。 */
+    const [bitmap, setBitmap] = useState<{id: NodeId; before: Doc} | null>(null);
+    /** 用键盘调笔尖大小时在指针旁边闪一下的读数；n 用来让同一个数字也重放动画。 */
     const [sizeFlash, setSizeFlash] = useState<{text: string; n: number} | null>(null);
-    /** 位图里圈中的那块，像素坐标；null 是没圈。 */
-    const [region, setRegion] = useState<Region | null>(null);
-    /**
-     * 抠出来正在拖的那一块。
-     *
-     * 抠出来之后原处已经空了，这一块浮在上面 —— 每一帧把它盖回去。放下（换工
-     * 具、取消选区、退出像素模式）时才真正落到像素里。
-     */
-    const floating = useRef<
-        {piece: HTMLCanvasElement; x: number; y: number} | null
-    >(null);
-    /**
-     * 位图的自由变换，进行中的那一次。
-     *
-     * 进来时画布一个像素都不动：`piece` 是要变换的那块的原始像素，`base` 是挖掉它
-     * 之后的底图，画面上看到的是「底图 + 按现在的框采样出来的那块」（`shown`）。
-     * 应用时才写进画布、记一步撤销；取消就是把这份状态扔掉。每一帧都从 `piece`
-     * 重新采样，来回拖多少次都不会越来越糊。
-     */
-    const xform = useRef<{
-        piece: ImageData;
-        base: HTMLCanvasElement;
-        frame: PixelFrame;
-        /** 进来时的框，一下没动就应用等于取消。 */
-        frame0: PixelFrame;
-        /** 进来时的选区；null 是没选区、变换的是整层。 */
-        region0: Region | null;
-        /** 进来时手上的工具，结束后还回去。 */
-        tool0: BitmapTool;
-        shown: HTMLCanvasElement | null;
-        /** 排着的那一次预览重算（requestAnimationFrame 的号）。 */
-        queued: number;
-    } | null>(null);
-    /** 变换框，给覆盖层和工具条看；null 是不在变换。 */
-    const [pixelTransform, setPixelTransform] = useState<PixelFrame | null>(null);
-    /** 变换时指针该是什么样（在手柄上、在框里、在框外）。 */
-    const [pixelCursor, setPixelCursor] = useState<string | null>(null);
-    /** 撤销 / 重做定义得比变换早，从这里够得着「取消变换」。 */
-    const cancelXform = useRef<(() => void) | null>(null);
-    /** 位图选区的剪贴板。 */
-    const pixelClip = useRef<HTMLCanvasElement | null>(null);
     /*
      * 取色要问画布拿像素，而画布归 CostumeEditor 管，所以这里只留一个位置由它
      * 填上 —— 这个钩子不应该知道 canvas 元素长什么样。
@@ -1039,11 +846,11 @@ export const useEditor = (initial?: Doc) => {
     }, [selection]);
 
     const latest = useRef({
-        doc, selection, view, tool, style, anchors, pen, bitmap, brush, sides, region,
+        doc, selection, view, tool, style, anchors, pen, bitmap, sides,
         snapOn, gradientTarget, paintSizes, brushKind, brushSmooth, bucketPaint
     });
     latest.current = {
-        doc, selection, view, tool, style, anchors, pen, bitmap, brush, sides, region,
+        doc, selection, view, tool, style, anchors, pen, bitmap, sides,
         snapOn, gradientTarget, paintSizes, brushKind, brushSmooth, bucketPaint
     };
 
@@ -1174,9 +981,7 @@ export const useEditor = (initial?: Doc) => {
         }
         pendingPixel.current = null;
         setSelection([id]);
-        setBitmap({id, canvas: toCanvas(node), before: doc});
-        bitmapUndo.current.length = 0;
-        bitmapRedo.current.length = 0;
+        setBitmap({id, before: doc});
     }, [doc, pixelQueue]);
 
     /*
@@ -1188,49 +993,6 @@ export const useEditor = (initial?: Doc) => {
      */
     const stillThere = (now: Doc, ids: NodeId[]): NodeId[] =>
         ids.filter(id => findNode(now, id) !== null);
-
-    /** 拍一张当前位图画布的快照，连同节点此刻的变换（见 pixelFrames）。 */
-    const grabPixels = useCallback((): ImageData | null => {
-        const now = latest.current.bitmap;
-        const ctx = now?.canvas.getContext('2d', {willReadFrequently: true});
-        if (!now || !ctx) {
-            return null;
-        }
-        const snap = ctx.getImageData(0, 0, now.canvas.width, now.canvas.height);
-        const node = findNode(latest.current.doc, now.id);
-        if (node && node.kind === 'raster') {
-            pixelFrames.set(snap, node.transform);
-        }
-        return snap;
-    }, []);
-
-    /** 把一张快照盖回当前位图画布,并刷新画面(不经过 touchBitmap,避免定义顺序)。 */
-    const restoreBitmap = useCallback((snap: ImageData) => {
-        const now = latest.current.bitmap;
-        if (!now) {
-            return;
-        }
-        // 像素化、扩大画布之前拍的快照尺寸跟现在不一样：画布跟着换回去。
-        if (now.canvas.width !== snap.width || now.canvas.height !== snap.height) {
-            now.canvas.width = snap.width;
-            now.canvas.height = snap.height;
-        }
-        const ctx = now.canvas.getContext('2d');
-        if (!ctx) {
-            return;
-        }
-        ctx.putImageData(snap, 0, 0);
-        floating.current = null;
-        setRegion(null);
-        // Undo/redo mutate the same canvas just like a brush stroke. Invalidate
-        // reduced-zoom copies before React repaints the restored document.
-        forgetMips(now.canvas);
-        const frame = pixelFrames.get(snap);
-        setDocState(was => updateNode(was, now.id, node =>
-            (node.kind === 'raster'
-                ? {...withPixels(node, now.canvas), transform: frame ?? node.transform}
-                : node)));
-    }, []);
 
     /**
      * 钢笔落一个点、接一段、闭合，各算一步撤销。
@@ -1301,24 +1063,6 @@ export const useEditor = (initial?: Doc) => {
     };
 
     const undo = useCallback(() => {
-        // 变换到一半：撤销就是不要这次变换。底下的像素还没动过，不能去弹快照。
-        if (xform.current) {
-            cancelXform.current?.();
-            return;
-        }
-        // 位图模式:先逐笔退像素,退完了才轮到文档级撤销。
-        if (latest.current.bitmap && bitmapUndo.current.length > 0) {
-            const here = grabPixels();
-            if (here) {
-                bitmapRedo.current.push(here);
-            }
-            const snap = bitmapUndo.current.pop();
-            if (snap) {
-                restoreBitmap(snap);
-            }
-            bumpBitmapUndo(n => n + 1);
-            return;
-        }
         const step = undoStack.current.pop();
         if (!step) {
             return;
@@ -1340,24 +1084,9 @@ export const useEditor = (initial?: Doc) => {
         // 挑中的锚点指的是换掉之前那份文档里的点，留着会指到不存在的序号。
         setAnchors(new Set());
         restorePen(step);
-    }, [restoreBitmap, grabPixels, isolation]);
+    }, [isolation]);
 
     const redo = useCallback(() => {
-        if (xform.current) {
-            return;
-        }
-        if (latest.current.bitmap && bitmapRedo.current.length > 0) {
-            const here = grabPixels();
-            if (here) {
-                bitmapUndo.current.push(here);
-            }
-            const snap = bitmapRedo.current.pop();
-            if (snap) {
-                restoreBitmap(snap);
-            }
-            bumpBitmapUndo(n => n + 1);
-            return;
-        }
         const step = redoStack.current.pop();
         if (!step) {
             return;
@@ -1379,341 +1108,7 @@ export const useEditor = (initial?: Doc) => {
         // 挑中的锚点指的是换掉之前那份文档里的点，留着会指到不存在的序号。
         setAnchors(new Set());
         restorePen(step);
-    }, [restoreBitmap, grabPixels, isolation]);
-
-    /** 一笔改像素之前拍张快照,给位图撤销栈。清空重做栈。 */
-    const snapshotBitmap = useCallback(() => {
-        const snap = grabPixels();
-        if (!snap) {
-            return;
-        }
-        bitmapUndo.current.push(snap);
-        // 存太多张吃内存,盖过 60 笔就丢最早的。
-        if (bitmapUndo.current.length > 60) {
-            bitmapUndo.current.shift();
-        }
-        bitmapRedo.current.length = 0;
-        bumpBitmapUndo(n => n + 1);
-    }, [grabPixels]);
-
-    /**
-     * 刚拍的那张快照没用上,扔掉。
-     *
-     * 拿形状工具在画布上点一下、或者往已经是这个颜色的地方倒一桶,像素一个都没
-     * 变 —— 快照留着的话,接下来按撤销会先白退一格,看起来就是「撤销没反应」。
-     */
-    const discardSnapshot = useCallback(() => {
-        bitmapUndo.current.pop();
-        bumpBitmapUndo(n => n + 1);
-    }, []);
-
-    /**
-     * 像素改过了，让画面跟上。
-     *
-     * 画布对象本身没换，所以文档对象也没换，React 不知道有什么要重画。这里把
-     * 那个节点浅拷一份，仅仅是为了造出一个新的文档引用 —— 不进文档撤销栈：一笔一
-     * 记的话，文档撤销一次只退掉一小段线。逐笔撤销走 bitmapUndo。
-     */
-    const touchBitmap = useCallback(() => {
-        const now = latest.current.bitmap;
-        if (!now) {
-            return;
-        }
-        /*
-         * 浮起来的那一块单独合成给渲染看。
-         *
-         * `bitmap.canvas` 是「已经定下来的像素」，抠出来正在拖的那一块还没落
-         * 下 —— 直接画进去就没法再拖了。所以给渲染的是另一张：底图加上浮块。
-         * 放下的时候才把浮块盖进底图。
-         */
-        const piece = floating.current;
-        forgetMips(now.canvas);
-        let shown = now.canvas;
-        if (xform.current?.shown) {
-            // 自由变换到一半：画布还是变换前的样子，给渲染看的是预览那张。
-            shown = xform.current.shown;
-        } else if (piece) {
-            const display = document.createElement('canvas');
-            display.width = now.canvas.width;
-            display.height = now.canvas.height;
-            const into = display.getContext('2d');
-            if (into) {
-                into.drawImage(now.canvas, 0, 0);
-                into.drawImage(piece.piece, Math.round(piece.x), Math.round(piece.y));
-            }
-            shown = display;
-        }
-        setDocState(was => updateNode(was, now.id, node =>
-            (node.kind === 'raster' ? withPixels(node, shown) : node)));
-    }, []);
-
-    /** 把浮着的那一块落进底图。 */
-    const dropFloating = useCallback(() => {
-        const now = latest.current.bitmap;
-        const piece = floating.current;
-        if (now && piece) {
-            stampPiece(now.canvas, piece.piece, piece.x, piece.y);
-        }
-        floating.current = null;
-    }, []);
-
-    /* 位图的自由变换 ------------------------------------------------------- */
-
-    /** 按现在的框把预览重算一遍：底图 + 原始那块重新采样。 */
-    const showXform = useCallback(() => {
-        const now = latest.current.bitmap;
-        const tf = xform.current;
-        if (!now || !tf) {
-            return;
-        }
-        tf.queued = 0;
-        const display = document.createElement('canvas');
-        display.width = now.canvas.width;
-        display.height = now.canvas.height;
-        const into = display.getContext('2d');
-        if (into) {
-            paintXform(into, tf.base, tf.piece, tf.frame, !latest.current.brush.hard);
-        }
-        tf.shown = display;
-        touchBitmap();
-    }, [touchBitmap]);
-
-    /**
-     * 框变了。框本身马上换（覆盖层跟手），像素那一半一帧最多重算一次：一次指针
-     * 移动采样一整块，事件比帧多的时候算了也没人看。
-     */
-    const moveXform = useCallback((frame: PixelFrame) => {
-        const tf = xform.current;
-        if (!tf) {
-            return;
-        }
-        tf.frame = frame;
-        setPixelTransform(frame);
-        if (!tf.queued) {
-            tf.queued = requestAnimationFrame(showXform);
-        }
-    }, [showXform]);
-
-    /** 变换结束（应用或取消）时收摊；`keepTool` 是外面正在换工具，不用还回去。 */
-    const endXform = useCallback((keepTool: boolean) => {
-        const tf = xform.current;
-        if (!tf) {
-            return;
-        }
-        if (tf.queued) {
-            cancelAnimationFrame(tf.queued);
-        }
-        xform.current = null;
-        setPixelTransform(null);
-        setPixelCursor(null);
-        if (!keepTool) {
-            setBrush(was => (was.tool === 'move' ? {...was, tool: tf.tool0} : was));
-        }
-    }, []);
-
-    /**
-     * 进入自由变换。
-     *
-     * 有选区变换选区里的像素，没有就变换整层 —— 取不透明像素的包围盒，不是整张
-     * 画布：框贴着内容，手柄才抓得到东西。选区已经抠起来在拖的，直接拿那一块，并让
-     * 它先落下：落下之后的画布正是「变换前的样子」，应用时的撤销点就拍它。
-     */
-    const beginPixelTransform = useCallback(() => {
-        const now = latest.current.bitmap;
-        if (!now || xform.current || drag.current.kind !== 'none') {
-            return;
-        }
-        const {canvas} = now;
-        const base = document.createElement('canvas');
-        base.width = canvas.width;
-        base.height = canvas.height;
-        base.getContext('2d')?.drawImage(canvas, 0, 0);
-        const picked = latest.current.region;
-        const held = floating.current;
-        let cut: {piece: HTMLCanvasElement; x: number; y: number} | null;
-        if (held) {
-            // 上面那份 base 是落下之前抄的，原处的洞还在。
-            cut = {piece: held.piece, x: Math.round(held.x), y: Math.round(held.y)};
-            dropFloating();
-            forgetMips(canvas);
-        } else {
-            let area = picked;
-            if (!area) {
-                const box = opaqueBounds(canvas);
-                if (!box) {
-                    toast.info(t('此图层为空'));
-                    return;
-                }
-                area = rectRegion(vec(box.x, box.y), vec(box.x + box.width, box.y + box.height));
-            }
-            cut = cutRegion(base, area);
-        }
-        const ctx = cut ? cut.piece.getContext('2d', {willReadFrequently: true}) : null;
-        if (!cut || !ctx) {
-            return;
-        }
-        const frame = frameOf(cut.x, cut.y, cut.piece.width, cut.piece.height);
-        xform.current = {
-            piece: ctx.getImageData(0, 0, cut.piece.width, cut.piece.height),
-            base, frame, frame0: frame, region0: picked,
-            tool0: latest.current.brush.tool, shown: null, queued: 0
-        };
-        /*
-         * 变换的时候手上是「移动」：笔尖圈、取色放大镜这些跟着工具走的东西都收起来，
-         * 竖栏上亮的也是它。结束时换回原来那个工具。
-         */
-        setBrush(was => ({...was, tool: 'move'}));
-        setPixelTransform(frame);
-        showXform();
-    }, [dropFloating, showXform]);
-
-    /**
-     * 应用：把变换后的像素写进画布，整次变换记一步撤销。
-     *
-     * 快照在这里才拍 —— 进来到现在画布没动过，拍下来的就是变换前的样子。选区跟着
-     * 像素一起变过去（变换的是整层就没有选区）。框一下没动等于取消，不留空步。
-     */
-    const applyPixelTransform = useCallback((keepTool = false) => {
-        const now = latest.current.bitmap;
-        const tf = xform.current;
-        if (!tf) {
-            return;
-        }
-        endXform(keepTool);
-        if (!now) {
-            return;
-        }
-        if (sameFrame(tf.frame, tf.frame0)) {
-            touchBitmap();
-            return;
-        }
-        snapshotBitmap();
-        const {canvas} = now;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            paintXform(ctx, tf.base, tf.piece, tf.frame, !latest.current.brush.hard);
-        }
-        forgetMips(canvas);
-        const undone = invert(frameMatrix(tf.frame0));
-        setRegion(tf.region0 && undone
-            ? transformRegion(
-                tf.region0, compose(frameMatrix(tf.frame), undone), canvas.width, canvas.height)
-            : null);
-        touchBitmap();
-    }, [endXform, snapshotBitmap, touchBitmap]);
-
-    /** 取消：画布本来就没动过，把预览撤掉就是原样。 */
-    const cancelPixelTransform = useCallback(() => {
-        if (!xform.current) {
-            return;
-        }
-        endXform(false);
-        touchBitmap();
-    }, [endXform, touchBitmap]);
-    cancelXform.current = cancelPixelTransform;
-
-    // 变换到一半切「抗锯齿 / 像素」：采样方式变了，预览跟着重算。
-    useEffect(() => {
-        if (xform.current) {
-            showXform();
-        }
-    }, [brush.hard, showXform]);
-
-    /**
-     * 画布上这一小块像素改了，只把它重画到屏幕上。
-     *
-     * 不换文档：一笔几百个事件，每个都换文档整张重烤，两千像素见方的图就跟不上
-     * 手了。这里把「像素换成正在画的这张 canvas」的文档递给画布做局部重画，React
-     * 那份文档等抬手再换（touchBitmap）。没有局部重画入口（画布还没装好）就退回
-     * 整张换。
-     */
-    const patchPixels = useCallback((area: Rect) => {
-        const now = latest.current.bitmap;
-        if (!now) {
-            return;
-        }
-        // 缩小看的时候画的是缩略副本；像素原地改了，副本要重做。
-        forgetMips(now.canvas);
-        if (!patch.current) {
-            touchBitmap();
-            return;
-        }
-        const doc = latest.current.doc;
-        const swapped = updateNode(doc, now.id, node =>
-            (node.kind === 'raster' ? withPixels(node, now.canvas) : node));
-        patch.current(swapped, rectTransform(matrixTo(swapped, now.id), area));
-    }, [touchBitmap]);
-
-    /**
-     * 这一次指针事件带来的所有点，位图像素坐标。
-     *
-     * 浏览器把两帧之间的多次移动合并成一个事件发出来，原始的几个点在
-     * getCoalescedEvents 里 —— 快划一笔时只用合并后那一个，弯处就会被拉直。
-     * 压感只认笔：鼠标按着时浏览器报 0.5，那不是压力。
-     */
-    const strokePoints = (e: React.PointerEvent, id: NodeId): StrokePoint[] => {
-        const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        const native = e.nativeEvent as PointerEvent;
-        const raw: {clientX: number; clientY: number; pressure: number}[] =
-            typeof native.getCoalescedEvents === 'function' && native.getCoalescedEvents().length > 0
-                ? native.getCoalescedEvents()
-                : [native];
-        const pen = e.pointerType === 'pen';
-        const {doc, view} = latest.current;
-        return raw.map(ev => {
-            const local = intoNode(doc, id, toDocument(view, vec(ev.clientX - box.left, ev.clientY - box.top)));
-            return {x: local.x, y: local.y, pressure: pen ? ev.pressure : 1};
-        });
-    };
-
-    /** 开一笔：画笔、铅笔、橡皮共用。 */
-    const beginStroke = (canvas: HTMLCanvasElement, e: React.PointerEvent): StrokeSession => {
-        const b = latest.current.brush;
-        const pencil = b.tool === 'pencil';
-        const session = new StrokeSession(canvas, {
-            size: pencil ? b.pencilSize : b.size,
-            colour: b.colour,
-            mode: b.tool === 'eraser' ? 'erase' : 'paint',
-            hard: b.hard || pencil,
-            hardness: b.hardness,
-            opacity: b.opacity,
-            smoothing: pencil ? 0 : b.smoothing,
-            pressure: b.pressure && e.pointerType === 'pen',
-            clip: latest.current.region,
-            pencil
-        });
-        return session;
-    };
-
-    /**
-     * 形状的终点，套上 Shift / Alt 的约束。
-     *
-     * Shift：正方 / 正圆 / 45° 的线；Alt：从按下点向两边对称长（矩形、椭圆），
-     * 这两条是所有绘图软件的通用约定。
-     */
-    const constrainShape = (
-        kind: 'rect' | 'ellipse' | 'line', from: Vec, at: Vec, shift: boolean, alt: boolean
-    ): {from: Vec; to: Vec} => {
-        let to = at;
-        if (shift) {
-            if (kind === 'line') {
-                const dx = at.x - from.x;
-                const dy = at.y - from.y;
-                const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
-                const length = Math.hypot(dx, dy);
-                to = vec(from.x + (Math.cos(angle) * length), from.y + (Math.sin(angle) * length));
-            } else {
-                const size = Math.max(Math.abs(at.x - from.x), Math.abs(at.y - from.y));
-                to = vec(from.x + (Math.sign(at.x - from.x || 1) * size),
-                    from.y + (Math.sign(at.y - from.y || 1) * size));
-            }
-        }
-        if (alt && kind !== 'line') {
-            return {from: vec((2 * from.x) - to.x, (2 * from.y) - to.y), to};
-        }
-        return {from, to};
-    };
+    }, [isolation]);
 
     /** Screen coordinates of an event, relative to the canvas. */
     const localPoint = (e: React.PointerEvent): Vec => {
@@ -2170,150 +1565,6 @@ export const useEditor = (initial?: Doc) => {
         lastDown.current = {at: screen, time: e.timeStamp, clicks};
 
         const zoom = latest.current.view.matrix.a;
-
-        /*
-         * 位图模式吃掉所有指针操作。
-         *
-         * 进了像素模式，画布上的一切手势都是在改这张图的像素，矢量那套工具一
-         * 概不参与 —— 这正是「双击进去、Esc 出来」这个模式存在的意义：里面和
-         * 外面是两套动作，不用在同一个工具条上挤。
-         */
-        const editingPixels = latest.current.bitmap;
-        if (editingPixels) {
-            e.preventDefault();
-            const local = intoNode(now, editingPixels.id, at);
-            const {canvas} = editingPixels;
-            const b = latest.current.brush;
-            const {colour, tool} = b;
-
-            /*
-             * 自由变换到一半：画布上的手势全归变换框。按在手柄上是缩放，旋转柄和框外
-             * 是转，框里是挪 —— 图像软件里都是这一套。
-             */
-            const tf = xform.current;
-            if (tf) {
-                const on = pixelFrameHandleAt(
-                    pixelFrameHandles(latest.current.view, now, editingPixels.id, tf.frame), screen);
-                const mode = on === 'rotate' ? 'rotate'
-                    : on ?? (frameHas(tf.frame, local) ? 'move' : 'rotate');
-                drag.current = {kind: 'pixelXform', mode, from: local, start: tf.frame, moved: false};
-                setDragging(true);
-                return;
-            }
-
-            // 取色工具，或者拿着画笔 / 铅笔 / 油漆桶时按住 Alt 点一下。
-            if (tool === 'pick' || (e.altKey && (tool === 'brush' || tool === 'pencil' || tool === 'fill'))) {
-                const got = sampleAt(canvas, local);
-                if (got) {
-                    setBrush(was => ({...was, colour: got}));
-                }
-                return;
-            }
-
-            /*
-             * 圈住的那一块可以直接拖走。
-             *
-             * 不管手上拿的是哪个选区工具 —— 按在选区里面就是搬它，按在外面才是
-             * 重新圈。这是所有位图编辑器的同一套手感；移动工具则不看按在哪：有选
-             * 区就搬选区，没有就搬整张图。
-             */
-            const picked = latest.current.region;
-            const selecting = tool === 'marquee' || tool === 'lasso' || tool === 'wand';
-            if ((selecting && picked && regionHas(picked, local)) || (tool === 'move' && picked)) {
-                if (!floating.current) {
-                    snapshotBitmap();
-                    const cut = cutRegion(canvas, picked);
-                    if (cut) {
-                        floating.current = cut;
-                        touchBitmap();
-                    }
-                }
-                const held = floating.current;
-                if (held) {
-                    drag.current = {
-                        kind: 'floatMove', from: local,
-                        start: {x: held.x, y: held.y}, region0: picked
-                    };
-                    setDragging(true);
-                }
-                return;
-            }
-            if (tool === 'move') {
-                // 没有选区：整张图当一块搬，抬手就落下。
-                if (floating.current) {
-                    dropFloating();
-                }
-                snapshotBitmap();
-                const whole = rectRegion(vec(0, 0), vec(canvas.width, canvas.height));
-                const cut = cutRegion(canvas, whole);
-                if (!cut) {
-                    discardSnapshot();
-                    return;
-                }
-                floating.current = cut;
-                touchBitmap();
-                drag.current = {
-                    kind: 'floatMove', from: local, start: {x: cut.x, y: cut.y}, region0: whole, whole: true
-                };
-                setDragging(true);
-                return;
-            }
-
-            if (tool === 'wand') {
-                if (floating.current) {
-                    dropFloating();
-                    touchBitmap();
-                }
-                const found = wandRegion(canvas, local, {
-                    tolerance: b.tolerance, contiguous: b.contiguous
-                });
-                setRegion(found);
-                return;
-            }
-
-            if (tool === 'marquee' || tool === 'lasso') {
-                // 重新圈之前，先把上一块放下 —— 不然它会停在半空中丢掉。
-                if (floating.current) {
-                    dropFloating();
-                    touchBitmap();
-                }
-                setRegion(null);
-                drag.current = {
-                    kind: 'marquee', from: local, lasso: tool === 'lasso', points: [local]
-                };
-                setDragging(true);
-                return;
-            }
-            // 圈过一块之后，画笔、形状、油漆桶都只落在圈里。
-            const clip = picked;
-            if (tool === 'fill') {
-                snapshotBitmap();
-                const changed = floodFill(canvas, local, colour, {
-                    tolerance: b.tolerance, contiguous: b.contiguous, opacity: b.opacity, clip
-                });
-                if (!changed) {
-                    discardSnapshot();
-                    return;
-                }
-                touchBitmap();
-                return;
-            }
-            if (tool === 'rect' || tool === 'ellipse' || tool === 'line') {
-                // 快照等抬手真画上去的时候再拍：点一下就松手的话什么都没变。
-                drag.current = {kind: 'dabShape', from: local, shape: tool, to: null};
-                setDragging(true);
-                return;
-            }
-            snapshotBitmap();
-            const session = beginStroke(canvas, e);
-            const dirty = session.add(strokePoints(e, editingPixels.id));
-            if (dirty) {
-                patchPixels(dirty);
-            }
-            drag.current = {kind: 'dab', session};
-            setDragging(true);
-            return;
-        }
 
         /*
          * 钢笔，照 Figma 的来。
@@ -3011,9 +2262,10 @@ export const useEditor = (initial?: Doc) => {
             // 双击位图进像素模式。
             if (node && node.kind === 'raster') {
                 setSelection([target]);
-                setBitmap({id: target, canvas: toCanvas(node), before: now});
-                bitmapUndo.current.length = 0;
-                bitmapRedo.current.length = 0;
+                if (sheetRef.current) {
+                    exitedPixelSheets.delete(sheetRef.current);
+                }
+                setBitmap({id: target, before: now});
                 return;
             }
             setSelection([target]);
@@ -3045,117 +2297,6 @@ export const useEditor = (initial?: Doc) => {
         const screen = localPoint(e);
         const at = toDocument(latest.current.view, screen);
         const active = drag.current;
-
-        const tf = xform.current;
-        if (tf && latest.current.bitmap && (active.kind === 'none' || active.kind === 'pixelXform')) {
-            const {id} = latest.current.bitmap;
-            const {doc: now, view: v} = latest.current;
-            const local = intoNode(now, id, at);
-            if (active.kind === 'none') {
-                // 没在拖：只管指针长什么样，按下去会发生什么先让人看见。
-                const on = pixelFrameHandleAt(pixelFrameHandles(v, now, id, tf.frame), screen);
-                setPixelCursor(on === 'rotate' ? 'grab'
-                    : on ? xformCursor(on, compose(v.matrix, matrixTo(now, id)), tf.frame)
-                        : frameHas(tf.frame, local) ? 'move' : 'grab');
-                return;
-            }
-            /*
-             * 手抖的那两三个像素不算：点一下框外就转了半度的话，下一次应用就是一次
-             * 谁也没想要的重采样。
-             */
-            const zoom = v.matrix.a * scaleOf(matrixTo(now, id));
-            if (!active.moved && distance(local, active.from) * zoom < THRESHOLD) {
-                return;
-            }
-            active.moved = true;
-            const {start, from, mode} = active;
-            if (mode === 'move') {
-                // 整像素地挪：只挪不缩不转的时候，落下去的像素跟原来一个字节都不差。
-                let dx = Math.round(local.x - from.x);
-                let dy = Math.round(local.y - from.y);
-                if (e.shiftKey) {
-                    if (Math.abs(dx) > Math.abs(dy)) {
-                        dy = 0;
-                    } else {
-                        dx = 0;
-                    }
-                }
-                moveXform({...start, cx: start.cx + dx, cy: start.cy + dy});
-            } else if (mode === 'rotate') {
-                moveXform(rotateFrame(start, from, local, e.shiftKey));
-            } else {
-                // 跟矢量选择工具一样：Shift 等比，Alt 以中心为基准。
-                moveXform(scaleFrame(start, mode, local, {
-                    uniform: e.shiftKey, fromCentre: e.altKey, whole: latest.current.brush.hard
-                }));
-            }
-            return;
-        }
-
-        if (active.kind === 'marquee') {
-            const editingPixels = latest.current.bitmap;
-            if (editingPixels) {
-                const local = intoNode(latest.current.doc, editingPixels.id, at);
-                if (active.lasso) {
-                    active.points.push(local);
-                    setRegion(active.points.slice());
-                } else {
-                    // 选框对齐到像素格：圈出来的边落在半个像素上，搬动时整块都要重采样。
-                    setRegion(rectRegion(
-                        vec(Math.round(active.from.x), Math.round(active.from.y)),
-                        vec(Math.round(local.x), Math.round(local.y))
-                    ));
-                }
-            }
-            return;
-        }
-
-        if (active.kind === 'floatMove') {
-            const editingPixels = latest.current.bitmap;
-            const piece = floating.current;
-            if (editingPixels && piece) {
-                const local = intoNode(latest.current.doc, editingPixels.id, at);
-                const dx = local.x - active.from.x;
-                const dy = local.y - active.from.y;
-                piece.x = active.start.x + dx;
-                piece.y = active.start.y + dy;
-                // 虚线框跟着一起走，不然它会留在原地。每次都从按下那一刻的
-                // 位置重算，不是一帧一帧累加 —— 累加会攒出漂移。
-                setRegion(translateRegion(active.region0, dx, dy));
-                touchBitmap();
-            }
-            return;
-        }
-
-        if (active.kind === 'dab') {
-            const editingPixels = latest.current.bitmap;
-            if (editingPixels) {
-                const dirty = active.session.add(strokePoints(e, editingPixels.id));
-                if (dirty) {
-                    patchPixels(dirty);
-                }
-            }
-            return;
-        }
-
-        if (active.kind === 'dabShape') {
-            const editingPixels = latest.current.bitmap;
-            if (editingPixels) {
-                const b = latest.current.brush;
-                const local = intoNode(latest.current.doc, editingPixels.id, at);
-                const {from, to} = constrainShape(active.shape, active.from, local, e.shiftKey, e.altKey);
-                active.to = local;
-                setShapePreview({
-                    id: editingPixels.id, kind: active.shape, from, to,
-                    fill: active.shape !== 'line' && b.shape !== 'stroke',
-                    stroke: active.shape === 'line' || b.shape !== 'fill',
-                    colour: b.colour,
-                    strokeColour: active.shape === 'line' ? b.colour : b.back,
-                    width: b.strokeWidth, opacity: b.opacity
-                });
-            }
-            return;
-        }
 
         if (active.kind === 'bitmapArea') {
             setBand(rectFrom(active.from, at));
@@ -3657,70 +2798,6 @@ export const useEditor = (initial?: Doc) => {
         (e.currentTarget as Element).releasePointerCapture?.(e.pointerId);
 
         switch (active.kind) {
-        case 'dab': {
-            // 稳定器欠的那一截补上，然后才换文档、让舞台和图层缩略图跟上。
-            const tail = active.session.finish();
-            if (tail) {
-                patchPixels(tail);
-            }
-            touchBitmap();
-            break;
-        }
-        case 'floatMove':
-            // 搬的是整张图：没有选区可言，抬手直接落下。
-            if (active.whole) {
-                dropFloating();
-                setRegion(null);
-                touchBitmap();
-            }
-            break;
-        case 'dabShape': {
-            setShapePreview(null);
-            const editingPixels = latest.current.bitmap;
-            // 点一下就松手，什么都没拉出来，也就不留快照。
-            if (!editingPixels || !active.to) {
-                break;
-            }
-            const b = latest.current.brush;
-            const {from, to} = constrainShape(active.shape, active.from, active.to, e.shiftKey, e.altKey);
-            if (active.shape !== 'line' && Math.abs(to.x - from.x) < 0.5 && Math.abs(to.y - from.y) < 0.5) {
-                break;
-            }
-            snapshotBitmap();
-            const style = {hard: b.hard, opacity: b.opacity, clip: latest.current.region};
-            if (active.shape === 'line') {
-                lineOn(editingPixels.canvas, from, to, b.colour, b.strokeWidth, style);
-            } else {
-                shapeOn(editingPixels.canvas, active.shape, from, to, b.colour, {
-                    ...style,
-                    fill: b.shape !== 'stroke',
-                    stroke: b.shape !== 'fill',
-                    strokeColour: b.back,
-                    width: b.strokeWidth
-                });
-            }
-            forgetMips(editingPixels.canvas);
-            touchBitmap();
-            break;
-        }
-        case 'marquee': {
-            /*
-             * 圈完了。
-             *
-             * 太小的当成点了一下，等于取消选区 —— 拿着选区工具在画布上点一下
-             * 想取消，是最自然的动作，不该留下一个几像素的选区。
-             */
-            const picked = latest.current.region;
-            if (regionEmpty(picked)) {
-                setRegion(null);
-                break;
-            }
-            const box = regionBounds(picked as Region);
-            if (box.width < 2 || box.height < 2) {
-                setRegion(null);
-            }
-            break;
-        }
         case 'bitmapArea': {
             const to = toDocument(latest.current.view, localPoint(e));
             const box = rectFrom(active.from, to);
@@ -3739,9 +2816,14 @@ export const useEditor = (initial?: Doc) => {
              * 造型的文档单位很小 —— 一只猫也就一百来个单位宽，而画的时候通常
              * 放到 700% 以上。按文档单位建的话，在屏幕上拉出 300 像素的一块，
              * 得到的是 39×26 的一张图，糊得没法用。按屏幕像素建，再用节点的变
-             * 换缩回去，拉多大就是多少像素，所见即所得。
+             * 换缩回去。
+             *
+             * 屏幕上那么多还不够：点开后画布会铺满整个编辑区，几百像素的图一打开就得放大着画，
+             * 笔迹是糊的。所以长边至少给 1440，在造型里还是拉出来的那么大。
              */
-            const zoom = Math.max(latest.current.view.matrix.a, 1e-6);
+            const long = Math.max(box.width, box.height);
+            const dense = latest.current.view.matrix.a * (window.devicePixelRatio || 1);
+            const zoom = Math.min(Math.max(dense, 1440 / long), 2048 / long);
             const canvas = document.createElement('canvas');
             canvas.width = Math.max(1, Math.round(box.width * zoom));
             canvas.height = Math.max(1, Math.round(box.height * zoom));
@@ -3762,9 +2844,8 @@ export const useEditor = (initial?: Doc) => {
             };
             commit(next, [node.id]);
             setTool('select');
-            setBitmap({id: node.id, canvas, before: latest.current.doc});
-            bitmapUndo.current.length = 0;
-            bitmapRedo.current.length = 0;
+            pendingPixel.current = node.id;
+            setPixelQueue(n => n + 1);
             break;
         }
         case 'paint': {
@@ -3959,8 +3040,7 @@ export const useEditor = (initial?: Doc) => {
      * 笔画得整个撤掉，否则捏合缩放会在图上留下一道线，或者留下一个刚拖出一半
      * 的矩形。
      *
-     * 和 onPointerUp 的区别是它**不落撤销栈**：这一步从来没发生过。位图那边
-     * 已经写进画布的像素要靠快照退回去，矢量那边把文档退回按下时的样子。
+     * 和 onPointerUp 的区别是它**不落撤销栈**：这一步从来没发生过，文档退回按下时的样子。
      */
     const onPointerCancel = useCallback((e?: React.PointerEvent) => {
         const active = drag.current;
@@ -3972,28 +3052,6 @@ export const useEditor = (initial?: Doc) => {
         if (e) (e.currentTarget as Element).releasePointerCapture?.(e.pointerId);
 
         switch (active.kind) {
-        case 'dabShape':
-            // 还没落到像素上，收起橡皮筋就行。
-            setShapePreview(null);
-            break;
-        case 'dab':
-        case 'floatMove': {
-            // 像素是直接写进画布的，只能靠按下时那格快照退回去。
-            floating.current = null;
-            const snap = bitmapUndo.current.pop();
-            if (snap) {
-                restoreBitmap(snap);
-            }
-            bumpBitmapUndo(n => n + 1);
-            break;
-        }
-        case 'marquee':
-            setRegion(null);
-            break;
-        case 'pixelXform':
-            // 这一次拖动不算，框回到按下之前；变换本身还在。
-            moveXform(active.start);
-            break;
         case 'draw':
             // 刚拖出来那个形状整个拿掉。
             setDocState(d => removeNodes(d, [active.id]));
@@ -4017,7 +3075,7 @@ export const useEditor = (initial?: Doc) => {
         default:
             break;
         }
-    }, [restoreBitmap, isolation]);
+    }, [isolation]);
 
     /**
      * 删掉挑中的锚点。
@@ -4488,295 +3546,7 @@ export const useEditor = (initial?: Doc) => {
         sides,
         setSides,
         bitmap,
-        brush,
-        region,
-        shapePreview,
         sizeFlash,
-        /** Canvas 把局部重画函数装到这里。 */
-        patch,
-        setBrush: useCallback((next: BrushState) => {
-            /*
-             * 换到别的工具就把浮着的那块放下。
-             *
-             * 拿起画笔的时候，脚下那块还悬着 —— 这时候画的一笔会落在底图上，从
-             * 浮块底下穿过去，看起来像画到了背面。
-             */
-            const keeps: BitmapTool[] = ['marquee', 'lasso', 'wand', 'move'];
-            // 变换到一半换工具：先应用。跟浮块一样，拿起别的工具就是「这块放这儿了」。
-            if (xform.current && next.tool !== latest.current.brush.tool) {
-                applyPixelTransform(true);
-            }
-            const leaving = !keeps.includes(next.tool);
-            if (leaving && floating.current) {
-                dropFloating();
-                setRegion(null);
-                touchBitmap();
-            }
-            setBrush(next);
-        }, [dropFloating, touchBitmap, applyPixelTransform]),
-        /** 位图的自由变换：框（null 是不在变换）、指针形状、进 / 应用 / 取消。 */
-        pixelTransform,
-        pixelCursor,
-        beginPixelTransform,
-        applyPixelTransform: useCallback(() => applyPixelTransform(), [applyPixelTransform]),
-        cancelPixelTransform,
-        /** 变换时方向键挪的是框。 */
-        nudgePixelTransform: useCallback((dx: number, dy: number) => {
-            const tf = xform.current;
-            if (tf && drag.current.kind === 'none') {
-                moveXform({...tf.frame, cx: tf.frame.cx + dx, cy: tf.frame.cy + dy});
-            }
-        }, [moveXform]),
-        /** 前景 / 背景色互换（X）。 */
-        swapColours: useCallback(() => {
-            setBrush(was => ({...was, colour: was.back, back: was.colour}));
-        }, []),
-        /** 前景黑、背景白（D）。 */
-        resetColours: useCallback(() => {
-            setBrush(was => ({...was, colour: '#000000', back: '#ffffff'}));
-        }, []),
-        /**
-         * 用键盘调笔尖：[ ] 大小，Shift + [ ] 硬度。
-         *
-         * 大小按比例走，不是加减固定值：3 像素的笔加 1 是明显一档，80 像素的笔加 1
-         * 看不出来。铅笔另有自己的粗细。
-         */
-        adjustSize: useCallback((direction: 1 | -1) => {
-            setBrush(was => {
-                if (was.tool === 'pencil') {
-                    const pencilSize = Math.max(1, Math.min(8, was.pencilSize + direction));
-                    setSizeFlash(f => ({text: `${pencilSize} px`, n: (f?.n ?? 0) + 1}));
-                    return {...was, pencilSize};
-                }
-                const step = Math.max(1, Math.round(was.size * 0.15));
-                const size = Math.max(1, Math.min(400, was.size + (direction * step)));
-                setSizeFlash(f => ({text: `${size} px`, n: (f?.n ?? 0) + 1}));
-                return {...was, size};
-            });
-        }, []),
-        adjustHardness: useCallback((direction: 1 | -1) => {
-            setBrush(was => {
-                const hardness = Math.max(0, Math.min(1, Math.round((was.hardness + (direction * 0.1)) * 10) / 10));
-                setSizeFlash(f => ({text: t('硬度 {n}%', {n: Math.round(hardness * 100)}), n: (f?.n ?? 0) + 1}));
-                return {...was, hardness};
-            });
-        }, []),
-        /** 反选。 */
-        invertPixels: useCallback(() => {
-            const now = latest.current.bitmap;
-            if (!now) {
-                return;
-            }
-            if (floating.current) {
-                dropFloating();
-                touchBitmap();
-            }
-            setRegion(invertRegion(latest.current.region, now.canvas.width, now.canvas.height));
-        }, [dropFloating, touchBitmap]),
-        /**
-         * 方向键挪像素：有选区挪选区，没有就挪整张图。
-         *
-         * 选区那块抠起来之后一直浮着，连按几下是连着挪同一块；整张图每按一下落一次。
-         */
-        nudgePixels: useCallback((dx: number, dy: number) => {
-            const now = latest.current.bitmap;
-            if (!now) {
-                return;
-            }
-            const picked = latest.current.region;
-            if (picked) {
-                if (!floating.current) {
-                    snapshotBitmap();
-                    const cut = cutRegion(now.canvas, picked);
-                    if (!cut) {
-                        discardSnapshot();
-                        return;
-                    }
-                    floating.current = cut;
-                }
-                floating.current.x += dx;
-                floating.current.y += dy;
-                setRegion(translateRegion(picked, dx, dy));
-                touchBitmap();
-                return;
-            }
-            snapshotBitmap();
-            const whole = rectRegion(vec(0, 0), vec(now.canvas.width, now.canvas.height));
-            const cut = cutRegion(now.canvas, whole);
-            if (!cut) {
-                discardSnapshot();
-                return;
-            }
-            stampPiece(now.canvas, cut.piece, cut.x + dx, cut.y + dy);
-            forgetMips(now.canvas);
-            touchBitmap();
-        }, [snapshotBitmap, discardSnapshot, touchBitmap]),
-        /**
-         * 裁剪到选区：画布只留选区包围盒那一块。
-         *
-         * 尺寸变了，逐笔撤销栈里的快照对不上，清掉；整个操作记成一步文档撤销。
-         * 节点挪到原来那块的位置上，画布上的东西不跳。
-         */
-        cropPixels: useCallback(() => {
-            const now = latest.current.bitmap;
-            const picked = latest.current.region;
-            if (!now || !picked) {
-                return;
-            }
-            if (floating.current) {
-                dropFloating();
-            }
-            const cropped = cropToRegion(now.canvas, picked);
-            if (!cropped) {
-                return;
-            }
-            bitmapUndo.current.length = 0;
-            bitmapRedo.current.length = 0;
-            bumpBitmapUndo(n => n + 1);
-            setBitmap({...now, canvas: cropped.canvas});
-            setRegion(null);
-            commit(updateNode(latest.current.doc, now.id, node =>
-                (node.kind === 'raster'
-                    ? {...withPixels(node, cropped.canvas),
-                        transform: compose(node.transform, translation(cropped.x, cropped.y))}
-                    : node)));
-        }, [dropFloating, commit]),
-        /** 整张图都选上。 */
-        selectAllPixels: useCallback((width: number, height: number) => {
-            if (floating.current) {
-                dropFloating();
-            }
-            setRegion([
-                {x: 0, y: 0}, {x: width, y: 0},
-                {x: width, y: height}, {x: 0, y: height}
-            ]);
-            touchBitmap();
-        }, [dropFloating, touchBitmap]),
-        /** 取消选区，浮着的那块落下。 */
-        clearRegion: useCallback(() => {
-            if (floating.current) {
-                dropFloating();
-                touchBitmap();
-            }
-            setRegion(null);
-        }, [dropFloating, touchBitmap]),
-        /** 删掉选区里的像素。 */
-        deleteRegion: useCallback(() => {
-            const now = latest.current.bitmap;
-            const picked = latest.current.region;
-            if (!now || !picked) {
-                return;
-            }
-            // 正拖着的话，扔掉浮块就等于删掉了，底图那儿本来就已经空了。
-            if (floating.current) {
-                floating.current = null;
-            } else {
-                snapshotBitmap();
-                clearRegion(now.canvas, picked);
-            }
-            forgetMips(now.canvas);
-            setRegion(null);
-            touchBitmap();
-        }, [touchBitmap, snapshotBitmap]),
-        /** 复制/剪切选区里的像素。 */
-        copyRegion: useCallback((cut: boolean) => {
-            const now = latest.current.bitmap;
-            const picked = latest.current.region;
-            if (!now || !picked) {
-                return;
-            }
-            const held = floating.current;
-            if (held) {
-                // 已经抠出来了，直接留一份。
-                const copy = document.createElement('canvas');
-                copy.width = held.piece.width;
-                copy.height = held.piece.height;
-                copy.getContext('2d')?.drawImage(held.piece, 0, 0);
-                pixelClip.current = copy;
-                if (cut) {
-                    floating.current = null;
-                    setRegion(null);
-                    touchBitmap();
-                }
-                return;
-            }
-            const taken = cutRegion(now.canvas, picked);
-            if (!taken) {
-                return;
-            }
-            pixelClip.current = taken.piece;
-            if (!cut) {
-                // 复制不该改动像素，抠出来之后原样贴回去。
-                stampPiece(now.canvas, taken.piece, taken.x, taken.y);
-            } else {
-                setRegion(null);
-            }
-            touchBitmap();
-        }, [touchBitmap]),
-        /** 把剪贴板里的像素贴成一块浮着的，可以接着拖。 */
-        pastePixels: useCallback((): boolean => {
-            const now = latest.current.bitmap;
-            const piece = pixelClip.current;
-            if (!now || !piece) {
-                return false;
-            }
-            if (floating.current) {
-                dropFloating();
-            }
-            const copy = document.createElement('canvas');
-            copy.width = piece.width;
-            copy.height = piece.height;
-            copy.getContext('2d')?.drawImage(piece, 0, 0);
-            const x = Math.round((now.canvas.width - piece.width) / 2);
-            const y = Math.round((now.canvas.height - piece.height) / 2);
-            floating.current = {piece: copy, x, y};
-            setRegion([
-                {x, y}, {x: x + piece.width, y},
-                {x: x + piece.width, y: y + piece.height}, {x, y: y + piece.height}
-            ]);
-            touchBitmap();
-            return true;
-        }, [dropFloating, touchBitmap]),
-        /** 把外部图片（如剪贴板截图）贴成一块浮着的像素选区，居中并记入撤销栈。 */
-        pasteImagePixels: useCallback((image: HTMLImageElement): boolean => {
-            const now = latest.current.bitmap;
-            if (!now) {
-                return false;
-            }
-            const nw = image.naturalWidth || image.width;
-            const nh = image.naturalHeight || image.height;
-            if (nw <= 0 || nh <= 0) {
-                return false;
-            }
-            if (xform.current) {
-                applyPixelTransform();
-            }
-            if (floating.current) {
-                dropFloating();
-            }
-            snapshotBitmap();
-            const scale = Math.min(1, now.canvas.width / nw, now.canvas.height / nh);
-            const w = Math.max(1, Math.round(nw * scale));
-            const h = Math.max(1, Math.round(nh * scale));
-            const piece = document.createElement('canvas');
-            piece.width = w;
-            piece.height = h;
-            const ctx = piece.getContext('2d');
-            if (!ctx) {
-                discardSnapshot();
-                return false;
-            }
-            ctx.drawImage(image, 0, 0, w, h);
-            const x = Math.round((now.canvas.width - w) / 2);
-            const y = Math.round((now.canvas.height - h) / 2);
-            floating.current = {piece, x, y};
-            setRegion([
-                {x, y}, {x: x + w, y},
-                {x: x + w, y: y + h}, {x, y: y + h}
-            ]);
-            touchBitmap();
-            return true;
-        }, [applyPixelTransform, discardSnapshot, dropFloating, snapshotBitmap, touchBitmap]),
         /** 进像素模式，双击位图或从面板按钮进来。 */
         enterBitmap: useCallback((id: NodeId) => {
             const node = findNode(latest.current.doc, id);
@@ -4785,10 +3555,7 @@ export const useEditor = (initial?: Doc) => {
                     exitedPixelSheets.delete(sheetRef.current);
                 }
                 setSelection([id]);
-                setBitmap({id, canvas: toCanvas(node), before: latest.current.doc});
-                // 新一段编辑,逐笔撤销栈从头开始。
-                bitmapUndo.current.length = 0;
-                bitmapRedo.current.length = 0;
+                setBitmap({id, before: latest.current.doc});
             }
         }, []),
         /**
@@ -4797,23 +3564,13 @@ export const useEditor = (initial?: Doc) => {
          * 整段编辑记成一步撤销：进来时的文档压进栈，现在的留着。所以撤销一次
          * 是「退回没改这张图之前」，而不是退掉最后一小笔。
          */
-        exitBitmap: useCallback(() => {
-            // 变换到一半就点了「完成」：当作应用。
-            if (xform.current) {
-                applyPixelTransform();
-            }
-            // 悬着的那一块先落下并写回去，不然退出之后它就不见了。
-            if (floating.current) {
-                dropFloating();
-                touchBitmap();
-            }
-            setRegion(null);
+        exitBitmap: useCallback((changed = true) => {
             const now = latest.current.bitmap;
             setBitmap(null);
             if (sheetRef.current) {
                 exitedPixelSheets.add(sheetRef.current);
             }
-            if (!now) {
+            if (!now || !changed) {
                 return;
             }
             undoStack.current.push({
@@ -4821,82 +3578,6 @@ export const useEditor = (initial?: Doc) => {
             });
             redoStack.current.length = 0;
         }, []),
-        /** 把当前正在编辑的位图降采样成低分辨率像素画布(长边 = size)。 */
-        pixelateBitmap: useCallback((size: number) => {
-            const now = latest.current.bitmap;
-            if (!now) {
-                return;
-            }
-            if (xform.current) {
-                applyPixelTransform();
-            }
-            if (floating.current) {
-                dropFloating();
-            }
-            // 跟一笔画一样进逐笔撤销：快照连着节点的变换（见 pixelFrames），退回去尺寸和大小一起回来。
-            snapshotBitmap();
-            const small = pixelate(now.canvas, size);
-            // 像素数变少了,但舞台上的显示大小不能变 —— 否则一改成像素画就缩成一
-            // 点。用 transform 把每个像素放大回原来的尺寸补偿:新像素少、每个更大。
-            const sx = now.canvas.width / Math.max(1, small.width);
-            const sy = now.canvas.height / Math.max(1, small.height);
-            setBitmap({...now, canvas: small});
-            setDocState(was => updateNode(was, now.id, node =>
-                (node.kind === 'raster'
-                    ? {...withPixels(node, small), transform: compose(node.transform, scaling(sx, sy))}
-                    : node)));
-            setRegion(null);
-        }, [dropFloating, snapshotBitmap]),
-        /**
-         * 扩大画布：四边各加多少像素，新加的是透明的。
-         *
-         * 原来的像素一格不动、在画布上也不挪位：节点的原点往外挪到新加的那一圈外面
-         * （变换里先平移 -左、-上），舞台上的图一点不跳，只是能画的地方变大了。跟一笔画一样
-         * 进逐笔撤销（快照连着变换，见 pixelFrames），退出位图模式之后整段编辑照旧算一步。
-         * 返回是否扩了：四边都是 0、或者扩完超过 MAX_EXPAND 就不做。
-         */
-        expandBitmap: useCallback((by: {top: number; right: number; bottom: number; left: number}) => {
-            const now = latest.current.bitmap;
-            if (!now) {
-                return false;
-            }
-            const side = (n: number): number => (Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
-            const top = side(by.top);
-            const right = side(by.right);
-            const bottom = side(by.bottom);
-            const left = side(by.left);
-            if (!(top || right || bottom || left)) {
-                return false;
-            }
-            const width = now.canvas.width + left + right;
-            const height = now.canvas.height + top + bottom;
-            if (width > MAX_EXPAND || height > MAX_EXPAND) {
-                return false;
-            }
-            if (xform.current) {
-                applyPixelTransform();
-            }
-            if (floating.current) {
-                dropFloating();
-            }
-            snapshotBitmap();
-            const out = document.createElement('canvas');
-            out.width = width;
-            out.height = height;
-            const ctx = out.getContext('2d', {willReadFrequently: true});
-            if (!ctx) {
-                discardSnapshot();
-                return false;
-            }
-            ctx.drawImage(now.canvas, left, top);
-            setBitmap({...now, canvas: out});
-            setDocState(was => updateNode(was, now.id, node =>
-                (node.kind === 'raster'
-                    ? {...withPixels(node, out), transform: compose(node.transform, translation(-left, -top))}
-                    : node)));
-            setRegion(null);
-            return true;
-        }, [dropFloating, snapshotBitmap, discardSnapshot]),
         /** CostumeEditor 把「读画布某点的颜色」装到这里，取色工具用。 */
         pickColour,
         /** 同上，CostumeEditor 把自己的根元素放进来；跨画板拖动要用。 */
@@ -4995,37 +3676,17 @@ export const useEditor = (initial?: Doc) => {
         /**
          * 替换颜色：整张造型里用到 A 的地方换成 B（见 model/replaceColour）。
          *
-         * 像素模式里换的是正画着的这张位图，记一步逐笔撤销；别的时候整份文档换一遍，
          * 记一步撤销。一个都没换到返回 false，撤销栈里不留空步。
          */
         replaceColour: useCallback((swap: Swap): boolean => {
-            const {bitmap: pixelsOf, doc: now} = latest.current;
-            if (pixelsOf) {
-                // 变换到一半的话先应用：换色改的是画布，预览那张底图不知道。
-                if (xform.current) {
-                    applyPixelTransform();
-                }
-                const ctx = pixelsOf.canvas.getContext('2d', {willReadFrequently: true});
-                if (!ctx) {
-                    return false;
-                }
-                const pixels = ctx.getImageData(0, 0, pixelsOf.canvas.width, pixelsOf.canvas.height);
-                snapshotBitmap();
-                if (swapPixels(pixels.data, swap) === 0) {
-                    discardSnapshot();
-                    return false;
-                }
-                ctx.putImageData(pixels, 0, 0);
-                touchBitmap();
-                return true;
-            }
+            const {doc: now} = latest.current;
             const next = swapDoc(now, swap);
             if (next === now) {
                 return false;
             }
             commit(next);
             return true;
-        }, [commit, snapshotBitmap, discardSnapshot, touchBitmap]),
+        }, [commit]),
         /**
          * 粘贴。
          *
@@ -5425,13 +4086,12 @@ export const useEditor = (initial?: Doc) => {
         }, [commit]),
         undo,
         redo,
-        canUndo: undoStack.current.length > 0 || bitmapUndo.current.length > 0,
-        canRedo: redoStack.current.length > 0 || bitmapRedo.current.length > 0,
-        historyDepth: (): number => undoStack.current.length + bitmapUndo.current.length,
+        canUndo: undoStack.current.length > 0,
+        canRedo: redoStack.current.length > 0,
+        historyDepth: (): number => undoStack.current.length,
         rememberHistory: (sheet: string, assetId: string): void => {
             if (!sheet || !assetId) return;
-            costumeDrawingHistory.set(sheet, {assetId, undo: [...undoStack.current], redo: [...redoStack.current],
-                pixelsUndo: [...bitmapUndo.current], pixelsRedo: [...bitmapRedo.current]});
+            costumeDrawingHistory.set(sheet, {assetId, undo: [...undoStack.current], redo: [...redoStack.current]});
             while (costumeDrawingHistory.size > 20) {
                 const first = costumeDrawingHistory.keys().next().value;
                 if (first) costumeDrawingHistory.delete(first); else break;
@@ -5455,36 +4115,15 @@ export const useEditor = (initial?: Doc) => {
             setIsolation([]);
             undoStack.current.length = 0;
             redoStack.current.length = 0;
-            /*
-             * 像素模式的那一套也要跟着上一张造型走。
-             *
-             * 每张位图造型的节点 id 都叫 'bitmap'，留着上一张的 bitmap / 选区不清，
-             * 换到下一张之后工具条还是位图那套、虚线选区画在新造型上（矢量造型里找
-             * 不到节点，就按原点画，看着像偏了一截），画一笔还会把上一张的画布像素
-             * 写进这一张 —— 一张造型里的操作就这么影响到了别的造型。
-             */
-            floating.current = null;
-            if (xform.current?.queued) {
-                cancelAnimationFrame(xform.current.queued);
-            }
-            xform.current = null;
-            setPixelTransform(null);
-            setPixelCursor(null);
-            bitmapUndo.current.length = 0;
-            bitmapRedo.current.length = 0;
             const remembered = costumeDrawingHistory.get(sheet);
             if (remembered?.assetId === assetId && assetId) {
                 undoStack.current.push(...remembered.undo);
                 redoStack.current.push(...remembered.redo);
-                bitmapUndo.current.push(...remembered.pixelsUndo);
-                bitmapRedo.current.push(...remembered.pixelsRedo);
             }
             pendingPixel.current = null;
             drag.current = {kind: 'none'};
             stroke.current = [];
             setBitmap(null);
-            setRegion(null);
-            setShapePreview(null);
             setDragging(false);
             setPaintStroke(null);
             setEditing(null);

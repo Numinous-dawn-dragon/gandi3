@@ -49,7 +49,7 @@ export const renderLeft = (host, ui, onPicked) => {
         if (!root) {
             root = createRoot(host);
         }
-        const costumes = (api.costumes || []).map(c => ({index: c.index, name: c.name, folder: c.folder || '', url: c.url}));
+        const costumes = (api.costumes || []).map(c => ({index: c.index, name: c.name, folder: c.folder || '', asset: c.asset}));
         root.render(React.createElement(TreePanel, {
             targetId: api.target.id,
             costumes,

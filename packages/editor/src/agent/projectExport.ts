@@ -1,9 +1,10 @@
-import {FileError} from './virtualFiles';
+import {ARCHIVE_BYTES} from '../../../cli/lib/transfer.mjs';
+import {FileError, encodeBase64} from './virtualFiles';
 import {sha256} from './sha256';
 import type {OperationContext} from './operation';
 /** Wide VM alias matches existing adapters; no privileged runtime imports. */
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-export const PROJECT_EXPORT_MAX_BYTES = 8 * 1024 * 1024;
+export const PROJECT_EXPORT_MAX_BYTES = ARCHIVE_BYTES;
 /** Hard cap and default for the unpacked size (project.json + all assets); callers may pass a smaller maxUncompressedBytes. */
 export const PROJECT_EXPORT_MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024;
 const MAGIC = ' // _twconfig_';
@@ -39,6 +40,15 @@ const settingsOf = (vm: Any): Any => ({options: vm.runtime.generateDifferingProj
     framerate: vm.runtime.frameLoop.framerate, width: vm.runtime.stageWidth, height: vm.runtime.stageHeight});
 const withSettings = (json: string, settings: Any): string => {
     const project = JSON.parse(json);
+    // Offline builds run at a synthetic origin. Keep only the bundled path in both SB3 registries.
+    for (const kind of ['physics', 'particles', 'lighting']) {
+        const id = 'gandi' + kind[0].toUpperCase() + kind.slice(1);
+        const path = '/engine/gandi-' + kind + '.js';
+        const local = 'https://build.gandi.invalid' + path;
+        if (project.extensionURLs?.[id] === local) project.extensionURLs[id] = path;
+        const entry = project.gandi?.wildExtensions?.[id];
+        if (entry?.url === local) entry.url = path;
+    }
     const stage = project.targets.find((target: Any) => target.isStage);
     if (!stage) throw new FileError('E_EXPORT_PROJECT', 'Serialized entry scene has no stage');
     stage.comments ??= {};
@@ -175,7 +185,7 @@ export const exportProjectSb3 = async (vm: Any, options: ProjectExportOptions) =
         const mb = (value: number): string => (value / 1048576).toFixed(1);
         throw new FileError('E_EXPORT_SIZE', `Assets in already-compressed formats (png/jpg/gif/webp/mp3/ogg) total ${mb(incompressibleBytes)} MB, ` +
             `over the ${mb(maximum)} MB export limit, so the project cannot be exported as one SB3 here. Remove or shrink large assets first. ` +
-            'Export also holds the project JSON, every asset and the zip in memory at once, and the CLI call times out after 30 s on very large projects.',
+            'Export also holds the project JSON, every asset and the zip in memory at once, and very large projects may need a longer CLI timeout (--timeout 180s).',
             undefined, {bytes: incompressibleBytes, maxBytes: maximum, compressedAssetBytes: incompressibleBytes, stage: 'preflight'});
     }
     for (const emitter of [vm, runtime]) for (const event of events) emitter.on(event, invalidate);
@@ -247,11 +257,8 @@ export const exportProjectSb3 = async (vm: Any, options: ProjectExportOptions) =
         ];
         if (manifest.remoteReferenceCount) warnings.push('Remote references preserved, not fetched or listed in metadata.');
         if (manifest.missingAssetCount) warnings.push('Some asset references lack embedded bytes; inspect missingAssets.');
-        let binary = '';
-        for (let offset = 0; offset < bytes.length; offset += 0x8000)
-            binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
         const result = {mime: 'application/x.scratch.sb3' as const, encoding: 'base64' as const,
-            content: btoa(binary), bytes: bytes.byteLength, sha256: sha256(bytes), projectJsonSha256: sha256(json),
+            content: encodeBase64(bytes), bytes: bytes.byteLength, sha256: sha256(bytes), projectJsonSha256: sha256(json),
             generation: options.context.generation, manifest, warnings};
         check(true); return result;
     } finally {

@@ -28,6 +28,9 @@ export const PERM = {
 export const permForFileId = (id: string): string | null => {
     const kind = id.slice(0, id.indexOf(':') < 0 ? id.length : id.indexOf(':'));
     switch (kind) {
+    case 'input':
+    case 'font':
+        return PERM.project;
     case 'blocks':
     case 'folder':
     case 'variables':
@@ -36,6 +39,7 @@ export const permForFileId = (id: string): string | null => {
     case 'svg':
     case 'png':
     case 'pixels':
+    case 'solid':
     case 'costume':
     case 'costume-order':
         return PERM.costumes;
@@ -64,6 +68,7 @@ export const permForFileId = (id: string): string | null => {
 
 /** 新建文件（baseRev null）按路径判断要哪一项。 */
 export const permForNewPath = (path: string): string => {
+    if (path.startsWith('/字体/')) return PERM.project; // @i18n-ignore virtual path
     if (path.startsWith('/自动化/scripts/') || path.startsWith('/自动化/tests/') || path.startsWith('/代码/')) return PERM.code; // @i18n-ignore virtual path
     if (path.startsWith('/代码/')) return PERM.code; // @i18n-ignore virtual path
     if (/\/装配\//.test(path)) return PERM.engine; // @i18n-ignore virtual path

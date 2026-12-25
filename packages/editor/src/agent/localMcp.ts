@@ -27,6 +27,7 @@ import {authorizeDeviceOperation} from './deviceTrust';
 import {observeApproval} from './approvalStatus';
 import {createResponseOperation, onProjectOperationChange, projectOperationState, projectIdentity, type OperationContext} from './operation';
 import {noteAgentWrite} from './sessionContinuity';
+import {FRAME_BYTES, TRANSFER_BYTES, largeWrites, largeResponses, byteLength, sendParts, Transfers} from '../../../cli/lib/transfer.mjs';
 import {toolContract} from '../../../cli/lib/tool-contract.mjs';
 
 /** What the bridge needs to know about the project: generation (this load) and identity (the same work across loads). */
@@ -374,7 +375,7 @@ const touchedBy = (result: unknown): {paths: string[]; targets: string[]} => {
     return {paths: [...paths], targets: [...targets]};
 };
 
-const answer = async (ws: WebSocket, message: Request): Promise<void> => {
+const answer = async (ws: WebSocket, message: Request, parts: boolean): Promise<void> => {
     const context = createResponseOperation(undefined, message.generation);
     const activity = activityStart(message.method, message.args ?? {});
     requests.set(message.id, context);
@@ -404,10 +405,17 @@ const answer = async (ws: WebSocket, message: Request): Promise<void> => {
         context.check();
         if (socket === ws && ws.readyState === WebSocket.OPEN) {
             const frame = JSON.stringify({type: 'response', id: message.id, result});
-            if (new TextEncoder().encode(frame).byteLength > 12 * 1024 * 1024)
+            const bytes = byteLength(frame);
+            if (bytes <= FRAME_BYTES) ws.send(frame);
+            else if (parts && bytes <= TRANSFER_BYTES && largeResponses.has(message.method)) {
+                await sendParts(ws, message.id, frame, () => {
+                    context.check();
+                    if (socket !== ws || message.session !== bridgeSession || ws.readyState !== WebSocket.OPEN)
+                        throw Object.assign(new Error('Disconnected during transfer'), {code: 'E_DISCONNECTED'});
+                });
+            } else
                 throw Object.assign(new Error('Serialized response exceeds bridge frame limit; effects may already be committed'),
                     {code: 'E_RESPONSE_SIZE', details: {outcome: 'unknown', warning: 'Inspect current project; never blindly retry'}});
-            ws.send(frame);
             // FIFO on this socket guarantees the accepted receipt precedes project-reset.
             // No response/failed send means dispose abandons the prepared replacement.
             context.acknowledgeResponse();
@@ -463,18 +471,30 @@ function connect(): void {
     let paired = false;
     /** 桥说明了拒绝原因：之后跟着来的 close 不能把原因盖掉 */
     let refused = false;
-    ws.onopen = () => ws.send(JSON.stringify({type: 'pair', code, ...projectState()}));
+    const incoming = new Transfers();
+    let parts = false;
+    ws.onopen = () => ws.send(JSON.stringify({type: 'pair', code, parts: true, ...projectState()}));
     ws.onmessage = event => {
         if (socket !== ws) return;
-        let message: Request & {type?: string; code?: string};
+        let message: Request & {type?: string; code?: string; parts?: boolean};
         try {
             message = JSON.parse(event.data);
+            if (message?.type === 'part') {
+                if (!parts || requests.has(message.id)) throw new Error('Unexpected transfer');
+                const complete = incoming.accept(message, 'request') as Request | null;
+                if (!complete) return;
+                if (!largeWrites.has(complete.method)) throw new Error('Unexpected transfer method');
+                message = complete;
+            }
         } catch {
+            ws.close(1008, 'Invalid transfer');
             return;
         }
         if (!message || typeof message !== 'object') return;
         if (message.type === 'paired') {
             if (message.generation !== projectOperationState().generation || typeof message.session !== 'string') return;
+            if (bridgeSession !== message.session) incoming.clear();
+            parts = message.parts === true;
             bridgeSession = message.session;
             paired = true;
             everPaired = true;
@@ -504,15 +524,17 @@ function connect(): void {
             return;
         }
         if (message.type === 'cancel' && Number.isSafeInteger(message.id)) {
+            incoming.clear(message.id);
             requests.get(message.id)?.cancel('Bridge cancelled this request');
             return;
         }
         if (message.type !== 'request' || !Number.isSafeInteger(message.id) ||
             typeof message.generation !== 'string' || typeof message.session !== 'string' ||
             typeof message.method !== 'string' || requests.has(message.id)) return;
-        void answer(ws, message);
+        void answer(ws, message, parts);
     };
     ws.onclose = event => {
+        incoming.clear();
         if (socket === ws) { cancelRequests(); bridgeSession = ''; }
         // 自己断开的、已经被新的一次配对顶掉的、桥已经说了原因的，不算数
         if (socket !== ws || refused) return;

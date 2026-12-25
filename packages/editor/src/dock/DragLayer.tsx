@@ -4,6 +4,7 @@ import {DropZone, PanelId, SnapEdge} from './model';
 import {canTearOffPanels, detachFloatingWindow, openDetachedWindowAt, prewarmTearOffWindow} from './tearOff';
 import {getTrackedPopupWindows, getViewportScreenOrigin} from './tearOffBridge';
 import {hideDragGhost, isDragGhostSupported, onDesktopDragGhostRelease, rasterizeTabGhost, showDragGhostImage} from './dragGhost';
+import {groupRect, smallestAt} from './floatContext';
 import './dock.css';
 
 /**
@@ -92,7 +93,7 @@ const collectGroupsIn = (rootEl: Document | Element, ox: number, oy: number): Gr
         const strip = el.querySelector<HTMLElement>('.dock-tabs');
         groups.push({
             id: el.dataset.groupId ?? '',
-            rect: shiftRect(el.getBoundingClientRect(), ox, oy),
+            rect: shiftRect(groupRect(el), ox, oy),
             strip: strip ? shiftRect(strip.getBoundingClientRect(), ox, oy) : null,
             tabs: [...el.querySelectorAll<HTMLElement>('.dock-tabs > .dock-tab')].map(tab => ({
                 panel: (tab.dataset.panelId ?? '') as PanelId,
@@ -331,10 +332,9 @@ const hitTest = (
         }
     }
 
-    for (const group of page.groups) {
-        if (inside(group.rect, x, y)) {
-            return onGroup(group, x, y, carried);
-        }
+    const under = smallestAt(page.groups, x, y);
+    if (under) {
+        return onGroup(under, x, y, carried);
     }
 
     /*

@@ -141,7 +141,9 @@ export const toolContexts = (
     const key = selKey === undefined ? null : `${ver}|${cver}|${aver}|${costume}|${selKey}|${host.bounds ? `${host.bounds.x0},${host.bounds.y0},${host.bounds.x1},${host.bounds.y1}` : '-'}`;
     let perObj = ctxCache.get(obj);
     const prev = perObj?.get(tool.id);
-    if (key !== null && prev && prev.key === key) {
+    // 上级文件夹的碰撞体也会参与绘制。拖动它时，当前物体和造型的版本号都不会变。
+    const rawItems = def?.many ? objects.peekResolved(obj.spriteId, obj.id, tool.section, costume) : EMPTY_LIST;
+    if (key !== null && prev && prev.key === key && prev.raw === rawItems) {
         return prev.list;
     }
     // 整列作废时也别把每一件都扔了：没改过的那些件可以直接接着用
@@ -196,7 +198,6 @@ export const toolContexts = (
      * 只有一件在变。存档里那一列没换新数组就直接复用上一次拷好的。
      */
     // 一列的那些是两层相加的（物体那份 ＋ 这一张造型自己加的），画和列都按相加后的来
-    const rawItems = def?.many ? objects.peekResolved(obj.spriteId, obj.id, tool.section, costume) : EMPTY_LIST;
     const items = def?.many
         ? (prev && prev.raw === rawItems ? prev.items : rawItems.map(it => ({...it})))
         : [];
@@ -364,7 +365,7 @@ export const ANCHORS_PAGE = 'host:anchors';
  * 宿主自己再加的一整页，跟着某个扩展出现（`requires`：那个扩展装了才有）。和扩展合用的宿主页不同，
  * 它自己占一个页签、自己的标题：粒子扩展装上后，装配里除了「光与粒子」还多一页「粒子效果」。
  */
-export type HostExtraPage = HostRigPage & {id: string; label: string; order: number; requires: string};
+export type HostExtraPage = HostRigPage & {id: string; label: string; order: number; requires?: string};
 const hostExtraPages = new Map<string, HostExtraPage>();
 export const addHostExtraPage = (def: HostExtraPage): (() => void) => {
     hostExtraPages.set(def.id, def);
@@ -448,7 +449,7 @@ export const listRigPages = (): RigPage[] => {
         withTools[0].sections.push(...p.sections);
     }
     for (const x of hostExtraPages.values()) {
-        if (rigPages.has(x.requires)) {
+        if (x.requires === undefined || rigPages.has(x.requires)) {
             withTools.push({
                 id: x.id, plugins: [x.id], label: x.label, order: x.order, anchors: false, status: x.status, chrome: x.chrome,
                 left: x.left, right: x.right, render: x.render, isolated: x.isolated, stage: x.stage, guides: x.guides, tools: [], sections: []

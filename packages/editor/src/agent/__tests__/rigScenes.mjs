@@ -13,14 +13,14 @@ const result = await build({entryPoints: ['src/agent/rigFiles.ts'], bundle: true
         b.onResolve({filter: /^@\/engine\/(objects|registry)$/}, args => ({path: args.path, namespace: 'fixture'}));
         b.onLoad({filter: /.*/, namespace: 'fixture'}, args => ({contents: args.path.endsWith('objects') ? `
             const unsupported = () => { throw Error('unexpected non-scene operation'); };
-            export const listObjects = unsupported, objectById = unsupported, costumeScope = unsupported,
+            export const listObjects = () => globalThis.objects, objectById = unsupported, costumeScope = unsupported,
                 beginBatch = () => {}, endBatch = () => {}, cancelBatch = () => {},
                 isCostumeScope = unsupported, costumeOfScope = unsupported, resolveItems = unsupported,
-                setItemsOrder = unsupported;
+                setItemsOrder = () => {};
             export const sceneData = (ns, target) => { if (!target) throw Error('missing target'); return target.data[ns] || {}; };
             export const setSceneData = (ns, patch, opts, target) => { if (!target) throw Error('missing target'); target.data[ns] = patch; };
         ` : `
-            export const getObjectSection = () => null;
+            export const getObjectSection = ns => ns === 'hull' ? {defaults: {polygon: null, source: 'box'}} : null;
             export const listObjectSections = () => [];
             export const listSceneSections = () => [{id:'physicsWorld', defaults:{gravityY:-1000, boundary:'none'}}];
         `}));
@@ -38,3 +38,24 @@ assert.equal(a.data.physicsWorld.gravityY, -100);
 assert.equal(b.data.physicsWorld.gravityY, -300);
 assert.equal(JSON.parse(await fa.get()).value.gravityY, -100);
 console.log('场景设置 VFS 读写目标隔离测试通过');
+
+const hulls = [];
+globalThis.objects = [{id: '', costumes: [], items: () => hulls,
+    addItem: (ns, item) => {
+        assert.equal(ns, 'hull');
+        const added = {...item, id: 'shore'};
+        hulls.push(added);
+        return added;
+    }}];
+const hull = rigSources({id: 's'}, '/s', () => {}).find(f => f.id.endsWith(':hull'));
+const write = polygon => hull.put(JSON.stringify([{source: 'polygon', polygon}]));
+const shape = [[-2, 5], [0, 3], [3, 5]];
+await write(shape);
+const {value, $fields} = JSON.parse(await hull.get());
+assert.equal($fields.polygon.type, 'array');
+assert.deepEqual(value[0].polygon, shape);
+for (const invalid of [null, [[0, 0], [1, 1]], [...shape, [null, 1]], [...shape, [1, 2, 3]]]) {
+    await assert.rejects(async () => write(invalid), {code: 'E_RIG'});
+}
+assert.deepEqual(JSON.parse(await hull.get()).value, value);
+console.log('碰撞体 VFS 多边形顶点读写和校验通过');

@@ -1,10 +1,23 @@
 import test from 'node:test';import assert from 'node:assert/strict';import path from 'node:path';import fs from 'node:fs';import {build} from 'esbuild';
 const root=path.resolve(import.meta.dirname,'../../..');const vm={extensionManager:{_loadedExtensions:new Map(),_officialExtensionInfo:{},_customExtensionInfo:{}},runtime:{_blockInfo:[]}};globalThis.__blocksEngine={vm};globalThis.__blocksServices=[];
-const out=await build({entryPoints:[path.join(root,'src/agent/extensionDiscoveryBlocks.ts')],bundle:true,platform:'node',format:'esm',write:false,plugins:[{name:'fixtures',setup(b){b.onResolve({filter:/^@\/(extensions\/(catalogue|services)|vm\/engine)$/},a=>({path:a.path,namespace:'fixture'}));b.onResolve({filter:/virtualFiles$/},()=>({path:'virtualFiles',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:a.path.includes('catalogue')?'export const BUILTIN=[];':a.path.includes('services')?'export const serviceURLs=()=>globalThis.__blocksServices;':a.path.includes('engine')?'export const engine=globalThis.__blocksEngine;':'export class FileError extends Error {constructor(code,message){super(message);this.code=code}}',loader:'js'}));}}]});const api=await import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].contents).toString('base64'));
+const out=await build({entryPoints:[path.join(root,'src/agent/extensionDiscoveryBlocks.ts')],bundle:true,platform:'node',format:'esm',write:false,define:{'import.meta.env':'{}'},plugins:[{name:'fixtures',setup(b){b.onResolve({filter:/^@\/(extensions\/(catalogue|services)|vm\/engine)$/},a=>({path:a.path,namespace:'fixture'}));b.onResolve({filter:/virtualFiles$/},()=>({path:'virtualFiles',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:a.path.includes('catalogue')?'export const BUILTIN=[];':a.path.includes('services')?'export const serviceURLs=()=>globalThis.__blocksServices;':a.path.includes('engine')?'export const engine=globalThis.__blocksEngine;':'export class FileError extends Error {constructor(code,message){super(message);this.code=code}}',loader:'js'}));}}]});const api=await import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].contents).toString('base64'));
 test('direct runtime pages exact IDs with parameters and never invokes menus',async()=>{
  let calls=0;vm.extensionManager._loadedExtensions=new Map([['under_score',true]]);vm.runtime._blockInfo=[{id:'under_score',blocks:[{info:{opcode:'move',blockType:'command',text:'Move [X]',arguments:{X:{type:'number',defaultValue:12}}}},{info:{opcode:'read',blockType:'reporter',text:'Read value',arguments:{}}}],menuInfo:{dynamic:{items:()=>{calls++;return []}}}}];
  const result=await api.discoverExtensionBlocks({extensionId:'under_score',limit:1});assert.equal(result.blocks[0].opcode,'under_score_move');assert.equal(result.blocks[0].arguments.X.defaultValue,12);assert.equal(result.total,2);assert.equal(result.nextOffset,1);assert.equal(result.schemaSource,'runtime');assert.equal(result.menus.dynamic.dynamic,true);assert.equal(calls,0);
  assert.equal((await api.discoverExtensionBlocks({extensionId:'under_score',query:'ＲＥＡＤ'})).count,1);assert.equal((await api.discoverExtensionBlocks({extensionId:'under',source:'runtime'})).blocks,null);
+});
+test('a menu label finds the selected runtime opcode only', async () => {
+    const variantGroup = [
+        {opcode: 'move', label: '设为', text: '速度 [VARIANT] [X]'},
+        {opcode: 'change', label: '增加', text: '速度 [VARIANT] [X]'}
+    ];
+    vm.extensionManager._loadedExtensions = new Map([['demo', true]]);
+    vm.runtime._blockInfo = [{id: 'demo', blocks: variantGroup.map(({opcode}) => ({info: {
+        opcode, variantGroup, blockType:'command', text:'velocity [X]', arguments:{X:{type:'number'}}
+    }}))}];
+    const data = await api.discoverExtensionBlocks({extensionId:'demo', query:'增加'});
+    assert.deepEqual(data.blocks.map(b => b.opcode), ['demo_change']);
+    assert.deepEqual(Object.keys(data.blocks[0].arguments), ['X']);
 });
 test('uninstalled unavailable metadata is unknown not empty feature list',async()=>{
  const result=await api.discoverExtensionBlocks({extensionId:'missing',source:'static'});assert.equal(result.schemaSource,'unknown');assert.equal(result.blocks,null);assert.equal(result.total,null);assert.equal(result.runnable,false);

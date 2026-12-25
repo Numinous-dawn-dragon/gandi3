@@ -329,6 +329,7 @@ export const createMenus = (ctx: MenuCtx) => {
         // 「新建」这几项收进一个二级菜单：文件、积木页、文件夹（舞台级的文件夹里还有角色）
         const created: ContextMenuItem[] = [
             newFileItem(place),
+            newMaterialItem(place),
             {label: i18nT('新建积木页'), disabled: !editBlocks, onClick: () => newFile(containerId, folder)},
             {label: i18nT('新建文件夹'), disabled: !editBlocks, onClick: () => newFolder(containerId, folder)}
         ];
@@ -824,7 +825,14 @@ export const createMenus = (ctx: MenuCtx) => {
         code.startAdd(place);
     };
 
-    /** 「新建文件」这一项：唯一的新建文件入口，类型由输入的后缀决定。 */
+    const newMaterialItem = (place: FilePlace): ContextMenuItem => ({
+        label: i18nT('新建材质'),
+        hint: 'GLSL',
+        disabled: !canEdit('edit.code'),
+        onClick: () => code.startAdd(place, true)
+    });
+
+    /** 普通文件的类型由输入的后缀决定。 */
     const newFileItem = (place: FilePlace): ContextMenuItem => ({
         label: i18nT('新建文件'),
         hint: 'Alt+Shift+N',
@@ -1000,6 +1008,7 @@ export const createMenus = (ctx: MenuCtx) => {
         return [
             newSpriteItem(),
             newFileItem(place),
+            newMaterialItem(place),
             {label: i18nT('新建积木页'), disabled: !owner || !editBlocks, onClick: () => newFile(owner, folder)},
             {label: i18nT('新建文件夹'), disabled: !owner || !editBlocks, onClick: () => newFolder(owner, folder)},
             {label: i18nT('新建模块'), onClick: () => setNamingModule(true)},

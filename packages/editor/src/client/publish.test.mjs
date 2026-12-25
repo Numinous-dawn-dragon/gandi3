@@ -9,7 +9,7 @@ const {outputFiles}=await build({entryPoints:[fileURLToPath(new URL('./publish.t
     plugins:[{name:'translation',setup(builder){
         builder.onResolve({filter:/^@\/i18n$/},()=>({path:'i18n',namespace:'test'}));
         // 导出对话框是点了才动态载入的界面，这里只测发布，不打进来。
-        builder.onResolve({filter:/^@\/ui\/(openExportDialog|askChoice)$/},args=>({path:args.path,external:true}));
+        builder.onResolve({filter:/^@\/(ui\/(openExportDialog|askChoice)|vm\/withoutLayers)$/},args=>({path:args.path,external:true}));
         builder.onLoad({filter:/.*/,namespace:'test'},()=>({contents:'export const t=x=>x;',loader:'js'}));
     }}]});
 const setup=bridge=>{

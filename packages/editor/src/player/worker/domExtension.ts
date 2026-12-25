@@ -25,6 +25,20 @@ export const domExtensions = new Map<string, Profile>([
 ]);
 
 type Runtime = PlayerHandle['vm']['runtime'];
+interface Call {
+    type: 'call';
+    request: number;
+    opcode: string;
+    input: unknown[][];
+    event?: number;
+}
+interface Reply {
+    request: number;
+    error?: string;
+    key?: number;
+    label: string;
+    value?: unknown;
+}
 const webProject = (runtime: Runtime) => {
     const stage = runtime.getTargetForStage();
     const blocks = stage?.blocks?._blocks || {};
@@ -61,8 +75,44 @@ export const installDomExtension = async (vm: PlayerHandle['vm'], id: string, pr
         constructor (readonly key: number, readonly label: string) {}
         toString () { return this.label; }
     }
+    const queued: Call[] = [];
+    const sendCalls = (calls: Call[]) => {
+        try {
+            port.postMessage(calls.length === 1 ? calls[0] : {type: 'calls', calls});
+        } catch (error) {
+            // A non-cloneable argument must only fail its own script.
+            if (calls.length > 1) {
+                for (const call of calls) sendCalls([call]);
+            } else {
+                const request = calls[0].request;
+                pending.get(request)?.(error);
+                pending.delete(request);
+            }
+        }
+    };
+    const flush = () => {
+        if (!queued.length) return;
+        sendCalls(queued);
+        queued.length = 0;
+    };
+    const control = (message: object) => {
+        // A return block must reach the frame before the matching thread is retired.
+        flush();
+        port.postMessage(message);
+    };
     const releases = typeof FinalizationRegistry === 'function' ?
-        new FinalizationRegistry<number>(key => port.postMessage({type: 'release', key})) : null;
+        new FinalizationRegistry<number>(key => control({type: 'release', key})) : null;
+    const complete = (reply: Reply) => {
+        const finish = pending.get(reply.request);
+        pending.delete(reply.request);
+        if (reply.error) finish?.(new Error(id + ': ' + reply.error));
+        else if (reply.key) {
+            if (!finish) return control({type: 'release', key: reply.key});
+            const handle = new Handle(reply.key, reply.label);
+            releases?.register(handle, reply.key);
+            finish(handle);
+        } else finish?.(reply.value);
+    };
     const invoke = (opcode: string, args: Record<string, unknown>, util: {thread: object; stopThisScript(): void}) => {
         if (pending.size >= 1024) return Promise.reject(new Error(id + ' DOM queue full'));
         const request = ++serial;
@@ -81,11 +131,9 @@ export const installDomExtension = async (vm: PlayerHandle['vm'], id: string, pr
                 if (value instanceof Error) reject(value);
                 else resolve(value);
             });
-            try {
-                port.postMessage({type: 'call', request, opcode, input, event});
-            } catch (error) {
-                pending.get(request)?.(error);
-            }
+            if (!queued.length) queueMicrotask(flush);
+            queued.push({type: 'call', request, opcode, input, event});
+            if (queued.length >= 128) flush();
         });
         if (opcode === profile.result) util.stopThisScript();
         return result;
@@ -98,7 +146,7 @@ export const installDomExtension = async (vm: PlayerHandle['vm'], id: string, pr
             completed.add(event);
         }
         for (const event of active.values()) completed.delete(event);
-        for (const event of completed) port.postMessage({type: 'finished', event});
+        for (const event of completed) control({type: 'finished', event});
         if (!active.size) runtime.off('AFTER_EXECUTE', checkThreads);
     };
     await new Promise<void>((resolve, reject) => {
@@ -120,20 +168,15 @@ export const installDomExtension = async (vm: PlayerHandle['vm'], id: string, pr
                 }
                 resolve();
             } else if (data.type === 'result') {
-                const finish = pending.get(data.request);
-                pending.delete(data.request);
-                if (data.error) finish?.(new Error(id + ': ' + data.error));
-                else if (data.key) {
-                    const handle = new Handle(data.key, data.label);
-                    releases?.register(handle, data.key);
-                    finish?.(handle);
-                } else finish?.(data.value);
+                complete(data);
+            } else if (data.type === 'results') {
+                for (const reply of data.results) complete(reply);
             } else if (data.type === 'hat' && Number.isSafeInteger(data.event)) {
                 const name = data.fields?.TEXT;
                 const threads = typeof name === 'string' ? runtime.startHatsWithParams(id + '_' + profile.hat, {
                     fields: {TEXT: name}, parameters: data.parameters
                 }) : [];
-                if (!threads.length) port.postMessage({type: 'finished', event: data.event});
+                if (!threads.length) control({type: 'finished', event: data.event});
                 else {
                     if (!active.size) runtime.on('AFTER_EXECUTE', checkThreads);
                     for (const thread of threads) active.set(thread, data.event);
@@ -144,15 +187,15 @@ export const installDomExtension = async (vm: PlayerHandle['vm'], id: string, pr
         port.postMessage({type: 'init', id, bytes, hat: profile.hat}, [bytes]);
     });
     vm.extensionManager.registerExtension(id, extension);
-    const resize = () => port.postMessage({type: 'size', width: runtime.stageWidth, height: runtime.stageHeight});
+    const resize = () => control({type: 'size', width: runtime.stageWidth, height: runtime.stageHeight});
     resize();
     runtime.on('STAGE_SIZE_CHANGED', resize);
     if (subscriptions.has('PROJECT_LOADED')) {
-        runtime.on('PROJECT_LOADED', () => port.postMessage({
+        runtime.on('PROJECT_LOADED', () => control({
             type: 'project', storage: id === 'kukemcWebDev' ? webProject(runtime) : undefined
         }));
     }
     for (const name of ['PROJECT_START', 'PROJECT_STOP_ALL']) {
-        if (subscriptions.has(name)) runtime.on(name, () => port.postMessage({type: 'event', name}));
+        if (subscriptions.has(name)) runtime.on(name, () => control({type: 'event', name}));
     }
 };

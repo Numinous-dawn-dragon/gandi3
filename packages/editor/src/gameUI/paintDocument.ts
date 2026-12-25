@@ -45,7 +45,7 @@ const controlShape = (tree: any, n: any, row: Row): SceneNode => {
     const height = Math.max(1, n.h);
     // Static costume layers (often the full background) survive edits to other rows.
     const reusable = n.image && n.p.kind === 'image' && !n.instance && !n.styleFrom &&
-        !n.skins && !n.display && !n.art.length && n.active;
+        !n.skins && !n.slotNode && !n.display && !n.art.length && n.active;
     const cached = reusable && pictures.get(row);
     if (cached && cached.image === n.image && cached.shape.width === width && cached.shape.height === height) {
         return cached.shape;
@@ -54,7 +54,7 @@ const controlShape = (tree: any, n: any, row: Row): SceneNode => {
     const ratio = Math.min(3, 2048 / Math.max(width, height));
     image.width = Math.max(1, Math.ceil(width * ratio));
     image.height = Math.max(1, Math.ceil(height * ratio));
-    tree.paintLayer(image.getContext('2d'), n, n.p.kind === 'list');
+    tree.paintLayer(image.getContext('2d'), n, n.p.kind === 'list' || !!n.slotNode);
     controls.set(image, row);
     const shape: SceneNode = {kind: 'raster', id: row.id, width, height, image, transform: IDENTITY, previewOnly: true};
     if (reusable) pictures.set(row, {image: n.image, shape});
@@ -85,7 +85,9 @@ export const paintDocument = (tree: any, rows: Row[], context: CanvasRenderingCo
         const id = p.id || p.name;
         const common = {id, name: p.name, locked: !!row.paintLocked, hidden: hidden || off};
         let shape: SceneNode;
-        if (row.paintGroup && n !== scope && !n.instance) {
+        if (n.slotNode && n.children.length === 1) {
+            shape = {...controlShape(tree, n, row), ...common, transform: m};
+        } else if (row.paintGroup && n !== scope && !n.instance) {
             const children: SceneNode[] = [];
             for (const child of n.children) walk(child, children, false);
             shape = {...groupNode(children), ...common, opacity: p.opacity / 100};
@@ -146,7 +148,7 @@ export const commitDocument = (sheet: Sheet, doc: Doc, tree: any, rows: Row[], s
     const items = flatten(doc.children, layers);
     const keys = new Set(items.map(i => i.shape.id));
     const removed = new Set([...layers].filter(([id]) => !keys.has(id)).map(([, v]) => v.live.p.name));
-    if (rows.some(r => !removed.has(r.name) && [r.template, r.instanceOf, r.styleFrom].some(k => removed.has(k)))) {
+    if (rows.some(r => !removed.has(r.name) && [r.template, r.instanceOf, r.slotContent, r.styleFrom].some(k => removed.has(k)))) {
         throw new Error(t('仍有元素引用它，请先解除关联'));
     }
     let next = rows.filter(r => !removed.has(r.name));

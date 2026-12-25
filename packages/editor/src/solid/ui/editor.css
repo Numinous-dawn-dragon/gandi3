@@ -1,0 +1,139 @@
+/* 立体造型编辑器。骨架、工具条、图层卡片、属性栏都是矢量编辑器的（paint2.css），这里只写画面和手柄。 */
+
+.se { outline: none; }
+/* 画面每一帧都在变，毛玻璃要跟着重新糊一遍，大窗口里拖东西会跟不上手。这里用不透明的底。 */
+.paint-panel:has(.se), .paint-panel:has(.se) .p2 { --p2-glass: color-mix(in srgb, var(--g-panel-solid, var(--g-panel)) 93%, transparent); --p2-glass-strong: color-mix(in srgb, var(--g-panel-solid, var(--g-panel)) 96%, transparent); }
+.paint-panel:has(.se) :is(.p2-tools, .p2-nodebar, .p2-zoom, .p2-layers-card, .p2-dock, .p2-timeline, .p2-chip, .p2-drawer-panel, .p2-drawer-handle, .paint-dock-handle) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.se-ghost { position: fixed; top: 0; left: 0; z-index: 400; pointer-events: none; }
+.se-ghost img { display: block; max-width: 72px; max-height: 72px; opacity: 0.85; }
+/* 画面往上多伸出造型条那么高，正中就落在没被挡住的那块的中间。 */
+.se-world { position: absolute; inset: calc(-1 * var(--p2-tl-h, 0px)) 0 0; }
+.se-world > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.se-world[data-draws] > canvas, .se-world[data-tool="hollow"] > canvas, .se-world[data-tool="fill"] > canvas, .se-world[data-tool="voxel"] > canvas { cursor: crosshair; }
+.se-world[data-tool="skin"] > canvas { cursor: move; }
+
+.se-over { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+.se-over g { pointer-events: auto; }
+.se-over .se-fat { fill: transparent; stroke: transparent; stroke-width: 16; }
+.se-start { fill: var(--g-accent); stroke: #fff; stroke-width: 1.5; }
+.se-guide { fill: none; stroke: var(--g-accent); stroke-width: 1; stroke-dasharray: 4 4; opacity: 0.8; }
+.se-guide.is-path { stroke-width: 2; stroke-dasharray: none; opacity: 1; }
+.se-mouth { fill: color-mix(in srgb, var(--g-accent) 18%, transparent); stroke: var(--g-accent); stroke-width: 1.5; stroke-dasharray: 5 4; }
+/* 搭方块之前先看见会落在哪：放的是一整块，擦的是红的，对称的那份淡一些。 */
+.se-mark { stroke-linejoin: round; }
+.se-mark.is-cube { fill-opacity: 0.72; stroke: #fff; stroke-width: 1.5; }
+.se-mark.is-gone { fill: rgb(235 87 87 / 32%); stroke: #ff8a80; stroke-width: 1.5; }
+.se-mark.is-face { fill: color-mix(in srgb, var(--g-accent) 30%, transparent); fill-opacity: 0.8; stroke: #fff; stroke-width: 1; }
+.se-mark.is-twin { fill-opacity: 0.3; stroke-dasharray: 3 3; stroke-opacity: 0.7; }
+
+.se-dot { cursor: grab; }
+.se-dot circle:last-child { fill: #fff; stroke: var(--g-accent); stroke-width: 2; }
+.se-dot:hover circle:last-child { fill: var(--g-accent); }
+.se-dot.is-far { opacity: 0.4; }
+.se-corner { cursor: move; }
+.se-corner rect { fill: #fff; stroke: var(--g-accent); stroke-width: 1.5; }
+.se-corner:hover rect { fill: var(--g-accent); }
+.se-lift { cursor: ns-resize; }
+.se-lift line:first-of-type { stroke: var(--g-accent); stroke-width: 2; }
+.se-lift polygon { fill: var(--g-accent); }
+.se-turn { cursor: grab; }
+.se-turn circle { fill: var(--g-panel-solid, var(--g-panel)); stroke: var(--g-line); }
+.se-turn path { fill: none; stroke: var(--g-text); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.se-turn:hover circle { stroke: var(--g-accent); }
+.se-frame { pointer-events: none !important; }
+.se-frame > g { pointer-events: auto; cursor: nwse-resize; }
+.se-frame > g.is-turn { cursor: grab; }
+.se-frame polygon { fill: none; stroke: var(--g-accent); stroke-width: 1.5; }
+.se-frame line { stroke: var(--g-accent); stroke-width: 1.5; }
+.se-frame rect, .se-frame g > circle:last-child { fill: #fff; stroke: var(--g-accent); stroke-width: 2; }
+.se-lamp { cursor: grab; }
+.se-lamp circle { fill: #ffd98a; stroke: #fff; stroke-width: 2; }
+.se-lamp .se-halo { fill: rgb(255 217 138 / 25%); stroke: none; }
+
+.se-note {
+    position: absolute;
+    z-index: 12;
+    padding: 3px 8px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--g-text);
+    white-space: nowrap;
+    background: var(--p2-glass-strong);
+    border: 1px solid var(--p2-hairline);
+    border-radius: calc(6px * var(--g-radius));
+    pointer-events: none;
+}
+
+.se-empty {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    font-size: 12px;
+    color: var(--g-text-dim);
+    text-align: center;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+}
+.se-empty b { font-size: 15px; font-weight: 600; color: var(--g-text); }
+.se-empty div { display: flex; gap: 8px; margin-top: 6px; pointer-events: auto; }
+
+.se .p2-lane .p2-hud { position: static; }
+/* 放不下就横着滚（滚轮也行）。 */
+.se .p2-toolbar { min-width: 0; max-width: 100%; }
+.se :is(.p2-tools, .p2-nodebar) { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.se .p2-nodebar > * { flex-shrink: 0; }
+.se-bar .p2-tool { width: 28px; height: 28px; }
+.se-bar .p2-tool > svg { width: 16px; height: 16px; }
+/* 舞台小窗停在右下角，提示靠左放，不被它盖住。 */
+.se .p2-status { left: calc(var(--p2-lane-l, 240px) + 4px); justify-content: flex-start; max-width: 480px; transform: none; }
+
+.se-cube { position: absolute; top: calc(var(--se-hud-b, 52px) + 10px); right: calc(var(--p2-lane-r, 312px) + 2px); z-index: 5; display: flex; flex-direction: column; gap: 2px; align-items: center; }
+.se-cube polygon { fill: var(--p2-glass-strong); stroke: color-mix(in srgb, var(--g-text) 28%, transparent); stroke-linejoin: round; }
+.se-cube text { font-size: 13px; fill: var(--g-text-dim); text-anchor: middle; pointer-events: none; }
+.se-cube g { cursor: pointer; }
+.se-cube g:hover polygon { fill: color-mix(in srgb, var(--g-text) 16%, var(--g-panel-solid, var(--g-panel))); }
+.se-cube g:hover text { fill: var(--g-text); }
+.se-cube button { padding: 3px 7px; font: inherit; font-size: 11px; color: var(--g-text-dim); background: none; border: 0; border-radius: calc(6px * var(--g-radius)); cursor: pointer; }
+.se-cube button:hover, .se-cube button.is-on { color: var(--g-text); background: var(--g-hover); }
+
+.se-none { padding: 8px 14px; font-size: 11.5px; color: var(--g-text-dim); }
+.se-icon svg { width: 14px; height: 14px; }
+.se-twin { display: flex; flex: none; color: var(--g-text-dim); }
+.se-locked { pointer-events: none; opacity: 0.6; }
+
+.se-size { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.se-line { display: flex; align-items: center; justify-content: space-between; height: 30px; font-size: 11.5px; }
+.se-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.se-faces { display: flex; flex-direction: column; gap: 1px; margin: 8px -6px 0; }
+.se-faces > button, .se-stack > button:first-child {
+    display: flex;
+    flex: 1 1 auto;
+    gap: 9px;
+    align-items: center;
+    min-width: 0;
+    height: 32px;
+    padding: 0 6px;
+    font: inherit;
+    font-size: 11.5px;
+    color: var(--g-text);
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: calc(7px * var(--g-radius));
+    cursor: pointer;
+}
+.se-faces span { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.se-faces > button:hover, .se-stack:hover { background: var(--g-hover); }
+.se-faces > button.is-on, .se-stack.is-on { background: color-mix(in srgb, var(--g-text) 13%, transparent); }
+.se-stack { display: flex; align-items: center; padding-right: 4px; border-radius: calc(7px * var(--g-radius)); }
+.se-stack:hover .p2-layer-btn { opacity: 0.75; }
+.se-faces i { flex: none; width: 24px; height: 24px; background-position: center; background-size: cover; border: 1px solid var(--g-line); border-radius: calc(5px * var(--g-radius)); }
+.se-faces small { flex: 1 1 0; min-width: 0; overflow: hidden; font-size: 11px; color: var(--g-text-dim); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.se-palette { display: flex; flex-wrap: wrap; gap: 4px; }
+.se-palette button { width: 18px; height: 18px; padding: 0; border: 1px solid var(--g-line); border-radius: calc(4px * var(--g-radius)); cursor: pointer; }
+.se-palette button.is-on { outline: 2px solid var(--g-accent); outline-offset: 1px; }

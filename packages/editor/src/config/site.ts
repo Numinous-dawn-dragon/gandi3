@@ -78,3 +78,9 @@ export const marketplace = (): Marketplace | null => {
 /** 扩展库右上角「文档中心」指向哪；空就不画这个链接。 */
 export const extensionDocsURL = (): string =>
     httpUrl(env(clientBridge()?.extensionDocsURL)) || httpUrl(env(import.meta.env.VITE_GANDI_EXTENSION_DOCS));
+
+/** 位图编辑器「智能识别」的模型放在哪个目录，以 / 结尾；空就是没有这项功能。 */
+export const modelBase = (): string => {
+    const url = httpUrl(env(clientBridge()?.modelBase)) || httpUrl(env(import.meta.env.VITE_GANDI_MODELS));
+    return url && `${trimSlash(url)}/`;
+};

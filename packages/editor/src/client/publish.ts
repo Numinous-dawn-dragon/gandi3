@@ -13,7 +13,8 @@ export const openHostPublish = async (project: {
     const cover = project.cover?.() || null;
     const blob = await project.snapshot();
     const result = await host.openPublishDialog({title: project.title,
-        sb3: await blob.arrayBuffer(), cover});
+        sb3: await blob.arrayBuffer(), cover,
+        forPlayers: async sb3 => (await import('@/vm/withoutLayers')).withoutLayers(sb3)});
     if (!result.opened) throw new Error(t('无法打开发布对话框'));
 };
 

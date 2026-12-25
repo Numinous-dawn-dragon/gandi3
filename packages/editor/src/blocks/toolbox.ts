@@ -276,8 +276,8 @@ export const buildToolboxXml = (): string =>
  * 搜索要在**全部**积木里搜 —— 折起来的组只是没在铺出来，不是不存在，搜「卸载」
  * 却搜不到「卸载所有闲置场景」会让人以为这块积木没了。
  */
-export const buildArrangedToolboxXml = (): string => applyToolboxPrefs(
-    buildStockToolboxXml(), categoryInk());
+export const buildArrangedToolboxXml = (includeVariants = false): string => applyToolboxPrefs(
+    buildStockToolboxXml(includeVariants), categoryInk());
 
 /**
  * The palette as the project describes it, before any of that is applied.
@@ -285,7 +285,7 @@ export const buildArrangedToolboxXml = (): string => applyToolboxPrefs(
  * The settings page reads this one: it has to be able to show a block that is
  * currently hidden, which the arranged version by definition does not contain.
  */
-export const buildStockToolboxXml = (): string => {
+export const buildStockToolboxXml = (includeVariants = false): string => {
     const target = paletteTarget();
     const stage = engine.vm.runtime.getTargetForStage();
     if (!target || !stage) {
@@ -311,7 +311,7 @@ export const buildStockToolboxXml = (): string => {
         // getBlocksXML gives one `<category>` per loaded extension, already
         // carrying its name, colour and icon, so nothing here needs to know
         // what any particular extension looks like.
-        engine.vm.runtime.getBlocksXML?.(target) ?? [],
+        engine.vm.runtime.getBlocksXML?.(target, {includeVariants}) ?? [],
         costumes.length > 0 ? costumes[costumes.length - 1].name : '',
         stageCostumes.length > 0 ? stageCostumes[stageCostumes.length - 1].name : '',
         sounds.length > 0 ? sounds[sounds.length - 1].name : ''

@@ -1,0 +1,170 @@
+.gm-inspector {
+    position: absolute;
+    inset: 0;
+    padding: 14px;
+    overflow: auto;
+    font-size: 13px;
+    color: var(--g-text);
+    container-type: inline-size;
+    background: var(--gf-code);
+}
+
+.gm-sheet {
+    max-width: 540px;
+    margin: 0 auto;
+}
+
+.gm-sheet header, .gm-field {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.gm-sheet header strong {
+    margin-right: auto;
+    font-size: 15px;
+}
+
+.gm-sheet button,
+.gm-field input:not([type="range"], [type="checkbox"]) {
+    box-sizing: border-box;
+    height: 27px;
+    padding: 0 8px;
+    font: inherit;
+    color: inherit;
+    background: var(--g-panel-solid);
+    border: 1px solid var(--g-line);
+    border-radius: calc(6px * var(--g-radius));
+}
+
+.gm-sheet button:not(:disabled) {
+    cursor: pointer;
+}
+
+.gm-sheet button:not(:disabled):hover {
+    background: var(--g-hover);
+}
+
+.gm-sheet .gm-save, .gm-field code {
+    font-size: 12px;
+    color: var(--g-text-dim);
+}
+
+.gm-sheet .gm-save:not(:disabled) {
+    color: var(--g-accent);
+    border-color: currentcolor;
+}
+
+.gm-preview {
+    position: relative;
+    margin-top: 14px;
+    overflow: hidden;
+    background: #101826;
+    border-radius: calc(12px * var(--g-radius));
+}
+
+.gm-sheet .gm-switch {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    font-size: 12px;
+}
+
+.gm-stage {
+    display: grid;
+    place-items: center;
+    min-height: 120px;
+}
+
+.gm-stage video, .gm-stage img {
+    width: 100%;
+    height: clamp(132px, 31vh, 310px);
+    object-fit: contain;
+}
+
+.gm-stage button {
+    margin: 6px;
+}
+
+.gm-swatch {
+    display: flex;
+    gap: 10px;
+    flex-direction: column;
+    align-items: center;
+    padding: 14px;
+    font-size: 11px;
+    color: #c3d4e8;
+    background:
+        radial-gradient(ellipse 36% 65% at 50% 35%, #344357, transparent),
+        linear-gradient(135deg, #192638, #111926);
+    border-radius: calc(12px * var(--g-radius));
+}
+
+.gm-swatch canvas {
+    width: clamp(80px, 14vh, 145px);
+    cursor: crosshair;
+    border-radius: 50%;
+    box-shadow: 0 8px 18px #05091380;
+    touch-action: none;
+}
+
+.gm-sheet fieldset {
+    min-width: 0;
+    margin: 12px 0 0;
+    padding: 0;
+    border: none;
+}
+
+.gm-field {
+    min-height: 41px;
+    border-bottom: 1px solid var(--gf-hair);
+}
+
+.gm-field span {
+    flex: 0 0 24%;
+    margin-right: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gm-field input {
+    min-width: 0;
+    margin: 0;
+    accent-color: var(--g-accent);
+}
+
+.gm-field input[type="range"] {
+    flex: 1;
+}
+
+.gm-field input[type="number"] {
+    width: 70px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    appearance: textfield;
+}
+
+.gm-field input[type="number"]::-webkit-inner-spin-button {
+    appearance: none;
+}
+
+.gm-field input[type="color"] {
+    width: 70px;
+    padding: 0;
+    cursor: pointer;
+}
+
+.gm-sheet p {
+    margin: 12px 0;
+    font-size: 12px;
+    line-height: 1.65;
+    color: var(--g-text-dim);
+}
+
+@container (max-width: 320px) {
+    .gm-sheet header { flex-wrap: wrap; }
+    .gm-sheet header strong { flex-basis: 100%; }
+    .gm-field { gap: 4px; }
+    .gm-field input[type="number"] { width: 48px; padding: 0 2px; }
+}

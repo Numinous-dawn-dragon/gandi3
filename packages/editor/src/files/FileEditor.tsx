@@ -19,6 +19,7 @@ import {
     type FileSession
 } from './fileSession';
 import Breadcrumb, {type RevealTarget} from './editor/Breadcrumb';
+import MaterialInspector, {useMaterial} from './editor/MaterialInspector';
 import StatusBar, {type StatusActions, type StatusInfo} from './editor/StatusBar';
 import {baseOptions, settingsOptions} from './editor/options';
 import {useEditMenu} from './editor/editMenu';
@@ -118,6 +119,8 @@ const FileEditor: React.FC<FileEditorProps> = ({fileId, preview, onReveal = reve
     const activeId = file && openable ? file.id : null;
     /** svg 既是文本又是图片：默认当文本编辑，路径条上可以切到图片预览。 */
     const isSvg = file?.dataFormat.toLowerCase() === 'svg';
+    const glsl = file?.dataFormat.toLowerCase() === 'glsl' && session?.id === activeId ? session : null;
+    const {panel, visual, setVisual} = useMaterial(glsl);
     const [svgPreview, setSvgPreview] = useState(false);
     useEffect(() => setSvgPreview(false), [fileId]);
     const showMedia = Boolean(file) && (!openable || (isSvg && svgPreview));
@@ -309,6 +312,7 @@ const FileEditor: React.FC<FileEditorProps> = ({fileId, preview, onReveal = reve
             if (!goto) {
                 return;
             }
+            setVisual(false);
             const model = editor.getModel();
             if (!model) {
                 return;
@@ -471,6 +475,20 @@ const FileEditor: React.FC<FileEditorProps> = ({fileId, preview, onReveal = reve
                     <span className="gf-open">
                         <Breadcrumb file={file} onReveal={onReveal} />
                     </span>
+                    {glsl && !visual && !readOnly && <button type="button" className="gf-install gm-api"
+                        title={t('在光标处补全着色器入口、参数或函数。输入字段名前的点也会提示。')}
+                        onClick={() => {
+                            const editor = editorRef.current;
+                            if (!editor || editor.getModel() !== glsl.model) return;
+                            editor.focus();
+                            const pos = editor.getPosition();
+                            if (pos) editor.setPosition(pos);
+                            editor.trigger('shader-api', 'editor.action.triggerSuggest', {});
+                        }}>{t('代码提示')}</button>}
+                    {glsl && panel && <button type="button" className="gf-install gm-toggle" onClick={() => {
+                        setVisual(!visual);
+                        if (visual) requestAnimationFrame(() => editorRef.current?.focus());
+                    }}>{visual ? t('源码') : panel.material && !panel.overlay ? t('材质') : t('参数与预览')}</button>}
                     {file?.kind === 'Extension' ? (
                         <button
                             type="button"
@@ -502,7 +520,11 @@ const FileEditor: React.FC<FileEditorProps> = ({fileId, preview, onReveal = reve
                     {/*
                       * 编辑器一直挂着，换文件只是换 model：撤销历史、折叠、滚动都跟着文件走，不跟着编辑器丢。
                       */}
-                    <div className="gf-editor" ref={host} />
+                    <div className="gf-editor" ref={host} style={visual ? {visibility: 'hidden'} : undefined} />
+                    {visual && glsl && panel && editorRef.current && (
+                        <MaterialInspector key={glsl.id} session={glsl} editor={editorRef.current}
+                            panel={panel} readOnly={readOnly} save={save.state} />
+                    )}
                     {!ready ? <div className="gf-loading">{t('正在加载编辑器…')}</div> : null}
                     {file && showMedia ? <FileMedia file={file} onStatus={setMediaStatus} /> : null}
                     {ready && !file ? (

@@ -764,6 +764,7 @@ export default definePlugin({
         let following: Array<{block: Any; dx: number; dy: number}> = [];
         let leader: Any = null;
         let followTimer = 0;
+        let deletePicked: () => void = () => {};
 
         const moveOthers = (): void => {
             if (!leader || following.length === 0) {
@@ -782,6 +783,16 @@ export default definePlugin({
         };
 
         const stopFollowing = (): void => {
+            /*
+             * Blockly 只知道它手里拖着的 leader。拖到积木栏时 leader 会先被
+             * BlockDragger 删除，跟随移动的其它选中段则不会收到删除通知。
+             * 这时复用批量删除入口，把同一选择里的剩余积木一起删掉。正常放回
+             * 工作区时 leader 仍然有 workspace，不会走这条分支。
+             */
+            const leaderWasDeleted = Boolean(leader && !leader.workspace);
+            if (leaderWasDeleted && following.length) {
+                deletePicked();
+            }
             if (followTimer) {
                 cancelAnimationFrame(followTimer);
                 followTimer = 0;
@@ -955,7 +966,7 @@ export default definePlugin({
             setPicked(fresh.flatMap(b => b.getDescendants(false)).filter(b => !b.isShadow_), ws);
         };
 
-        const deletePicked = (): void => {
+        deletePicked = (): void => {
             prune();
             if (picked.length === 0) {
                 return;

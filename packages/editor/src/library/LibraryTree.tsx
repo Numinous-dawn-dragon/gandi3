@@ -1,4 +1,5 @@
 import React, {useMemo, useState} from 'react';
+import {importDrop, type DroppedFile} from './dropFiles';
 import type {ContextMenuItem} from '@/ui/ContextMenu';
 import {icons} from './bits';
 import {childrenOf, folderBase, folderDepth, folderParent} from './folders';
@@ -47,6 +48,7 @@ export interface LibraryTreeProps {
     onDropEntry: (entryIds: string[], folder: string) => void;
     onDropUsage: (payload: AssetDragPayload, folder: string) => void;
     onDropFolder: (from: string, into: string) => void;
+    onDropFiles: (files: DroppedFile[], folder?: string) => void;
     /** 这个文件夹里（含子文件夹）有哪些条目，见 LibraryGrid 的同名项。 */
     folderEntries?: (path: string) => {
         id: string; type: EntryType; name: string; assetId?: string; dataFormat?: string;
@@ -101,7 +103,7 @@ export const folderMenuItems = (
 const LibraryTree: React.FC<LibraryTreeProps> = ({
     snapshot, folder, collapsed, renamingPath,
     onSelect, onToggle, onNewFolder, onFolderMenu, onRenameCommit, onRenameCancel,
-    onDropEntry, onDropUsage, onDropFolder, folderEntries
+    onDropEntry, onDropUsage, onDropFolder, onDropFiles, folderEntries
 }) => {
     const {folders, counts} = snapshot;
     /** 拖着东西正悬在哪个文件夹上。 */
@@ -132,7 +134,8 @@ const LibraryTree: React.FC<LibraryTreeProps> = ({
     const dropProps = (path: string, key = path): Pick<React.HTMLAttributes<HTMLElement>,
         'onDragOver' | 'onDragLeave' | 'onDrop'> => ({
         onDragOver: e => {
-            if (!carriesMovable(e)) {
+            const external = e.dataTransfer.types.includes('Files');
+            if (!external && !carriesMovable(e)) {
                 return;
             }
             const from = folderDragInFlight();
@@ -141,7 +144,7 @@ const LibraryTree: React.FC<LibraryTreeProps> = ({
             }
             e.preventDefault();
             e.stopPropagation();
-            e.dataTransfer.dropEffect = 'move';
+            e.dataTransfer.dropEffect = external ? 'copy' : 'move';
             if (dropPath !== key) {
                 setDropPath(key);
             }
@@ -155,6 +158,13 @@ const LibraryTree: React.FC<LibraryTreeProps> = ({
             setDropPath(prev => (prev === key ? null : prev));
         },
         onDrop: e => {
+            if (e.dataTransfer.types.includes('Files')) {
+                e.preventDefault();
+                e.stopPropagation();
+                setDropPath(null);
+                void importDrop(e.dataTransfer, onDropFiles, path);
+                return;
+            }
             if (!carriesMovable(e)) {
                 return;
             }

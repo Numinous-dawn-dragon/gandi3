@@ -332,6 +332,11 @@ export const AddRow: React.FC<{ctx: TreeCtx; adding: AddingRow; at: number}> = (
                 className="sx-rename"
                 autoFocus
                 value={adding.draft}
+                onFocus={e => {
+                    if (/\.glsl$/i.test(e.currentTarget.value)) {
+                        e.currentTarget.setSelectionRange(0, e.currentTarget.value.length - 5);
+                    }
+                }}
                 placeholder={t('文件名.后缀')}
                 title={adding.problem ?? ''}
                 onClick={e => e.stopPropagation()}
@@ -339,6 +344,7 @@ export const AddRow: React.FC<{ctx: TreeCtx; adding: AddingRow; at: number}> = (
                 onBlur={ctx.onAddCommit}
                 onKeyDown={e => {
                     e.stopPropagation();
+                    if (e.nativeEvent.isComposing) return;
                     if (e.key === 'Enter') {
                         ctx.onAddCommit();
                     } else if (e.key === 'Escape') {

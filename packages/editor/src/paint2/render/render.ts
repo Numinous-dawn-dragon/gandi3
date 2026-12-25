@@ -36,7 +36,6 @@ export interface Theme {
     handleEdge: string;
     origin: string;
     /** 位图放大后每个像素的格线。 */
-    pixelGrid: string;
     /** 舞台边框的主线。 */
     stageEdge: string;
     /** 贴着主线的第二条线，用来在同色图形上把边界衬出来。 */
@@ -53,7 +52,6 @@ export const DARK: Theme = {
     handle: '#ffffff',
     handleEdge: '#2d8cff',
     origin: 'rgba(255,255,255,0.35)',
-    pixelGrid: 'rgba(255,255,255,0.22)',
     stageEdge: 'rgba(255,255,255,0.34)',
     stageEdgeSoft: 'rgba(0,0,0,0.4)',
     stageVeil: 'rgba(0,0,0,0.22)'
@@ -67,7 +65,6 @@ export const LIGHT: Theme = {
     handle: '#ffffff',
     handleEdge: '#2d8cff',
     origin: 'rgba(0,0,0,0.3)',
-    pixelGrid: 'rgba(0,0,0,0.22)',
     stageEdge: 'rgba(0,0,0,0.32)',
     stageEdgeSoft: 'rgba(255,255,255,0.55)',
     stageVeil: 'rgba(0,0,0,0.07)'
@@ -111,7 +108,6 @@ export const paintTheme = (variant: 'light' | 'dark'): Theme => {
             grid: withAlpha(ink, light ? 0.04 : 0.035),
             gridStrong: withAlpha(ink, light ? 0.08 : 0.07),
             origin: withAlpha(ink, light ? 0.3 : 0.35),
-            pixelGrid: withAlpha(ink, 0.22),
             stageEdge: withAlpha(ink, light ? 0.32 : 0.34)
         };
     } else {

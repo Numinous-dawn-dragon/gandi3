@@ -5,6 +5,7 @@ import {listScenes} from '@/scenes/scenes';
 import {ColourPicker} from '@/ui/ColourPicker';
 import {AnchorPop, popRect} from '@/ui/AnchorPop';
 import {createDeclaration, Declaration, Part} from './declarationEditor';
+import {procedureLayout, readProcedureLayout} from '../dsl/procedureLayout';
 import {
     countOtherColours, defaultShades, isHexColour, listCategories, PRESETS, recolourCategory, shadesFor
 } from './procedureAppearance';
@@ -152,6 +153,11 @@ const CustomBlockDialog: React.FC<{
     const [picked, setPicked] = useState<string | null>(null);
     /** 参数那几格。下拉菜单表、交回去的校验都只认参数。 */
     const args = useMemo(() => parts.filter(part => part.kind === 'arg'), [parts]);
+    const [rows, setRows] = useState(() => readProcedureLayout(mutation?.getAttribute('blocklayout'),
+        readJson<string[]>(mutation?.getAttribute('argumentids'), [])));
+    const layout = useMemo(() => rows && procedureLayout(
+        args.flatMap(part => part.id && part.type !== 'c' ? [part.id] : []), rows.rows, rows.collapsed
+    ), [args, rows]);
 
     /**
      * 哪几个参数是下拉菜单，以及它们的选项。
@@ -296,6 +302,22 @@ const CustomBlockDialog: React.FC<{
     }, [picked, layoutKey]);
 
     const current = parts.find(part => part.key === picked) ?? null;
+    const rowId = current?.kind === 'arg' && current.type !== 'c' ? current.id : undefined;
+    const row = layout?.rows.find(item => item.before === rowId);
+    const setRow = (id: string, label?: string): void => {
+        const next = layout?.rows.filter(item => item.before !== id) ?? [];
+        if (label !== undefined) next.push({before: id, label});
+        setRows(procedureLayout(args.map(arg => arg.id ?? ''), next, layout?.collapsed));
+    };
+    // Re-render only when row metadata changes. Blockly moves also emit a new parts array.
+    const layoutJSON = JSON.stringify(layout);
+    useEffect(() => {
+        if (parts.length) {
+            block.current?.setLayout(layout);
+            if (picked) block.current?.reveal(picked);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [layoutJSON]);
 
     /** 选中的是积木堆参数时，它归哪个积木堆（后面最近的那个，后面没有就前面最近的）。 */
     const ownerOf = (key: string): Part | null => {
@@ -462,6 +484,7 @@ const CustomBlockDialog: React.FC<{
         if (id) {
             dropMenu(id);
             dropSpec(id);
+            if (layout?.rows.some(item => item.before === id)) setRow(id);
         }
         block.current?.remove(key);
         setError(null);
@@ -565,6 +588,10 @@ const CustomBlockDialog: React.FC<{
         }
 
         next.setAttribute('proccode', code);
+        const savedLayout = layout && procedureLayout(ids, layout.rows.map(({before, label}) =>
+            ({before, label: label?.trim()})), layout.collapsed && !hasBody);
+        if (savedLayout) next.setAttribute('blocklayout', JSON.stringify(savedLayout));
+        else next.removeAttribute('blocklayout');
         if (nameTaken(code)) {
             // 占位符换成参数名，一块只有参数的积木不至于显示成「%s」。
             let i = 0;
@@ -803,8 +830,12 @@ const CustomBlockDialog: React.FC<{
                                         undefined}
                                     onPointerDown={e => startDrag(e, part.key, index)}
                                 >
+                                    {layout?.rows.some(item => item.before === part.id) ?
+                                        <span className="cbd-row-mark" title={t('在此参数前换行')}>↵</span> : null}
                                     <span className="cbd-arg-mark" />
-                                    {part.text || (part.kind === 'label' ? t('空文字') : t('未命名'))}
+                                    <span className="cbd-arg-text">
+                                        {part.text || (part.kind === 'label' ? t('空文字') : t('未命名'))}
+                                    </span>
                                 </button>
                             ))}
                         </div>
@@ -941,6 +972,41 @@ const CustomBlockDialog: React.FC<{
                                     <div className="cbd-options is-note">
                                         <span className="cbd-colour-note-mark" aria-hidden="true" />
                                         {t('调用时点击此参数选择颜色，传入的值为 #RRGGBB 格式的颜色码')}
+                                    </div>
+                                ) : null}
+                                {rowId ? (
+                                    <div className="cbd-options is-row">
+                                        <button
+                                            type="button"
+                                            className={`cbd-switch${row ? ' is-on' : ''}`}
+                                            aria-pressed={!!row}
+                                            onClick={() => setRow(rowId, row ? undefined : '')}
+                                        >
+                                            <span className="cbd-knob" />{t('在此参数前换行')}
+                                        </button>
+                                        {row && layout ? (
+                                            <>
+                                                <input
+                                                    key={rowId}
+                                                    className="cbd-row-label"
+                                                    aria-label={t('行标题')}
+                                                    placeholder={t('行标题（可选）')}
+                                                    maxLength={36}
+                                                    value={row.label ?? ''}
+                                                    onChange={event => setRow(rowId, event.currentTarget.value)}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    disabled={hasBody}
+                                                    title={hasBody ? t('积木堆需要保持可见') : t('只影响调用处，编辑时始终展开所有行')}
+                                                    className={`cbd-switch${layout.collapsed && !hasBody ? ' is-on' : ''}`}
+                                                    aria-pressed={!!layout.collapsed && !hasBody}
+                                                    onClick={() => setRows({...layout, collapsed: !layout.collapsed})}
+                                                >
+                                                    <span className="cbd-knob" />{t('调用时默认折叠')}
+                                                </button>
+                                            </>
+                                        ) : null}
                                     </div>
                                 ) : null}
                             </>

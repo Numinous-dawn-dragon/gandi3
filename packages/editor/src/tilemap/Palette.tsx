@@ -32,6 +32,7 @@ export interface TileSheetProps {
     selection?: TileRange | null;
     /** 这个标志位上有的图块涂上颜色；-1 不涂，只给实心的角上点一个点。 */
     highlightFlag?: number;
+    highlightTile?: (index: number) => boolean;
     highlightColour?: string;
     /**
      * 地形：tiles 是它用到的每块瓦片各是哪种连接（画在瓦片上，别的瓦片压暗）；joins 是「也算同一种」的瓦片；
@@ -162,19 +163,20 @@ const drawMask = (
         c.lineWidth = 1;
         c.stroke();
     } else {
-        const size = Math.max(3, Math.floor(Math.min(w, h) * 0.15));
-        const gx = x + ((w - (size * 3)) / 2);
-        const gy = y + ((h - (size * 3)) / 2);
+        // 与点连接的命中区域对齐，四边各留 1px。虚影沿用外层透明度。
+        c.globalAlpha *= 0.5;
+        const inset = Math.min(1, w / 6, h / 6);
+        const gap = Math.min(1, (w - 2 * inset) / 6, (h - 2 * inset) / 6);
+        const cw = (w - 2 * inset + gap) / 3;
+        const ch = (h - 2 * inset + gap) / 3;
         // 上 1、右上 2、右 4、右下 8、下 16、左下 32、左 64、左上 128
         const cells: Array<[number, number, number]> = [
             [128, 0, 0], [1, 1, 0], [2, 2, 0], [64, 0, 1], [0, 1, 1], [4, 2, 1], [32, 0, 2], [16, 1, 2], [8, 2, 2]
         ];
         for (const [bit, col, row] of cells) {
             c.fillStyle = mask & (bit << 8) ? '#ff942e' : bit === 0 || (mask & bit) ? on : off;
-            c.fillRect(gx + (col * size), gy + (row * size), size - 1, size - 1);
+            c.fillRect(x + inset + col * cw, y + inset + row * ch, cw - gap, ch - gap);
         }
-        c.strokeStyle = 'rgba(0,0,0,0.7)';
-        c.strokeRect(gx - 0.5, gy - 0.5, size * 3, size * 3);
     }
     c.restore();
 };
@@ -250,8 +252,8 @@ const TileSheet: React.FC<TileSheetProps> = props => {
             const col = (i - 1) % columns;
             const row = Math.floor((i - 1) / columns);
             const flags = tileBits(tileset, i);
-            if (highlightFlag >= 0) {
-                if (flags & (1 << highlightFlag)) {
+            if (props.highlightTile || highlightFlag >= 0) {
+                if (props.highlightTile ? props.highlightTile(i) : flags & (1 << highlightFlag)) {
                     // 大瓦片的标志在它的脚底那一格上：画到地图上占的就是那一格
                     const span = tileset.tiles[i]?.span;
                     const origin = span ? tileset.tiles[i]?.origin : null;
@@ -463,7 +465,7 @@ const TileSheet: React.FC<TileSheetProps> = props => {
             c.strokeRect(x + 1.5, y + 1.5, sw - 3, sh - 3);
         }
     }, [tileset, tileset.image, tileset.count, cellW, cellH, columns, rows, selection, highlightFlag,
-        highlightColour, props.revision, theme, props.guide?.mode, guideKey(props.guide)]);
+        highlightColour, props.highlightTile, props.revision, theme, props.guide?.mode, guideKey(props.guide)]);
 
     /** 指针落在哪一格、在这一格里的哪儿（0–1）。 */
     const cellAt = (e: React.PointerEvent): [number, number, number, number] => {

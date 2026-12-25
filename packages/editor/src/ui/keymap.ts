@@ -478,137 +478,204 @@ export const COMMANDS: Command[] = [
         fallback: 'c'
     },
     {
-        id: 'paint.bmp.marquee',
-        label: tm('选框'),
-        group: tm('造型编辑器 · 位图'),
-        fallback: 's'
-    },
-    {
-        id: 'paint.bmp.lasso',
-        label: tm('套索'),
-        group: tm('造型编辑器 · 位图'),
-        fallback: 'q'
-    },
-    {
-        id: 'paint.bmp.brush',
+        id: 'paint.be.brush',
         label: tm('画笔', '工具'),
-        group: tm('造型编辑器 · 位图'),
+        group: tm('造型编辑器 · 位图造型'),
         fallback: 'b'
     },
     {
-        id: 'paint.bmp.eraser',
+        id: 'paint.be.smudge',
+        label: tm('涂抹'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'u'
+    },
+    {
+        id: 'paint.be.eraser',
         label: tm('橡皮'),
-        group: tm('造型编辑器 · 位图'),
+        group: tm('造型编辑器 · 位图造型'),
         fallback: 'e'
     },
     {
-        id: 'paint.bmp.fill',
+        id: 'paint.be.fill',
         label: tm('油漆桶'),
-        group: tm('造型编辑器 · 位图'),
+        group: tm('造型编辑器 · 位图造型'),
         fallback: 'g'
     },
     {
-        id: 'paint.bmp.rect',
-        label: tm('矩形'),
-        group: tm('造型编辑器 · 位图'),
-        fallback: 'r'
+        id: 'paint.be.select',
+        label: tm('选区'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'm'
     },
     {
-        id: 'paint.bmp.ellipse',
-        label: tm('椭圆'),
-        group: tm('造型编辑器 · 位图'),
-        fallback: 'o'
+        id: 'paint.be.cutout',
+        label: tm('抠图'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'k'
     },
     {
-        id: 'paint.bmp.pick',
-        label: tm('取色'),
-        group: tm('造型编辑器 · 位图'),
-        fallback: 'i'
-    },
-    {
-        id: 'paint.bmp.wand',
-        label: tm('魔棒'),
-        group: tm('造型编辑器 · 位图'),
-        fallback: 'w'
-    },
-    {
-        id: 'paint.bmp.pencil',
-        label: tm('铅笔'),
-        group: tm('造型编辑器 · 位图'),
-        fallback: 'n'
-    },
-    {
-        id: 'paint.bmp.line',
-        label: tm('直线'),
-        group: tm('造型编辑器 · 位图'),
-        fallback: 'l'
-    },
-    {
-        id: 'paint.bmp.move',
-        label: tm('移动'),
-        group: tm('造型编辑器 · 位图'),
+        id: 'paint.be.move',
+        label: tm('变换'),
+        group: tm('造型编辑器 · 位图造型'),
         fallback: 'v'
     },
     {
-        id: 'paint.bmp.crop',
-        label: tm('裁剪到选区'),
-        group: tm('造型编辑器 · 位图'),
-        fallback: 'c'
+        id: 'paint.be.shape',
+        label: tm('形状'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'r'
     },
     {
-        id: 'paint.bmp.swap',
+        id: 'paint.be.lassoFill',
+        label: tm('圈填'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'l'
+    },
+    {
+        id: 'paint.be.gradient',
+        label: tm('渐变'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'shift+g'
+    },
+    {
+        id: 'paint.be.clone',
+        label: tm('仿制图章'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 's'
+    },
+    {
+        id: 'paint.be.text',
+        label: tm('文字'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 't'
+    },
+    {
+        id: 'paint.be.pick',
+        label: tm('取色'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'i'
+    },
+    {
+        id: 'paint.be.liquify',
+        label: tm('液化'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: ''
+    },
+    {
+        id: 'paint.be.remove',
+        label: tm('移除'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'j'
+    },
+    {
+        id: 'paint.be.plane',
+        label: tm('透视平面'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'p'
+    },
+    {
+        id: 'paint.be.tone',
+        label: tm('局部处理'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'o'
+    },
+    {
+        id: 'paint.be.swap',
         label: tm('前后景互换'),
-        group: tm('造型编辑器 · 位图'),
+        group: tm('造型编辑器 · 位图造型'),
         fallback: 'x'
     },
     {
-        id: 'paint.bmp.reset',
+        id: 'paint.be.reset',
         label: tm('恢复黑白'),
-        group: tm('造型编辑器 · 位图'),
+        group: tm('造型编辑器 · 位图造型'),
         fallback: 'd'
     },
     {
-        id: 'paint.bmp.sizeUp',
+        id: 'paint.be.sizeUp',
         label: tm('画笔加粗'),
-        group: tm('造型编辑器 · 位图'),
+        group: tm('造型编辑器 · 位图造型'),
         fallback: ']'
     },
     {
-        id: 'paint.bmp.sizeDown',
+        id: 'paint.be.sizeDown',
         label: tm('画笔变细'),
-        group: tm('造型编辑器 · 位图'),
+        group: tm('造型编辑器 · 位图造型'),
         fallback: '['
     },
     {
-        id: 'paint.bmp.hardnessUp',
-        label: tm('硬度加'),
-        group: tm('造型编辑器 · 位图'),
-        fallback: 'shift+}'
-    },
-    {
-        id: 'paint.bmp.hardnessDown',
-        label: tm('硬度减'),
-        group: tm('造型编辑器 · 位图'),
-        fallback: 'shift+{'
-    },
-    {
-        id: 'paint.bmp.deselect',
+        id: 'paint.be.deselect',
         label: tm('取消选区'),
-        group: tm('造型编辑器 · 位图'),
+        group: tm('造型编辑器 · 位图造型'),
         fallback: 'ctrl+d'
     },
     {
-        id: 'paint.bmp.invert',
+        id: 'paint.be.invert',
         label: tm('反选'),
-        group: tm('造型编辑器 · 位图'),
+        group: tm('造型编辑器 · 位图造型'),
         fallback: 'ctrl+shift+i'
     },
     {
-        id: 'paint.bmp.transform',
-        label: tm('自由变换'),
-        group: tm('造型编辑器 · 位图'),
-        fallback: 'ctrl+t'
+        id: 'paint.be.duplicate',
+        label: tm('复制图层'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'ctrl+j'
     },
+    {
+        id: 'paint.be.merge',
+        label: tm('向下合并'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'ctrl+e'
+    },
+    {
+        id: 'paint.be.group',
+        label: tm('图层编组'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'ctrl+g'
+    },
+    {
+        id: 'paint.be.addLayer',
+        label: tm('新建图层'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'ctrl+shift+n'
+    },
+    {
+        id: 'paint.be.mirror',
+        label: tm('镜像查看'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: 'h'
+    },
+    {
+        id: 'paint.be.turnLeft',
+        label: tm('画布左转'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: ','
+    },
+    {
+        id: 'paint.be.turnRight',
+        label: tm('画布右转'),
+        group: tm('造型编辑器 · 位图造型'),
+        fallback: '.'
+    },
+    {id: 'paint.solid.select', label: tm('选择'), group: tm('造型编辑器 · 立体造型'), fallback: 'v'},
+    {id: 'paint.solid.box', label: tm('方块', '立体'), group: tm('造型编辑器 · 立体造型'), fallback: 'b'},
+    {id: 'paint.solid.cylinder', label: tm('圆柱'), group: tm('造型编辑器 · 立体造型'), fallback: 'c'},
+    {id: 'paint.solid.prism', label: tm('屋顶'), group: tm('造型编辑器 · 立体造型'), fallback: 'r'},
+    {id: 'paint.solid.wedge', label: tm('斜坡', '立体'), group: tm('造型编辑器 · 立体造型'), fallback: 'w'},
+    {id: 'paint.solid.cone', label: tm('圆锥'), group: tm('造型编辑器 · 立体造型'), fallback: 'n'},
+    {id: 'paint.solid.sphere', label: tm('球', '立体'), group: tm('造型编辑器 · 立体造型'), fallback: 'o'},
+    {id: 'paint.solid.outline', label: tm('画轮廓'), group: tm('造型编辑器 · 立体造型'), fallback: 'p'},
+    {id: 'paint.solid.voxel', label: tm('搭方块'), group: tm('造型编辑器 · 立体造型'), fallback: 'x'},
+    {id: 'paint.solid.hollow', label: tm('掏空'), group: tm('造型编辑器 · 立体造型'), fallback: 'h'},
+    {id: 'paint.solid.skin', label: tm('贴图'), group: tm('造型编辑器 · 立体造型'), fallback: 't'},
+    {id: 'paint.solid.fill', label: tm('填色'), group: tm('造型编辑器 · 立体造型'), fallback: 'g'},
+    {id: 'paint.solid.mirror', label: tm('左右对称'), group: tm('造型编辑器 · 立体造型'), fallback: 'm'},
+    {id: 'paint.solid.fit', label: tm('适应内容'), group: tm('造型编辑器 · 立体造型'), fallback: 'f'},
+    {id: 'paint.frame.prev', label: tm('上一帧'), group: tm('造型编辑器 · 帧'), fallback: 'alt+,'},
+    {id: 'paint.frame.next', label: tm('下一帧'), group: tm('造型编辑器 · 帧'), fallback: 'alt+.'},
+    {id: 'paint.frame.play', label: tm('播放 / 停止'), group: tm('造型编辑器 · 帧'), fallback: 'alt+enter'},
+    {id: 'paint.frame.onion', label: tm('洋葱皮'), group: tm('造型编辑器 · 帧'), fallback: 'alt+o'},
+    {id: 'paint.frame.duplicate', label: tm('复制当前帧'), group: tm('造型编辑器 · 帧'), fallback: 'alt+n'},
     /*
      * 装配编辑器。
      *
@@ -894,7 +961,8 @@ const save = (): void => {
 const laneOf = (id: string): string =>
     (allCommands().find(c => c.id === id)?.chord ? 'chord' :
         id.startsWith('paint.vec.') ? 'vec' :
-        id.startsWith('paint.bmp.') ? 'bmp' :
+        id.startsWith('paint.be.') ? 'be' :
+        id.startsWith('paint.solid.') ? 'solid' :
             id.startsWith('engine.') ? 'engine' :
                 id.startsWith('blocks.') ? 'blocks' : '');
 
@@ -1019,6 +1087,12 @@ export const installKeymap = (): (() => void) => {
         const hit = commands.find(c => claimed(c) && comboFor(c.id) === combo) ??
             (alias ? commands.find(c => claimed(c) && comboFor(c.id) === alias) : undefined);
         if (!hit) {
+            return;
+        }
+        // Let a focused panel handle its own folder navigation before cycling dock tabs.
+        if ((hit.id === 'dock.prevTab' || hit.id === 'dock.nextTab') &&
+            (combo === 'alt+arrowleft' || combo === 'alt+arrowright') &&
+            (e.target as HTMLElement | null)?.closest?.('[data-folder-navigation]')) {
             return;
         }
         const run = handlers.get(hit.id);
