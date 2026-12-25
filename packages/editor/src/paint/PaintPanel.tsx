@@ -7,10 +7,18 @@ import {isModuleName} from '@/vm/sprites';
 import {useCostumes} from '@/vm/useAssets';
 import {chosenAsset, onCurrentAssetChanged} from '@/files/currentAsset';
 import CostumeEditor, {type GifFrameOps, OnionGhost} from '@/paint2/ui/CostumeEditor';
-import Timeline from './Timeline';
+import BitmapEditor from '@/bitmap/ui/Editor';
+import {RESOLUTION, blankDoc, costumeFrom, isBitmapCostume} from '@/bitmap/io/costume';
+import {bitmapOf} from '@/bitmap/io/convert';
+import {isSolidCostume, solidCostume} from '@/solid/io/costume';
+import SolidEditor from '@/solid/ui/Editor';
+import {BitmapSession} from '@/bitmap/ui/session';
+import {vectorCostume} from '@/bitmap/io/vector';
+import Timeline, {type NewKind} from './Timeline';
 import GifTimeline from './GifTimeline';
 import {easeAt} from './tweenFrames';
 import {setTweenPrefs, useTweenPrefs} from './tweenPrefs';
+import {OnionPrefs, Skin, skinsAt, useOnionPrefs} from './onion';
 import {CostumeItem} from '@/vm/useAssets';
 import {onSidePanelsChanged, setSidePanel, sidePanels} from './panelPrefs';
 import './paint.css';
@@ -20,6 +28,7 @@ import {toast} from '@/ui/toast';
 import {costumeChange, onCostumeHistorySelection} from './costumeHistory';
 import {canRedoBatch, canUndoBatch, redoBatch, undoBatch} from './batchCostumes';
 import {ownsPaintKey} from '@/paint2/ui/keyboard';
+import {flushEditors} from '@/paint2/ui/editorSync';
 import {
     useImageSource, imageSource as currentImageSource, clearMediaSource, dropMediaSource, useMediaExternalRevision
 } from '@/files/mediaOpen';
@@ -92,11 +101,21 @@ const svgViewBox = (record: Any): OnionGhost['box'] => {
     return box;
 };
 
+/** 图的 data URL，按资源对象记：洋葱皮每次渲染都要问，别每次都重新转码。 */
+const urls = new WeakMap<object, string>();
+const urlOf = (asset: Any): string | null => {
+    if (!asset) {
+        return null;
+    }
+    const known = urls.get(asset) ?? asset.encodeDataURI?.() ?? null;
+    if (known) {
+        urls.set(asset, known);
+    }
+    return known;
+};
+
 /**
- * 洋葱皮要画的相邻帧:前一帧、后一帧。
- *
- * 图和旋转中心从 VM 造型记录里拿(CostumeItem 只有 url,旋转中心得回原始记录取)。
- * 按旋转中心对齐,paint2 那边就能把两帧叠正。
+ * 一张造型画成虚影要的那几样：图、旋转中心、分辨率、viewBox。洋葱皮和播放时的整帧预览用的是同一份。
  *
  * 旋转中心是造型自己的坐标：位图是像素（高清位图一像素只有舞台半格，所以要带上
  * bitmapResolution），矢量是 SVG 用户坐标 —— 而 `<img>` 画出来的原点是 viewBox 的
@@ -104,18 +123,12 @@ const svgViewBox = (record: Any): OnionGhost['box'] => {
  * 两样都没给，虚影就按「图的左上角是 (0, 0)、一像素一格」画，viewBox 不从原点
  * 起或者位图是高清的，就偏到别处去了。
  */
-/**
- * 一张造型画成虚影要的那几样：图、旋转中心、分辨率、viewBox。
- *
- * 洋葱皮的相邻帧和播放时的整帧预览是同一份东西 —— 两处都要把一张别的造型按旋转
- * 中心对到当前文档上，所以只留一份算法。
- */
 const ghostOf = (
-    records: Any[], costumes: CostumeItem[], i: number, side: 'prev' | 'next'
+    records: Any[], costumes: CostumeItem[], i: number, skin: Pick<Skin, 'alpha' | 'tint'> = {alpha: 1}
 ): OnionGhost | null => {
     const r = records[i] as Any;
-    // 虚影要原图（叠在画布上按原尺寸画），不用缩略图；只取前后两张
-    const url: string | null = costumes[i] ? (r?.asset?.encodeDataURI?.() ?? null) : null;
+    // 虚影要原图（叠在画布上按原尺寸画），不用缩略图
+    const url = costumes[i] ? urlOf(r?.asset) : null;
     if (!r || !url) {
         return null;
     }
@@ -126,26 +139,25 @@ const ghostOf = (
         rcy: r.rotationCenterY ?? 0,
         res: vector ? 1 : (r.bitmapResolution ?? 1),
         box: vector ? svgViewBox(r) : null,
-        side
+        alpha: skin.alpha, tint: skin.tint
     };
 };
 
-const onionNeighbours = (targetId: string, costumes: CostumeItem[], selected: number): OnionGhost[] => {
+/** 造型条现在按什么顺序放：选了片段就是片段的帧，否则是看得见的那一列。 */
+export interface FrameOrder {
+    list: readonly number[];
+    wrap: boolean;
+}
+
+const onionNeighbours = (
+    targetId: string, costumes: CostumeItem[], selected: number, order: FrameOrder, prefs: OnionPrefs
+): OnionGhost[] => {
     const records = targetById(targetId)?.getCostumes() ?? [];
-    const ghosts: OnionGhost[] = [];
-    const add = (i: number, side: 'prev' | 'next'): void => {
-        const ghost = ghostOf(records, costumes, i, side);
-        if (ghost) {
-            ghosts.push(ghost);
-        }
-    };
-    if (selected - 1 >= 0) {
-        add(selected - 1, 'prev');
-    }
-    if (selected + 1 < costumes.length) {
-        add(selected + 1, 'next');
-    }
-    return ghosts;
+    const {list, wrap} = order.list.includes(selected) ? order : {list: costumes.map(c => c.index), wrap: false};
+    return skinsAt(list.indexOf(selected), list.length, wrap, prefs)
+        .filter(skin => list[skin.pos] !== selected)
+        .map(skin => ghostOf(records, costumes, list[skin.pos], skin))
+        .filter((ghost): ghost is OnionGhost => ghost !== null);
 };
 
 /**
@@ -295,6 +307,8 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
     /** 补间插几张、怎么缓动：跟角色造型补间共用一份习惯设置，见 tweenPrefs。 */
     const tweenPrefs = useTweenPrefs();
     const [onion, setOnion] = React.useState(false);
+    const onionPrefs = useOnionPrefs();
+    const [order, setOrder] = useState<FrameOrder>({list: [], wrap: false});
     const [shell, setShell] = useState<HTMLDivElement | null>(null);
     const [{width: panelWidth, height: panelHeight}, setPanelSize] = useState({width: 1180, height: 600});
     const size = widthClass(panelWidth);
@@ -537,8 +551,11 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
      * 新建一张空白造型并选中它，画布直接能画。造型条的「新建」和空状态的按钮是同一个动作。
      * 把 Promise 交回去：造型条要等它落定，才能把新造型搬进当时站着的那个文件夹（见 Timeline 的 addInto）。
      */
-    const createBlank = (asUI = false): Promise<void> => {
-        const blank = {
+    const createBlank = (asUI = false, kind: NewKind = 'vector'): Promise<void> => {
+        const drawn = kind === 'vector' || kind === 'solid' ? null : new BitmapSession(kind === 'pixel' ? blankDoc(true) :
+            // 和舞台一样大：一个舞台单位两个像素。
+            blankDoc(false, Math.min(4096, engine.stageWidth * RESOLUTION), Math.min(4096, engine.stageHeight * RESOLUTION)));
+        const blank = kind === 'solid' ? solidCostume([], new Map(), t('立体')) : drawn ? costumeFrom(drawn.state.doc, drawn.canvas, onStage ? t('背景') : t('造型')) : {
             // 舞台上画的是一张背景。
             name: onStage ? t('背景') : asUI ? t('界面') : t('造型'),
             ...(asUI ? {gandiUI: {version: 1, manual: false, layers: {}, nodes: []}} : {}),
@@ -557,7 +574,7 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
             )
         } as Any;
         blank.assetId = blank.asset.assetId;
-        blank.md5 = `${blank.assetId}.svg`;
+        blank.md5 = `${blank.assetId}.${blank.dataFormat}`;
         return engine.vm.addCostume(blank.md5, blank, targetId)
             .then(() => {
                 /*
@@ -608,8 +625,8 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
     // 播放预览的那一帧。越界的（列表刚变短）当没在播，别拿一个空记录去画。
     const previewGhost = preview === null || preview >= costumes.length
         ? null
-        : ghostOf(target?.getCostumes() ?? [], costumes, preview, 'next');
-    const gifGhost = (at: number, side: 'prev' | 'next'): OnionGhost | null => {
+        : ghostOf(target?.getCostumes() ?? [], costumes, preview);
+    const gifGhost = (at: number, skin: Pick<Skin, 'alpha' | 'tint'> = {alpha: 1}): OnionGhost | null => {
         const frame = gif?.frames[at];
         if (!frame || !gif) return null;
         let url = gifGhostCache.current.get(String(at));
@@ -622,7 +639,7 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
             gifGhostCache.current.set(String(at), url);
         }
         return {url, rcx: gif.width / 2, rcy: gif.height / 2,
-            res: 1, box: null, side};
+            res: 1, box: null, alpha: skin.alpha, tint: skin.tint};
     };
 
     /**
@@ -735,6 +752,36 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
             engine.vm.emitTargetsUpdate?.();
         }, selected);
     };
+    /** 位图造型描成矢量，作为一张新造型放在后面；原来那张留着。 */
+    const toVector = (session: BitmapSession): void => {
+        if (!targetId || !costume || !canEdit('edit.costumes')) return;
+        session.finish();
+        session.settle();
+        const made = vectorCostume(session.state.doc, session.canvas, costume.name);
+        if (!made) {
+            toast.info(t('画布是空的'));
+            return;
+        }
+        void costumeChange(targetId, t('转为矢量造型'), async () => {
+            await engine.vm.addCostume(made.md5, made, targetId);
+            engine.vm.emitTargetsUpdate?.();
+            setSelected(costumes.length);
+        }, selected).then(() => toast.success(t('已新建一张矢量造型')), (e: Error) => toast.error(e.message));
+    };
+    /** 矢量造型画成位图，也是新加一张。 */
+    const toBitmap = (): void => {
+        if (!targetId || !costume?.id || !canEdit('edit.costumes')) return;
+        flushEditors();
+        const id = costume.id;
+        void costumeChange(targetId, t('转为位图造型'), async () => {
+            const made = await bitmapOf(targetById(targetId)?.getCostumes?.().find((c: Any) => c.id === id));
+            await engine.vm.addCostume(made.md5, made, targetId);
+            engine.vm.emitTargetsUpdate?.();
+            setSelected(costumes.length);
+        }, selected).then(() => toast.success(t('已新建一张位图造型')), (e: Error) => toast.error(e.message));
+    };
+    const asSolid = !imageFile && Boolean(targetId) && isSolidCostume(costume);
+    const asBitmap = !imageFile && Boolean(targetId) && isBitmapCostume(costume);
     // Existing scene-wide layouts belong to the stage. A sprite always opens its own costume.
     if (editingLayout && onStage && !imageFile) return <React.Suspense fallback={null}>
         <SceneLayout back={() => editLayout(false)} />
@@ -742,6 +789,26 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
 
     // 「改哪个角色的造型」现在由编辑器自己管，见 paint2/ui/CostumeEditor 里
     // 保存那一段 —— 它得在写回的那一刻才知道当时打开的是谁。
+
+    /** 固定属性栏的那颗钮，矢量和立体两种编辑器都放在属性栏的标题上。 */
+    const inspectorPin = (
+        <button
+            type="button"
+            className="p2-icon-button p2-inspector-pin"
+            aria-label={t('固定属性栏')}
+            aria-pressed={propsPinned}
+            title={pinTitle}
+            onClick={() => {
+                setDockDismissed(false);
+                setSidePanel('propsPinned', !propsPinned);
+                if (propsPinned && !hasSelection) {
+                    dockHandle.current?.focus();
+                }
+            }}
+        >
+            <LuPin size={15} aria-hidden="true" />
+        </button>
+    );
 
     return (
         <div
@@ -794,8 +861,15 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
                   * 的协调 —— 那是 paper.js 只有一个全局作用域逼出来的。
                   */}
                 <div className="paint-editor-host">
-                    <CostumeEditor
+                    {asSolid ? <SolidEditor targetId={targetId as string} costume={costume} onSelectionChange={onSelectionChange}
+                        narrowLayers={narrowDrawers ? {
+                            open: narrowOpen === 'layers',
+                            onToggle: () => setNarrowOpen(was => (was === 'layers' ? null : 'layers'))
+                        } : undefined}
+                        inspectorPin={inspectorPin} /> : asBitmap ? <BitmapEditor targetId={targetId as string} costume={costume} frame={previewGhost}
+                        ghosts={onion && targetId ? onionNeighbours(targetId, costumes, shown, order, onionPrefs) : null} onVector={toVector} /> : <CostumeEditor
                         onSaveUIGroup={saveUIGroup}
+                        onBitmap={!imageFile && costume?.dataFormat === 'svg' ? toBitmap : undefined}
                         onEditSceneUI={onStage ? () => editLayout(true) : undefined}
                         followMedia={followMedia}
                         targetId={targetId}
@@ -806,28 +880,11 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
                             onToggle: () => setNarrowOpen(was => (was === 'layers' ? null : 'layers'))
                         } : undefined}
                         onSelectionChange={onSelectionChange}
-                        inspectorPin={
-                            <button
-                                type="button"
-                                className="p2-icon-button p2-inspector-pin"
-                                aria-label={t('固定属性栏')}
-                                aria-pressed={propsPinned}
-                                title={pinTitle}
-                                onClick={() => {
-                                    setDockDismissed(false);
-                                    setSidePanel('propsPinned', !propsPinned);
-                                    if (propsPinned && !hasSelection) {
-                                        dockHandle.current?.focus();
-                                    }
-                                }}
-                            >
-                                <LuPin size={15} aria-hidden="true" />
-                            </button>
-                        }
-                        onionUrls={imageFile ? (gifOnion && gif ? [gifGhost((fileFrame - 1 + gif.frames.length) % gif.frames.length, 'prev'),
-                            gifGhost((fileFrame + 1) % gif.frames.length, 'next')].filter((g): g is OnionGhost => !!g) : null) :
-                            (onion && targetId ? onionNeighbours(targetId, costumes, shown) : null)}
-                        previewFrame={imageFile ? (gifPreviewFrame === null ? null : gifGhost(gifPreviewFrame, 'next')) : previewGhost}
+                        inspectorPin={inspectorPin}
+                        onionUrls={imageFile ? (gifOnion && gif ? skinsAt(fileFrame, gif.frames.length, true, onionPrefs)
+                            .map(skin => gifGhost(skin.pos, skin)).filter((g): g is OnionGhost => !!g) : null) :
+                            (onion && targetId ? onionNeighbours(targetId, costumes, shown, order, onionPrefs) : null)}
+                        previewFrame={imageFile ? (gifPreviewFrame === null ? null : gifGhost(gifPreviewFrame)) : previewGhost}
                         fileFrame={fileFrame}
                         fileFrameTick={fileFrameTick}
                         onFileFrames={setGif}
@@ -836,7 +893,7 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
                         onGifGroups={setGifGroups}
                         onFileDirty={setFileDirty}
                         saveFileRequest={saveFileRequest}
-                    />
+                    />}
                 </div>
                 {/*
                   * 属性栏的抽屉把手。
@@ -899,9 +956,10 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
                     selected={selected}
                     onSelect={setSelected}
                     onPreview={setPreview}
+                    onOrder={setOrder}
                     onion={onion}
                     onToggleOnion={() => setOnion(v => !v)}
-                    onCreate={createBlank}
+                    onCreate={kind => createBlank(false, kind)}
                     onCreateUI={onStage || !canEdit('edit.engine') ? undefined : async () => {
                         await ensureGameUI();
                         if (targetById(targetId) === target && canEdit('edit.costumes')) await createBlank(true);

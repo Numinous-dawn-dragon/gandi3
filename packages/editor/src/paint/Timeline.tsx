@@ -1,10 +1,11 @@
 import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {
-    LuBrush, LuClipboardPaste, LuCopy, LuCopyPlus, LuCornerLeftUp, LuCrosshair,
+    LuBox, LuBrush, LuChevronDown, LuClipboardPaste, LuCopy, LuCopyPlus, LuCornerLeftUp, LuCrosshair,
     LuDownload, LuFlipHorizontal2, LuFlipVertical2, LuFolder, LuFolderInput, LuFolderPlus,
     LuImages, LuLayers, LuLayoutGrid, LuMove, LuPackage, LuPalette, LuPencil, LuPlay,
-    LuRepeat, LuScaling, LuSettings2, LuShuffle, LuSplit, LuSquare, LuTrash2, LuUngroup, LuUpload, LuX
+    LuScaling, LuScissors, LuSettings2, LuShuffle, LuSplit, LuSquare, LuTrash2, LuUngroup, LuUpload, LuX
 } from 'react-icons/lu';
+import {LuGrid3X3, LuPenTool} from 'react-icons/lu';
 import {engine, targetById} from '@/vm/engine';
 import {exportAsset} from '@/files/exportAsset';
 import {canPasteInto, copyTo, pasteInto} from '@/files/clipboard';
@@ -43,7 +44,14 @@ import {insertTween, isTweenFolder} from './tweenFrames';
 import {setTweenPrefs, useTweenPrefs} from './tweenPrefs';
 import {onSidePanelsChanged, setSidePanel, sidePanels} from './panelPrefs';
 import TweenSettings from './TweenSettings';
-import {canRecord, exportAnimation} from './exportAnim';
+import {canRecord, exportAnimation, exportGif, exportSheet} from './exportAnim';
+import {bitmapOf} from '@/bitmap/io/convert';
+import {drawingCostumes, isDrawingFile, saveAnimation, saveDoc, type SaveAs} from '@/bitmap/io/drawing';
+import {DRAWING_ACCEPT} from '@/bitmap/io/formats';
+import {openCostume} from '@/bitmap/io/costume';
+import {isBitmapCostume} from '@/bitmap/io/costume';
+import {isSolidCostume} from '@/solid/io/costume';
+import {importModel, isModelFile} from '@/solid/io/importer';
 import {BatchEdit, coloursOf, editCostumes} from './batchCostumes';
 import {costumeChange} from './costumeHistory';
 import {canSplitCostume, splitGifCostume} from './splitGif';
@@ -56,7 +64,16 @@ import {topColours} from '@/paint2/model/replaceColour';
 import {t} from '@/i18n';
 import {FrameTimelineShell, FrameThumbnail} from './FrameTimeline';
 import {costumeKey, displayName} from '@/vm/displayName';
-import {saveCostumesAsClip} from '@/animation/model';
+import {
+    AnimDoc, Clip, Frame, LoopMode, NS as ANIMATION, docFor, objectIdOfCostume, removeClip, renameClip, saveCostumesAsClip, updateClip, writeClips
+} from '@/animation/model';
+import {reconcile} from '@/animation/importers';
+import {LOOPS, LOOP_NAME} from '@/animation/shared';
+import {onChange as onObjectChange} from '@/engine/objects';
+import {canEdit} from '@/collab/session';
+import {ownsPaintKey} from '@/paint2/ui/keyboard';
+import {comboFor, comboOf, readable} from '@/ui/keymap';
+import OnionSettings from './OnionSettings';
 import {addToBackpack, cloudBackpack} from '@/apps/backpack/service';
 import {costumeUpload} from '@/apps/backpack/payloads';
 import {onUiScale, uiScale} from '@/ui/uiScale';
@@ -92,6 +109,8 @@ interface Props {
      * 和 onSelect 分开：播放期间编辑器不该换造型，只是在画布上盖一张这一帧的图。
      */
     onPreview: (index: number | null) => void;
+    /** 帧的先后变了：洋葱皮按它找前后帧。 */
+    onOrder: (order: {list: readonly number[]; wrap: boolean}) => void;
     onion: boolean;
     onToggleOnion: () => void;
     /**
@@ -100,12 +119,18 @@ interface Props {
      * 返回 Promise 的话，新造型会被搬进当前文件夹（见 addInto）—— 不然在
      * 「敌人」里点「画一个造型」，东西会掉到根目录去。
      */
-    onCreate: () => void | Promise<unknown>;
+    onCreate: (kind: NewKind) => void | Promise<unknown>;
     onCreateUI?: () => Promise<void>;
 }
 
+/** 新建造型时选的类型；选了什么，打开就是什么编辑器。 */
+export type NewKind = 'vector' | 'bitmap' | 'pixel' | 'solid';
+
 /** 一格造型在资源库里的身份：造型对象的 id 和它指向的条目。 */
 interface CostumeMeta {
+    vector: boolean;
+    bitmap: boolean;
+    solid: boolean;
     id: string | null;
     libraryId: string | null;
 }
@@ -226,7 +251,7 @@ const writeTrackH = (px: number): void => {
 };
 
 const Timeline: React.FC<Props> = ({
-    targetId, costumes, selected, onSelect, onPreview, onion, onToggleOnion, onCreate, onCreateUI
+    targetId, costumes, selected, onSelect, onPreview, onOrder, onion, onToggleOnion, onCreate, onCreateUI
 }) => {
     /** 现在停在哪个文件夹里；'' 是根目录。 */
     const [path, setPath] = useState('');
@@ -301,11 +326,13 @@ const Timeline: React.FC<Props> = ({
      */
     const meta = React.useMemo(() => {
         const out = new Map<number, CostumeMeta>();
+        const solids = new Set((targetById(targetId)?.getCostumes() ?? []).filter(isSolidCostume).map((one: {id: string}) => one.id));
         for (const c of costumes) {
-            out.set(c.index, {id: c.id, libraryId: c.libraryId});
+            out.set(c.index, {id: c.id, libraryId: c.libraryId, vector: c.asset?.dataFormat === 'svg',
+                bitmap: !solids.has(c.id) && isBitmapCostume({dataFormat: c.asset?.dataFormat}), solid: solids.has(c.id)});
         }
         return out;
-    }, [costumes]);
+    }, [costumes, targetId]);
     /** 当前这张被几处共用；> 1 时面包屑那行右边给一条「改为独立副本」。 */
     const currentUses = useUsesOf(meta.get(selected)?.libraryId ?? '');
 
@@ -364,14 +391,16 @@ const Timeline: React.FC<Props> = ({
     const [playing, setPlaying] = useState(false);
     const [fps, setFps] = useState(8);
     const [loop, setLoop] = useState(true);
-    /** 播放走到这一列的第几格（不是造型在角色里的下标）。 */
+    /** 选中的动画片段；null 是看得见的这一列。 */
+    const [clipName, setClipName] = useState<string | null>(null);
+    const [skinning, setSkinning] = useState<{x: number; y: number} | null>(null);
+    /** 播放走到 sequence 的第几格（不是造型在角色里的下标）。 */
     const [playPos, setPlayPos] = useState(0);
     /** 补间的全部参数，见 tweenPrefs；面板在 TweenSettings 里。 */
     const prefs = useTweenPrefs();
     /** 补间设置面板开在哪儿，页面坐标。 */
     const [tweenPanel, setTweenPanel] = useState<{x: number; y: number} | null>(null);
     const [tweening, setTweening] = useState(false);
-    const timer = useRef<number | null>(null);
     // 播放前选中的是哪一帧,停下来回到它。
     const resumeAt = useRef(0);
 
@@ -437,6 +466,55 @@ const Timeline: React.FC<Props> = ({
         }
         return costumes.filter(c => viewFolderOf(c.folder) === path);
     }, [costumes, flat, path]);
+
+    /* ---- 动画片段 -------------------------------------------------------- */
+
+    const [clipRev, setClipRev] = useState(0);
+    useEffect(() => {
+        setClipName(null);
+        return onObjectChange({spriteId: targetId, ns: ANIMATION}, () => setClipRev(n => n + 1));
+    }, [targetId]);
+    /** 这一列里有帧的片段。frames 是造型在角色里的下标，key 是帧所在的那一组外观。 */
+    const clips = React.useMemo(() => {
+        const target = targetById(targetId);
+        const list = target?.getCostumes?.() ?? [];
+        const here = list[selected];
+        const doc = !here || target.isStage ? null : docFor(target, objectIdOfCostume(target, costumeKey(here)));
+        const at = new Map<string, number>(list.map((c: CostumeItem, i: number) => [costumeKey(c), i]));
+        const visible = new Set(shownList.map(c => c.index));
+        return (doc?.clips ?? []).flatMap(clip => {
+            const key = Object.keys(clip.frames).find(k => clip.frames[k].some(f => visible.has(at.get(f.costume) ?? -1)));
+            const frames = key === undefined ? [] : clip.frames[key].flatMap(f => (at.has(f.costume) ? [{index: at.get(f.costume) as number, d: f.d}] : []));
+            // 一帧的片段（站、跳）没有可播的，不占地方。
+            return frames.length > 1 ? [{clip, key: key as string, objectId: (doc as AnimDoc).objectId, frames}] : [];
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [targetId, costumes, shownList, selected, clipRev]);
+    const active = clips.find(c => c.clip.name === clipName) ?? null;
+    const canClip = canEdit('edit.sprites');
+    const saveClip = (patch: Partial<Clip>, label?: string): void => {
+        const target = targetById(targetId);
+        if (active && target && canClip) {
+            updateClip(target, active.objectId, active.clip, patch, label);
+        }
+    };
+    const saveFrames = (change: (frames: Frame[]) => Frame[]): void => {
+        if (active) {
+            saveClip({frames: {...active.clip.frames, [active.key]: change(active.clip.frames[active.key])}});
+        }
+    };
+    const speed = active ? active.clip.fps : fps;
+    const mode: LoopMode = active ? active.clip.loop : loop ? 'loop' : 'once';
+    const looping = mode === 'loop' || mode === 'pingpong';
+    /** 播放时依次盖哪几张、各停几拍。来回播放把回程也排进去，两头只停一次。 */
+    const sequence = React.useMemo(() => {
+        const list = active ? active.frames : shownList.map(c => ({index: c.index, d: 1}));
+        return active?.clip.loop === 'pingpong' ? [...list, ...list.slice(1, -1).reverse()] : list;
+    }, [active, shownList]);
+    // 作品跑着时 costumes 每帧换新对象，内容没变就别重新计时。
+    const sequenceKey = JSON.stringify(sequence);
+    const orderKey = JSON.stringify({list: active ? active.frames.map(f => f.index) : shownList.map(c => c.index), wrap: Boolean(active) && mode === 'loop'});
+    useEffect(() => onOrder(JSON.parse(orderKey)), [orderKey]);
 
     // 换文件夹 / 切平铺时让格子重挂一次，入场动画自然重放。
     const viewKey = flat ? '*' : (path || '/');
@@ -509,29 +587,22 @@ const Timeline: React.FC<Props> = ({
      * 全播完只会看见一团乱跳。要连着播就打开「平铺」。
      */
     useEffect(() => {
-        if (!playing || shownList.length < 2) {
+        if (!playing || sequence.length < 2) {
             return undefined;
         }
-        const step = 1000 / Math.min(FPS_MAX, Math.max(FPS_MIN, fps));
-        timer.current = window.setInterval(() => {
-            setPlayPos(i => {
-                const next = i + 1;
-                if (next >= shownList.length) {
-                    if (loop) {
-                        return 0;
-                    }
-                    setPlaying(false);
-                    return i;
-                }
-                return next;
-            });
-        }, step);
-        return () => {
-            if (timer.current !== null) {
-                window.clearInterval(timer.current);
+        const beat = 1000 / Math.min(FPS_MAX, Math.max(FPS_MIN, speed));
+        const timer = window.setTimeout(() => {
+            if (playPos + 1 < sequence.length) {
+                setPlayPos(playPos + 1);
+            } else if (looping) {
+                setPlayPos(0);
+            } else {
+                setPlaying(false);
             }
-        };
-    }, [playing, fps, loop, shownList.length]);
+        }, beat * (sequence[playPos]?.d ?? 1));
+        return () => window.clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [playing, playPos, speed, looping, sequenceKey]);
 
     /*
      * 播放时把这一帧交给画布预览 —— 就地画在当前的缩放和平移下。
@@ -547,7 +618,7 @@ const Timeline: React.FC<Props> = ({
             onPreview(null);
             return;
         }
-        const at = shownList[playPos]?.index;
+        const at = sequence[playPos]?.index;
         if (at !== undefined) {
             onPreview(at);
         }
@@ -560,11 +631,12 @@ const Timeline: React.FC<Props> = ({
     useEffect(() => () => previewRef.current(null), []);
 
     const play = (): void => {
-        if (shownList.length < 2) {
+        if (sequence.length < 2) {
             return;
         }
         resumeAt.current = selected;
-        setPlayPos(Math.max(0, shownList.findIndex(c => c.index === selected)));
+        // 只播一遍的从头看。
+        setPlayPos(looping ? Math.max(0, sequence.findIndex(c => c.index === selected)) : 0);
         setPlaying(true);
     };
     /*
@@ -594,7 +666,7 @@ const Timeline: React.FC<Props> = ({
     const halt = (): void => setPlaying(false);
 
     // 播放时选中不动，画布上跑的是 playPos 那一帧 —— 造型条的高亮跟着它走。
-    const shown = playing ? (shownList[playPos]?.index ?? selected) : selected;
+    const shown = playing ? (sequence[playPos]?.index ?? selected) : selected;
     /** 当前这一帧在这一列里的第几个；不在这一列里时 -1。 */
     const shownPos = shownList.findIndex(c => c.index === shown);
 
@@ -606,7 +678,7 @@ const Timeline: React.FC<Props> = ({
      * VM 的 addCostume 只往最外层加，而文件夹就是名字里的前缀，所以只能加完再搬
      * —— 那一段在 files/assets 的 addAssetInto 里，这里只负责把出错的话说出来。
      */
-    const addInto = (add: () => Promise<unknown>): void => {
+    const addInto = (add: () => Promise<unknown>, after?: () => void): void => {
         const before = targetById(targetId)?.getCostumes?.().length ?? 0;
         costumeChange(targetId, t('新建造型'), collect => addAssetInto(targetId, 'costume', path, add, collect), selected)
             .then(() => {
@@ -620,6 +692,8 @@ const Timeline: React.FC<Props> = ({
                     engine.vm.emitTargetsUpdate?.();
                     onSelect(now - 1);
                 }
+                // 归好文件夹之后再记片段：片段按带文件夹的全名认造型。
+                after?.();
             })
             .catch((e: Error) => toast.error(e.message));
     };
@@ -650,8 +724,7 @@ const Timeline: React.FC<Props> = ({
         return engine.vm.addCostume(costume.md5, costume, targetId);
     };
 
-    // 复制当前帧:新造型接在末尾,指向同一份资源,选中它。名字带着文件夹一起复制，
-    // 所以副本落在原件旁边，不会掉到根目录去。
+    // 复制当前帧：插在它后面，指向同一份资源，选中它；选着片段时也接进片段里。
     const duplicateFrame = (): void => {
         flushEditors();
         const src = targetById(targetId)?.getCostumes()[selected];
@@ -670,11 +743,17 @@ const Timeline: React.FC<Props> = ({
             // 副本跟原件在同一个文件夹；不写的话 VM 会放进默认的「造型」文件夹
             folder: src.folder ?? ''
         };
-        costumeChange(targetId, t('复制'), () => engine.vm.addCostume(copy.md5, copy, targetId), selected)
+        const wasKey = costumeKey(src);
+        costumeChange(targetId, t('复制'), () => engine.vm.addCostume(copy.md5, copy, targetId).then(() => {
+            const list = targetById(targetId)?.getCostumes() ?? [];
+            engine.vm.reorderCostume(targetId, list.indexOf(copy), selected + 1);
+        }), selected)
             .then(() => {
                 // targetsUpdate 要到 VM 下一步才发；先让列表更新，选中才不会被夹回上一张。
                 engine.vm.emitTargetsUpdate?.();
-                onSelect(costumes.length);
+                onSelect(selected + 1);
+                saveFrames(frames => frames.flatMap(frame =>
+                    (frame.costume === wasKey ? [frame, {costume: costumeKey(copy), d: frame.d}] : [frame])));
             });
     };
 
@@ -1271,6 +1350,11 @@ const Timeline: React.FC<Props> = ({
                 icon: <LuPalette size={14} />,
                 onClick: () => openRecolour(ids)
             },
+            ...(items.some(item => isBitmapCostume(targetById(targetId)?.getCostumes?.()[item.index])) ? [{
+                label: t('去除背景'),
+                icon: <LuScissors size={14} />,
+                onClick: () => runEdit(ids, {kind: 'cutout'})
+            }] : []),
             {
                 // 画一顶帽子、复制，挑中一套帧，一次戴到每一帧同一个位置上。
                 label: t('粘贴到每一项'),
@@ -1300,7 +1384,8 @@ const Timeline: React.FC<Props> = ({
                     if (fulls.length === 0) {
                         return;
                     }
-                    const name = saveCostumesAsClip(target, fulls, fps);
+                    const name = saveCostumesAsClip(target, fulls, speed);
+                    setClipName(name);
                     toast.success(t('已存为动画片段「{name}」', {name}));
                 }
             },
@@ -1333,14 +1418,22 @@ const Timeline: React.FC<Props> = ({
     // 导出:把当前这一列录成一段 WebM。
     const [exporting, setExporting] = useState(false);
     const canExport = shownList.length >= 2 && canRecord() && !exporting;
-    const doExport = (): void => {
-        if (!canExport) {
-            return;
-        }
+    const doExport = (run: () => Promise<unknown>): void => {
         setExporting(true);
-        exportAnimation(targetId, fps, shownList.map(c => c.index))
-            .finally(() => setExporting(false));
+        run().catch((e: Error) => toast.error(e.message)).finally(() => setExporting(false));
     };
+    const exportItems = (): ContextMenuItem[] => [
+        {label: t('GIF 动图'), onClick: () => doExport(() => exportGif(targetId, speed, sequence, looping))},
+        {label: t('精灵图（PNG）'), hint: t('每帧一样大'), onClick: () => doExport(() => exportSheet(targetId, (active ? active.frames : shownList).map(c => c.index)))},
+        {label: 'Aseprite', hint: t('保留图层'), onClick: () => doExport(() => {
+            flushEditors();
+            const all = targetById(targetId)?.getCostumes?.() ?? [];
+            const step = 1000 / Math.max(1, speed);
+            const name = active ? active.clip.name : targetById(targetId)?.getName?.() ?? t('动画');
+            return saveAnimation(sequence.map(({index}) => all[index]).filter(Boolean), sequence.map(({d}) => Math.round(d * step)), name, []);
+        })},
+        {label: t('WebM 视频'), disabled: !canExport, onClick: () => doExport(() => exportAnimation(targetId, speed, sequence))}
+    ];
 
     /* ---- 文件夹操作 ------------------------------------------------------- */
 
@@ -1492,10 +1585,29 @@ const Timeline: React.FC<Props> = ({
                 (isStage ? addRandomBackdrop : addRandomCostume)(targetId))
         },
         {
-            label: t('画一个{noun}', {noun}),
-            icon: <LuBrush size={14} />,
-            onClick: () => addInto(() => Promise.resolve(onCreate()))
+            label: t('新建矢量{noun}', {noun}),
+            icon: <LuPenTool size={14} />,
+            hint: t('图形和路径'),
+            onClick: () => addInto(() => Promise.resolve(onCreate('vector')))
         },
+        {
+            label: t('新建位图{noun}', {noun}),
+            icon: <LuBrush size={14} />,
+            hint: t('笔刷和图层'),
+            onClick: () => addInto(() => Promise.resolve(onCreate('bitmap')))
+        },
+        {
+            label: t('新建像素画'),
+            icon: <LuGrid3X3 size={14} />,
+            hint: '48 × 48',
+            onClick: () => addInto(() => Promise.resolve(onCreate('pixel')))
+        },
+        ...(isStage ? [] : [{
+            label: t('新建立体造型'),
+            icon: <LuBox size={14} />,
+            hint: t('拉形体、贴图'),
+            onClick: () => addInto(() => Promise.resolve(onCreate('solid')))
+        }]),
         ...(onCreateUI ? [{
             label: t('新建界面造型'),
             icon: <LuLayoutGrid size={14} />,
@@ -1588,6 +1700,13 @@ const Timeline: React.FC<Props> = ({
                         .catch((e: Error) => toast.error(e.message));
                 }
             }] : []),
+            ...(item && meta.get(index)?.vector ? [{
+                label: t('转为位图造型'),
+                icon: <LuBrush size={14} />,
+                hint: t('另存一张'),
+                onClick: () => addInto(() => bitmapOf(targetById(targetId)?.getCostumes?.()[index])
+                    .then(made => engine.vm.addCostume(made.md5, made, targetId)))
+            }] : []),
             {
                 label: t('移动到文件夹…'),
                 icon: <LuFolderInput size={14} />,
@@ -1603,7 +1722,12 @@ const Timeline: React.FC<Props> = ({
                     label: t('替换颜色…'),
                     icon: <LuPalette size={14} />,
                     onClick: () => openRecolour([item.id as string])
-                }
+                },
+                ...(isBitmapCostume(targetById(targetId)?.getCostumes?.()[index]) ? [{
+                    label: t('去除背景'),
+                    icon: <LuScissors size={14} />,
+                    onClick: () => runEdit([item.id as string], {kind: 'cutout'})
+                }] : [])
             ] : []),
             {
                 label: t('存为组件'),
@@ -1618,6 +1742,16 @@ const Timeline: React.FC<Props> = ({
                     exportAsset(targetId, 'costume', index);
                 }
             },
+            // 位图造型带图层存成别的软件的文件，接着在那边改。
+            ...(isBitmapCostume(targetById(targetId)?.getCostumes?.()[index]) ? [{
+                label: t('导出为…'), hint: t('保留图层'),
+                onClick: () => swapMenu(([['psd', 'PSD（Photoshop）'], ['ora', 'ORA（Krita、GIMP）'], ['aseprite', 'Aseprite']] as [SaveAs, string][])
+                    .map(([as, label]) => ({label, onClick: () => {
+                        flushEditors();
+                        const costume = targetById(targetId)?.getCostumes?.()[index];
+                        openCostume(costume).then(doc => saveDoc(doc, costume.name, as)).catch((e: Error) => toast.error(e.message));
+                    }})))
+            }] : []),
             ...(cloudBackpack() ? [{
                 label: t('添加到云背包'),
                 onClick: () => addToBackpack(async () => [await costumeUpload(targetId, index)])
@@ -1730,7 +1864,62 @@ const Timeline: React.FC<Props> = ({
         ...groupItems(paths)
     ];
 
+    /** 片段标签上的右键。按名字认出来的片段没有存档，删不掉，造型在它就在。 */
+    const clipMenu = (e: React.MouseEvent, item: (typeof clips)[number]): void => {
+        const target = targetById(targetId);
+        if (!target) {
+            return;
+        }
+        openMenu(e, [
+            {
+                label: t('重命名'),
+                icon: <LuPencil size={14} />,
+                disabled: !canClip,
+                onClick: () => setAsking({title: t('重命名'), initial: item.clip.name, ok: name => {
+                    const taken = docFor(target, item.objectId)?.clips.map(c => c.name) ?? [];
+                    setClipName(renameClip(target, item.objectId, item.clip, name, taken));
+                }})
+            },
+            {
+                label: t('删除片段'),
+                icon: <LuTrash2 size={14} />,
+                hint: item.clip.auto ? t('按造型名自动识别') : t('造型保留'),
+                disabled: !canClip || item.clip.auto,
+                dangerous: true,
+                onClick: () => removeClip(target, item.objectId, item.clip)
+            }
+        ]);
+    };
+
     /* ---- 键盘、滚轮 -------------------------------------------------------- */
+
+    /** 上一帧、下一帧：选着片段时在片段里走，循环的首尾相接。 */
+    const step = (by: 1 | -1): void => {
+        const list = (active ? active.frames : shownList).map(c => c.index);
+        if (!list.length) {
+            return;
+        }
+        halt();
+        const at = list.indexOf(shown);
+        const next = at < 0 ? 0 : active && looping ? (at + by + list.length) % list.length : Math.min(list.length - 1, Math.max(0, at + by));
+        onSelect(list[next]);
+    };
+    const frameKeys = useRef<Record<string, () => void>>({});
+    frameKeys.current = {prev: () => step(-1), next: () => step(1), play: () => (playing ? stop() : play()), onion: onToggleOnion, duplicate: duplicateFrame};
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent): void => {
+            const combo = comboOf(e);
+            const id = combo && Object.keys(frameKeys.current).find(key => comboFor(`paint.frame.${key}`) === combo);
+            if (id && ownsPaintKey(shell.current?.closest<HTMLElement>('.paint-panel') ?? null, e, false)) {
+                e.preventDefault();
+                e.stopPropagation();
+                frameKeys.current[id]();
+            }
+        };
+        window.addEventListener('keydown', onKey, true);
+        return () => window.removeEventListener('keydown', onKey, true);
+    }, []);
+    const hint = (text: string, id: string): string => `${text}  ${readable(comboFor(`paint.frame.${id}`))}`;
 
     const toggle = (): void => {
         if (!collapsed) {
@@ -1950,40 +2139,67 @@ const Timeline: React.FC<Props> = ({
                                 <button
                                     type="button"
                                     className="p2-tl-play"
-                                    title={t('播放此行')}
-                                    disabled={shownList.length < 2}
+                                    title={hint(active ? t('播放片段') : t('播放此行'), 'play')}
+                                    disabled={sequence.length < 2}
                                     onClick={play}
                                 ><LuPlay size={16} /></button>
                             )}
                             {/* 整框能左右拖着改值；跟属性栏那些数字框同一个东西。 */}
                             <NumberField
                                 title={t('每秒帧数（可拖动调整）')}
-                                value={fps}
+                                value={speed}
+                                disabled={Boolean(active) && !canClip}
                                 min={FPS_MIN}
                                 max={FPS_MAX}
                                 scale={0.2}
                                 suffix="fps"
-                                onChange={setFps}
+                                onChange={n => (active ? saveClip({fps: n}) : setFps(n))}
                             />
                             <button
                                 type="button"
-                                className={`p2-tl-toggle${loop ? ' is-on' : ''}`}
-                                title={t('循环播放')}
-                                onClick={() => setLoop(v => !v)}
-                            ><LuRepeat size={15} /></button>
+                                className={`p2-tl-toggle${looping ? ' is-on' : ''}`}
+                                title={active ? t('{now}，点一下换下一种', {now: t(LOOP_NAME[mode])}) : t('循环播放')}
+                                disabled={Boolean(active) && !canClip}
+                                onClick={() => (active ?
+                                    saveClip({loop: LOOPS[(LOOPS.findIndex(l => l.value === mode) + 1) % LOOPS.length].value}) :
+                                    setLoop(v => !v))}
+                            >{LOOPS.find(l => l.value === (active ? mode : 'loop'))?.label}</button>
+                            {active ? <NumberField
+                                title={t('当前帧停留几拍')}
+                                value={active.frames.find(c => c.index === shown)?.d ?? null}
+                                disabled={!canClip || playing || !active.frames.some(c => c.index === shown)}
+                                min={0.5}
+                                max={60}
+                                step={0.5}
+                                scale={0.1}
+                                suffix={t('拍')}
+                                onChange={n => {
+                                    const here = costumeKey(targetById(targetId)?.getCostumes()[shown]);
+                                    saveFrames(frames => frames.map(frame => (frame.costume === here ? {...frame, d: Math.max(0.5, Math.round(n * 2) / 2)} : frame)));
+                                }}
+                            /> : null}
                             <button
                                 type="button"
                                 className={`p2-tl-toggle${onion ? ' is-on' : ''}`}
-                                title={t('洋葱皮：半透明显示前后帧')}
+                                title={hint(t('洋葱皮：半透明显示前后帧'), 'onion')}
                                 onClick={onToggleOnion}
                             ><LuLayers size={15} /></button>
+                            <button
+                                type="button"
+                                className={`p2-tl-toggle is-more${skinning ? ' is-on' : ''}`}
+                                title={t('洋葱皮设置')}
+                                onClick={e => {
+                                    const box = e.currentTarget.getBoundingClientRect();
+                                    setSkinning(skinning ? null : {x: box.right + 8, y: box.top - 6});
+                                }}
+                            ><LuChevronDown size={13} /></button>
                         </div>
 
                         <div className="p2-tl-cluster">
                             <button
                                 type="button"
                                 className="p2-tl-toggle"
-                                title={t('复制当前{noun}', {noun})}
+                                title={hint(t('复制当前{noun}', {noun}), 'duplicate')}
                                 onClick={duplicateFrame}
                             ><LuCopyPlus size={15} /></button>
                             <NumberField
@@ -2021,9 +2237,9 @@ const Timeline: React.FC<Props> = ({
                         <button
                             type="button"
                             className="p2-tl-text p2-tl-export"
-                            title={t('将此行导出为 WebM 视频')}
-                            disabled={!canExport}
-                            onClick={doExport}
+                            title={active ? t('把片段导出为动图、精灵图或视频') : t('把这一行导出为动图、精灵图或视频')}
+                            disabled={exporting || shownList.length === 0}
+                            onClick={e => openMenuUnder(e.currentTarget, exportItems())}
                         ><LuDownload size={14} />{exporting ? t('导出…') : t('导出')}</button>
                         <span className="p2-tl-count">
                             {shownPos < 0 ? '–' : shownPos + 1}<i>/</i>{shownList.length}
@@ -2056,6 +2272,25 @@ const Timeline: React.FC<Props> = ({
                                 </React.Fragment>
                             ))}
                         </div>
+                        {clips.length ? (
+                            <div className="p2-tl-clips" role="group" aria-label={t('动画片段')}>
+                                {clips.map(item => <button
+                                    key={item.clip.name}
+                                    type="button"
+                                    className={`p2-tl-clip${item === active ? ' is-on' : ''}`}
+                                    aria-pressed={item === active}
+                                    title={t('{name}：{n} 帧，每秒 {fps} 帧', {name: item.clip.name, n: item.frames.length, fps: item.clip.fps})}
+                                    onClick={() => {
+                                        halt();
+                                        setClipName(item === active ? null : item.clip.name);
+                                        if (item !== active && !item.frames.some(c => c.index === selected)) {
+                                            onSelect(item.frames[0].index);
+                                        }
+                                    }}
+                                    onContextMenu={e => clipMenu(e, item)}
+                                >{item.clip.name}</button>)}
+                            </div>
+                        ) : null}
                         {/*
                           * 挑了两张以上才出现：说一声挑了几张，点它就是这一批的菜单（跟
                           * 右键挑中的格子一样），× 放下多选。平时不占地方。
@@ -2227,7 +2462,8 @@ const Timeline: React.FC<Props> = ({
                                             dragGap === pos + 1 && pos === shownList.length - 1
                                                 ? ' is-drop-after' : ''}${
                                             dragFrom === c.index ? ' is-dragging' : ''}${
-                                            g ? ' is-tween' : ''}`}
+                                            g ? ' is-tween' : ''}${
+                                            active && !active.frames.some(x => x.index === c.index) ? ' is-out' : ''}`}
                                         style={stagger(childFolders.length + pos)}
                                         title={g
                                             ? `${c.name}\n补间组：${
@@ -2362,7 +2598,13 @@ const Timeline: React.FC<Props> = ({
                                             }}
                                         >⋮</span>
                                         <FrameThumbnail asset={c.asset} index={c.index} name={c.name}
-                                            badge={<LinkBadge libraryId={meta.get(c.index)?.libraryId ?? null} />} />
+                                            badge={<>
+                                                <LinkBadge libraryId={meta.get(c.index)?.libraryId ?? null} />
+                                                {(active?.frames.find(x => x.index === c.index)?.d ?? 1) === 1 ? null :
+                                                    <span className="p2-tl-beats">×{active?.frames.find(x => x.index === c.index)?.d}</span>}
+                                                {meta.get(c.index)?.bitmap ? <span className="p2-tl-kind" title={t('位图造型')} aria-label={t('位图造型')}><LuBrush /></span> : null}
+                                                {meta.get(c.index)?.solid ? <span className="p2-tl-kind" title={t('立体造型')} aria-label={t('立体造型')}><LuBox /></span> : null}
+                                            </>} />
                                     </button>
                                 );
                             })}
@@ -2385,18 +2627,39 @@ const Timeline: React.FC<Props> = ({
             <input
                 ref={file}
                 type="file"
-                accept="image/svg+xml,image/png,image/jpeg,image/bmp,image/gif,video/mp4,video/webm"
+                accept={`image/svg+xml,image/png,image/jpeg,image/bmp,image/gif,video/mp4,video/webm,${DRAWING_ACCEPT}${isStage ? '' : ',.glb,.vox'}`}
                 multiple
                 hidden
                 onChange={e => {
                     const chosen = [...(e.target.files ?? [])];
                     e.target.value = '';
+                    const plans: Awaited<ReturnType<typeof drawingCostumes>>[] = [];
                     addInto(() => chosen.reduce(
                         (chain, f) => chain.then(
-                            () => uploadCostume(f, targetId).then(() => undefined)
+                            () => (isDrawingFile(f) ? drawingCostumes(f).then(async plan => {
+                                plans.push(plan);
+                                for (const made of plan.costumes) {
+                                    // eslint-disable-next-line no-await-in-loop
+                                    await engine.vm.addCostume(made.md5, made, targetId);
+                                }
+                            }) : isModelFile(f) ? importModel(f, targetId) : uploadCostume(f, targetId).then(() => undefined))
                         ),
                         Promise.resolve()
-                    ));
+                    ), () => {
+                        const target = targetById(targetId);
+                        if (!target || isStage) {
+                            return;
+                        }
+                        // 动画文件的标签和每帧时长：写成动画片段。
+                        for (const {costumes: made, clips: plan} of plans) {
+                            const doc = plan.length ? docFor(target, objectIdOfCostume(target, costumeKey(made[0]))) : null;
+                            if (doc) {
+                                writeClips(target, doc.objectId, reconcile(doc, plan.map(({name, fps: rate, loop: how, frames}) => ({
+                                    name, key: '', fps: rate, loop: how, frames: frames.map(frame => ({costume: costumeKey(made[frame.src]), d: frame.d}))
+                                }))), t('导入动画'));
+                            }
+                        }
+                    });
                 }}
             />
 
@@ -2408,6 +2671,8 @@ const Timeline: React.FC<Props> = ({
                     onClose={() => setTweenPanel(null)}
                 />
             ) : null}
+
+            {skinning ? <OnionSettings at={skinning} onClose={() => setSkinning(null)} /> : null}
 
             {menu ? <ContextMenu menu={menu} onClose={() => setMenu(null)} /> : null}
 

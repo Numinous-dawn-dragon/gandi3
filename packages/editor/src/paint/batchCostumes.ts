@@ -8,6 +8,8 @@ import {IDENTITY, Mat, Vec, compose, scaling, translation, vec} from '@/paint2/m
 import {freshIds} from '@/paint2/model/commands';
 import {Palette, Swap, docPalette, normalised, pixelPalette, swapCanvas, swapDoc} from '@/paint2/model/replaceColour';
 import {withPixels} from '@/paint2/model/raster';
+import {editBitmapCostume} from '@/bitmap/io/batch';
+import {isBitmapCostume} from '@/bitmap/io/costume';
 import {editorHistoryPositions, flushEditors} from '@/paint2/ui/editorSync';
 import {toast} from '@/ui/toast';
 import {t} from '@/i18n';
@@ -45,6 +47,8 @@ export type BatchEdit =
     | {kind: 'move'; dx: number; dy: number}
     | {kind: 'centre'}
     | {kind: 'recolour'; swap: Swap}
+    /** 去除背景；只对位图造型有用。 */
+    | {kind: 'cutout'}
     | {kind: 'paste'; nodes: SceneNode[]; centre: Vec};
 
 /** 提示里怎么称呼这次改动。 */
@@ -61,6 +65,8 @@ export const editLabel = (edit: BatchEdit): string => {
         return t('旋转中心居中');
     case 'recolour':
         return t('替换颜色');
+    case 'cutout':
+        return t('去除背景');
     case 'paste':
         return t('粘贴');
     default:
@@ -438,18 +444,17 @@ const putBack = async (targetId: string, snap: Snap): Promise<Snap | null> => {
             snap.rotationCenterX, snap.rotationCenterY, {origin: 'batch'}
         );
     } else {
+        // 字节原样放回：重新编码会把 PNG 里的图层丢掉。
         const image = await loadImage(snap.asset?.encodeDataURI?.() ?? '');
         const made = canvasOf(image.naturalWidth, image.naturalHeight);
-        const pixels = made ? (made.ctx.drawImage(image, 0, 0), imageDataOf(made.canvas)) : null;
-        if (!pixels) {
+        if (!made) {
             return null;
         }
-        const wait = landed(targetId, snap.costumeId);
-        engine.vm.updateBitmapById(
-            targetId, snap.costumeId, pixels,
+        made.ctx.drawImage(image, 0, 0);
+        engine.vm.updateBitmapBytesById(
+            targetId, snap.costumeId, snap.asset.data, made.canvas,
             snap.rotationCenterX, snap.rotationCenterY, snap.bitmapResolution, {origin: 'batch'}
         );
-        await wait;
     }
     const now = costumeOf(targetId, snap.costumeId);
     return now ? snapOf(now) : null;
@@ -630,11 +635,25 @@ export const editCostumes = async (
                 continue;
             }
             // 动图 / 视频不是一张图：按位图改一遍再存，就只剩第一帧了。批量修改不碰它们。
-            if (mediaKindOfCostume(costume)) {
+            // 立体造型的图是照着形体画出来的，改了也留不住。
+            if (mediaKindOfCostume(costume) || costume.solid) {
                 skipped++;
                 continue;
             }
             try {
+                if (edit.kind !== 'paste' && isBitmapCostume(costume)) {
+                    // 位图造型一层一层地改，图层都留着。
+                    const before = snapOf(costume);
+                    // eslint-disable-next-line no-await-in-loop
+                    if (await editBitmapCostume(targetId, costume, edit)) {
+                        batch.before.push(before);
+                        batch.after.push(snapOf(costumeOf(targetId, before.costumeId)));
+                        changed++;
+                    } else {
+                        skipped++;
+                    }
+                    continue;
+                }
                 const bitmap = costume.dataFormat !== 'svg';
                 // eslint-disable-next-line no-await-in-loop
                 const doc = await loadDoc(costume);
@@ -679,7 +698,7 @@ export const editCostumes = async (
     } else if (bitmaps) {
         said = t('{label}：已修改 {changed} 张，{bitmaps} 张位图无法贴图形', {label, changed, bitmaps});
     } else if (!changed) {
-        said = edit.kind === 'recolour' ? t('所选造型中没有此颜色') : t('{label}：无需修改', {label});
+        said = edit.kind === 'recolour' ? t('所选造型中没有此颜色') : edit.kind === 'cutout' ? t('没有认出背景，可以打开造型用「抠图」工具涂几笔') : t('{label}：无需修改', {label});
     } else if (skipped) {
         said = edit.kind === 'recolour'
             ? t('{label}：已修改 {changed} 张，{skipped} 张不含此颜色', {label, changed, skipped})

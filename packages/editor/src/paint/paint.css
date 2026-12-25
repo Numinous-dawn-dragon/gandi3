@@ -436,6 +436,15 @@
 }
 
 .p2-tl-play:hover,
+.p2-tl-toggle.is-more { width: 18px; margin-left: -4px; }
+
+.p2-tl-clips { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; margin-left: 6px; overflow-x: auto; scrollbar-width: none; }
+.p2-tl-clip { flex: 0 0 auto; max-width: 140px; height: 20px; padding: 0 8px; overflow: hidden; font: inherit; font-size: 11px; color: var(--g-text-dim, #aab); text-overflow: ellipsis; white-space: nowrap; background: color-mix(in srgb, var(--g-text, #fff) 7%, transparent); border: 0; border-radius: calc(5px * var(--g-radius)); cursor: pointer; }
+.p2-tl-clip:hover { color: var(--g-text, #fff); }
+.p2-tl-clip.is-on { color: var(--g-on-accent); background: var(--g-accent, #4c97ff); }
+.p2-tl-cell.is-out { opacity: 0.35; }
+.p2-tl-beats { position: absolute; right: 4px; bottom: 3px; padding: 0 4px; font-size: 10px; font-variant-numeric: tabular-nums; line-height: 14px; color: var(--g-on-accent); background: var(--g-accent, #4c97ff); border-radius: calc(4px * var(--g-radius)); }
+
 .p2-tl-toggle:hover {
     color: var(--g-text, #fff);
     background: color-mix(in srgb, var(--g-text, #fff) 10%, transparent);
@@ -1193,6 +1202,21 @@
  * 照场景卡片的 .sc-flag（scenes.css）：强调色胶囊，带一点阴影好压在任何底色的
  * 缩略图上。贴在缩略图内右上，因为格子顶部那 9px 装不下探出去的。
  */
+/* 左下角：这张是位图或立体造型。矢量不标，标多了等于没标。 */
+.p2-tl-kind {
+    position: absolute;
+    bottom: 2px;
+    left: 2px;
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    color: var(--g-text-dim);
+    background: color-mix(in srgb, var(--g-panel) 82%, transparent);
+    border-radius: calc(4px * var(--g-radius));
+}
+.p2-tl-kind svg { width: 11px; height: 11px; }
+
 .p2-tl-link {
     position: absolute;
     top: 2px;

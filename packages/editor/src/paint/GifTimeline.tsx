@@ -7,6 +7,7 @@ import type {GifDocument} from '@/files/gifFrames';
 import {t} from '@/i18n';
 import {FrameThumbnail, FrameTimelineShell} from './FrameTimeline';
 import ContextMenu, {type ContextMenuItem, type ContextMenuState} from '@/ui/ContextMenu';
+import OnionSettings from './OnionSettings';
 import {gifGroupsAt, type GifTweenGroup} from './gifTweenGroups';
 
 /**
@@ -52,6 +53,7 @@ const GifTimeline: React.FC<{
     name, dirty = false, stale = false, onSave, onBack, backTitle, onSplit
 }) => {
     const [menu, setMenu] = useState<ContextMenuState | null>(null);
+    const [skinning, setSkinning] = useState<{x: number; y: number} | null>(null);
     useEffect(() => setMenu(null), [gif, groups]);
     const count = gif.frames.length;
     const frameMenu = (event: React.MouseEvent, at: number): void => {
@@ -162,6 +164,11 @@ const GifTimeline: React.FC<{
             <div className="p2-tl-cluster">
                 <button type="button" className={`p2-tl-toggle${onion ? ' is-on' : ''}`} aria-pressed={onion}
                     title={t('洋葱皮：半透明显示前后帧')} aria-label={t('洋葱皮')} onClick={onOnion}><LuLayers size={15} /></button>
+                <button type="button" className={`p2-tl-toggle is-more${skinning ? ' is-on' : ''}`} title={t('洋葱皮设置')} aria-label={t('洋葱皮设置')}
+                    onClick={e => {
+                        const box = e.currentTarget.getBoundingClientRect();
+                        setSkinning(skinning ? null : {x: box.right + 8, y: box.top - 6});
+                    }}><LuChevronDown size={13} /></button>
             </div>
             <div className="p2-tl-cluster">
                 <button type="button" className="p2-tl-toggle" title={t('复制当前帧')} aria-label={t('复制当前帧')}
@@ -199,6 +206,7 @@ const GifTimeline: React.FC<{
                 <FrameThumbnail url={urls[at]} index={at} name={`${frame.delayMs}ms`} />
             </button>)}
         </div></div>
-    </FrameTimelineShell>{menu ? <ContextMenu menu={menu} onClose={() => setMenu(null)} /> : null}</>;
+    </FrameTimelineShell>{menu ? <ContextMenu menu={menu} onClose={() => setMenu(null)} /> : null}
+    {skinning ? <OnionSettings at={skinning} onClose={() => setSkinning(null)} /> : null}</>;
 };
 export default GifTimeline;

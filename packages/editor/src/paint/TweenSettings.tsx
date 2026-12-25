@@ -1,10 +1,9 @@
-import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {createPortal} from 'react-dom';
-import {LuRotateCcw} from 'react-icons/lu';
+import React from 'react';
 import {NumberField, Segmented, Select} from '@/paint2/ui/bits';
 import type {Appear, FadeStyle} from '@/paint2/model/tween';
 import type {Ease} from './tweenFrames';
 import {Naming, resetTweenPrefs, setTweenPrefs, TweenPrefs} from './tweenPrefs';
+import SettingsPop, {Row, Toggle} from './SettingsPop';
 import {t} from '@/i18n';
 
 /**
@@ -13,105 +12,19 @@ import {t} from '@/i18n';
  * 工具栏上原来横着两个下拉（缓动、出现方式），面板一窄就换行。真正需要调的参数
  * 又不止那两个：配对门槛和兜底开关直接决定「没动过的图形会不会被拖变形」，那才是
  * 补间最容易出岔子的地方。所以统一收进这块弹出面板，工具栏只留「补几张」和按钮。
- *
- * 和右键菜单一样 portal 到 body：序列帧那块既 overflow: hidden 又带 backdrop-filter
- * （自成层叠上下文），留在里面会被剪掉。
  */
-
-/** 一行：左边说明，右边控件。 */
-const Row: React.FC<{
-    label: string;
-    hint?: string;
-    children: React.ReactNode;
-}> = ({label, hint, children}) => (
-    <div className="p2-tw-row">
-        <span className="p2-tw-label">
-            {label}
-            {hint ? <em>{hint}</em> : null}
-        </span>
-        {children}
-    </div>
-);
-
-/** 一个开关。 */
-const Toggle: React.FC<{
-    on: boolean;
-    onChange: (on: boolean) => void;
-}> = ({on, onChange}) => (
-    <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        className={`p2-tw-switch${on ? ' is-on' : ''}`}
-        onClick={() => onChange(!on)}
-    ><i /></button>
-);
 
 const TweenSettings: React.FC<{
     at: {x: number; y: number};
     prefs: TweenPrefs;
     onClose: () => void;
 }> = ({at, prefs, onClose}) => {
-    const root = useRef<HTMLDivElement>(null);
-    const [pos, setPos] = useState(at);
-
-    // 跟 AddMenu 一样：先按锚点渲染，量出真实尺寸再夹回视口内。这块比菜单高得多，
-    // 序列帧又贴在屏幕底部，所以是往上开的。
-    useLayoutEffect(() => {
-        const box = root.current?.getBoundingClientRect();
-        if (!box) {
-            return;
-        }
-        const pad = 8;
-        setPos({
-            x: Math.max(pad, Math.min(at.x - box.width, window.innerWidth - box.width - pad)),
-            y: Math.max(pad, Math.min(at.y - box.height, window.innerHeight - box.height - pad))
-        });
-    }, [at]);
-
-    useEffect(() => {
-        const onDown = (e: PointerEvent): void => {
-            const node = e.target as Element | null;
-            /*
-             * 面板里那几个下拉是 portal 到 body 的，DOM 上不在面板里面 —— 只按
-             * `root.contains` 判断的话，点一个选项就等于点在面板外面，面板会在
-             * 选中生效之前先关掉，于是那几个下拉根本选不动。
-             */
-            if (node?.closest?.('.p2-select-menu, .p2-cp')) {
-                return;
-            }
-            if (!root.current?.contains(node as Node)) {
-                onClose();
-            }
-        };
-        const onKey = (e: KeyboardEvent): void => {
-            if (e.key === 'Escape') {
-                onClose();
-            }
-        };
-        window.addEventListener('pointerdown', onDown, true);
-        window.addEventListener('keydown', onKey, true);
-        return () => {
-            window.removeEventListener('pointerdown', onDown, true);
-            window.removeEventListener('keydown', onKey, true);
-        };
-    }, [onClose]);
-
     const fading = prefs.appear === 'fade';
     // 交叉溶解下谁都不动，配对压根不跑，那几项调了也没有效果。
     const matching = !(fading && prefs.fade === 'dissolve');
 
-    return createPortal(
-        <div ref={root} className="p2-tw-panel" style={{left: pos.x, top: pos.y}}>
-            <div className="p2-tw-head">
-                <span>{t('补间设置')}</span>
-                <button
-                    type="button"
-                    title={t('恢复默认')}
-                    onClick={resetTweenPrefs}
-                ><LuRotateCcw size={13} /></button>
-            </div>
-
+    return (
+        <SettingsPop title={t('补间设置')} at={at} onReset={resetTweenPrefs} onClose={onClose}>
             <div className="p2-tw-sect">{t('节奏')}</div>
             <Row label={t('缓动')}>
                 <Select
@@ -241,8 +154,7 @@ const TweenSettings: React.FC<{
                     ]}
                 />
             </Row>
-        </div>,
-        document.body
+        </SettingsPop>
     );
 };
 
