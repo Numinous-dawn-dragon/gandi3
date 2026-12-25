@@ -37,11 +37,13 @@ import {
     copy,
     maskBits,
     direction,
+    number,
     normalizeJoint,
     UNIT_SCALE
 } from './config.js';
 import {FixedClock} from '@gandi-engine/fx-core/src/registry.js';
 import {EventQueue} from './event-queue.js';
+import {advanceElevation, blocksAt, overlapZ} from './elevation.js';
 import {FieldSystem} from './fields.js';
 import {shapePieces, planckShape, outlineOf} from './geometry.js';
 
@@ -174,6 +176,8 @@ export class PhysicsWorld {
         this.forces = new Map();
         // 积木「施加力」攒下的冲量：这一帧里调几次都算，到下一步物理时一次加上
         this.frameImpulses = new Map();
+        this.drives = new Map();
+        this.contactModes = new Map();
         this.excludedPairs = new Set();
         // 运行中被积木删掉的、作者建的对象（配置）：绿旗恢复和存作品时还要它们
         this.retired = {joints: [], fields: [], pointGroups: [], softBodies: []};
@@ -518,6 +522,7 @@ export class PhysicsWorld {
             this.updateMass(record);
         }
         if (rebase) record.initial = copy(c);
+        if (typeFamilyChanged || !c.active) this.drives.delete(id);
         return record;
     }
     requireBody(id) {
@@ -579,6 +584,7 @@ export class PhysicsWorld {
             body = record.native;
         body.setTransform(vector(x, y), angle === undefined ? body.getAngle() : radians(angle));
         if (clearVelocity) {
+            this.drives.delete(record.id);
             body.setLinearVelocity(Vec2());
             body.setAngularVelocity(0);
         }
@@ -602,8 +608,11 @@ export class PhysicsWorld {
             normal = null;
         const skin = 0.005,
             normals = [];
+        const elevated = record.elevation?.kind === 'actor';
+        const accept = elevated ? (f, b) => b.getType() !== 'dynamic' &&
+            blocksAt(record.elevation, this.bodies.get(f.getUserData()?.bodyId), x, y) : null;
         for (let turn = 0; turn < 4 && rx * rx + ry * ry > 1e-12; turn++) {
-            const hit = this.castBody(record, x, y, angle, rx, ry);
+            const hit = this.castBody(record, x, y, angle, rx, ry, accept);
             if (!hit) {
                 x += rx;
                 y += ry;
@@ -627,6 +636,9 @@ export class PhysicsWorld {
             }
             rx = lx;
             ry = ly;
+        }
+        if (elevated && record.config.type === 'character') {
+            ({x, y} = advanceElevation(this, record, start, x, y, 0));
         }
         body.setTransform(Vec2(x, y), angle);
         if (normals.length) {
@@ -695,7 +707,8 @@ export class PhysicsWorld {
      * 物体从 (x, y) 平移 (rx, ry) 米，最先碰到的挡路 fixture。accept(fixture, body) 决定别的物体算不算
      * 挡路，默认动态物体不算（脚本挪动态物体时撞开它们）；单向平台、传感器、体积块照旧跳过。
      */
-    castBody(record, x, y, angle, rx, ry, accept = null, {oneWay: respectOneWay = true, grazing = true, floor = 0.6} = {}) {
+    castBody(record, x, y, angle, rx, ry, accept = null,
+        {oneWay: respectOneWay = true, grazing = true, floor = 0.6, grazingCos = 0.2} = {}) {
         const skipGrazing = !grazing;
         const body = record.native,
             transform = Transform(Vec2(x, y), angle),
@@ -723,6 +736,7 @@ export class PhysicsWorld {
                     if (accept ? !accept(other, otherBody) : otherBody.getType() === 'dynamic') return true;
                     const data = other.getUserData();
                     if (data?.volume || !f.shouldCollide(other) || !other.shouldCollide(f)) return true;
+                    if (this.passes(record.id, data?.bodyId)) return true;
                     if (!otherBody.isActive()) return true;
                     const oneWay = this.bodies.get(data?.bodyId)?.config.oneWay;
                     // 从单向平台上往下跳：这一段完全不理单向平台
@@ -779,7 +793,7 @@ export class PhysicsWorld {
                             if (box.lowerBound.y < otherBox.upperBound.y - 0.02) continue;
                         }
                         // 擦边：法线和运动方向几乎垂直（贴着墙往下落、贴着地走），不算挡路
-                        if (skipGrazing && -(nx * rx + ny * ry) < 0.2 * Math.hypot(rx, ry)) continue;
+                        if (skipGrazing && -(nx * rx + ny * ry) < grazingCos * Math.hypot(rx, ry)) continue;
                         // 碰到的点在运动方向的后面：起步时就贴着、叠着的东西（比如往上扫却碰到脚下的地面轮廓链，
                         // 链是两面的），不算挡路。「后面」按这块形状自己的中心算，不按物体原点：碰撞盒整个画在
                         // 原点上方时，往下扫碰到的地面也在原点上方，按原点算会被当成后面、直接穿过地面
@@ -812,7 +826,11 @@ export class PhysicsWorld {
                       record.native.getAngle(),
                       rx,
                       ry,
-                      fixture => this.bodies.get(fixture.getUserData()?.bodyId)?.config.type !== 'character',
+                      fixture => {
+                          const other = this.bodies.get(fixture.getUserData()?.bodyId);
+                          return other?.config.type !== 'character' && (record.elevation?.kind !== 'actor' ||
+                              blocksAt(record.elevation, other, p.x, p.y));
+                      },
                       {grazing: false}
                   )
                 : null,
@@ -893,6 +911,107 @@ export class PhysicsWorld {
     removeForce(id, name) {
         this.forces.delete(JSON.stringify([id, name]));
     }
+    /** 限时速度只属于这次运行，不写进物体、造型或世界的配置。 */
+    driveVelocity(id, mode, vx, vy, seconds) {
+        id = String(id);
+        if (seconds <= 0) return this.drives.delete(id);
+        const record = this.bodies.get(id);
+        if (!record?.native.isActive() || (record.config.type !== 'dynamic' && record.config.type !== 'character'))
+            return false;
+        if (mode !== 'straight' && mode !== 'horizontal' && mode !== 'vertical') return false;
+        if (!Number.isFinite(+seconds) || (mode !== 'vertical' && !Number.isFinite(+vx)) ||
+            (mode !== 'horizontal' && !Number.isFinite(+vy))) return false;
+        this.drives.set(id, {
+            record,
+            vx: mode === 'vertical' ? null : number(vx, 0),
+            vy: mode === 'horizontal' ? null : number(vy, 0),
+            remaining: +seconds
+        });
+        return true;
+    }
+    driveRemaining(id) {
+        return this.drives.get(String(id))?.remaining ?? 0;
+    }
+    clearDrives(predicate = null) {
+        if (!predicate) this.drives.clear();
+        else for (const id of this.drives.keys()) if (predicate(id)) this.drives.delete(id);
+    }
+    characterDrive(id, state) {
+        const drive = this.drives.get(id);
+        if (!drive) return null;
+        if (state.config.mode === 'grid') {
+            this.drives.delete(id);
+            return null;
+        }
+        // 角色的惯性、落地和跳跃状态不在 Planck 内；失败重试时也要还原到控速前。
+        if (this.integrating) (this.drivenCharacters ||= new Map()).set(state, {
+            ...state,
+            input: {...state.input},
+            overlaps: new Set(state.overlaps),
+            climb: state.climb && {...state.climb}
+        });
+        return drive;
+    }
+    stepDrivenBodies(h) {
+        const gravity = this.engine.getGravity();
+        let bullets;
+        try {
+            for (const [id, drive] of this.drives) {
+                const body = drive.record.native;
+                // 同一世界可能还有没暂停的场景。临时停用的物体不走表。
+                if (!body.isActive()) continue;
+                // 角色已经按扫掠后的位移设好运动学速度，这里不能再改，否则会穿墙。
+                if (drive.record.config.type !== 'dynamic') continue;
+                body.setAwake(true);
+                const v = body.getLinearVelocity(),
+                    scale = body.getGravityScale(),
+                    damping = body.getLinearDamping(),
+                    mass = body.getMass();
+                // Planck 先积分 (v + h * (g + F/m)) / (1 + h * damping)，再解碰撞和关节。
+                // 只在锁定轴上改本子步的合力，保留碰撞结果；重力系数、阻尼和持续力都无需还原。
+                if (drive.vx !== null) {
+                    v.x = drive.vx / UNIT_SCALE;
+                    body.m_force.x = (v.x * damping - gravity.x * scale) * mass;
+                }
+                if (drive.vy !== null) {
+                    v.y = drive.vy / UNIT_SCALE;
+                    body.m_force.y = (v.y * damping - gravity.y * scale) * mass;
+                }
+                // 高速冲刺也要与其他动态物体做连续碰撞检查。
+                if (!body.isBullet()) {
+                    (bullets ||= []).push(body);
+                    body.setBullet(true);
+                }
+            }
+            this.engine.step(h, this.config.velocityIterations, this.config.positionIterations);
+        } finally {
+            if (bullets) for (const body of bullets) body.setBullet(false);
+        }
+    }
+    // 每对物体一条临时规则。只取消求解，接触仍由原碰撞体检测，碰撞层和传感器配置不变。
+    setContactMode(owner, other, mode) {
+        if (owner === other || !['dash', 'pass', 'normal'].includes(mode)) return;
+        const a = this.requireBody(owner), b = this.requireBody(other);
+        const key = contactKey(owner, other);
+        if (mode === 'normal') this.contactModes.delete(key);
+        else this.contactModes.set(key, {owner, other, mode});
+        this.contactsDirty = true;
+        for (const r of [a, b]) if (r.native.isDynamic()) r.native.setAwake(true);
+    }
+    clearContactModes(predicate = null) {
+        if (this.contactModes.size) this.contactsDirty = true;
+        if (!predicate) return this.contactModes.clear();
+        for (const [key, {owner, other}] of this.contactModes)
+            if (predicate(owner) || predicate(other)) this.contactModes.delete(key);
+    }
+    passes(a, b) {
+        if (!this.contactModes.size) return false;
+        const rule = this.contactModes.get(contactKey(a, b));
+        if (!rule) return false;
+        if (rule.mode === 'pass') return true;
+        const drive = this.drives.get(rule.owner);
+        return !!drive && drive.vx !== null && drive.vy !== null && (drive.vx !== 0 || drive.vy !== 0);
+    }
     setPairCollision(a, b, enabled) {
         this.requireBody(a);
         this.requireBody(b);
@@ -917,8 +1036,14 @@ export class PhysicsWorld {
             if (joint.config.a === id || joint.config.b === id) this.removeJoint(key);
         for (const [key, force] of this.forces) if (force.id === id) this.forces.delete(key);
         this.frameImpulses.delete(id);
+        this.drives.delete(id);
         for (const key of this.excludedPairs) if (JSON.parse(key).includes(id)) this.excludedPairs.delete(key);
         const ended = new Set();
+        for (const [key, rule] of this.contactModes) {
+            if (rule.owner !== id && rule.other !== id) continue;
+            this.contactModes.delete(key);
+            ended.add(key);
+        }
         for (let edge = record.native.getContactList(); edge; edge = edge.next)
             ended.add(contactKey(id, edge.other.getUserData()?.id));
         this._points?.movingFixtures.forget(record.native);
@@ -956,7 +1081,7 @@ export class PhysicsWorld {
             y: (point?.y ?? (centerA.y + centerB.y) / 2) * UNIT_SCALE,
             nx: manifold?.normal?.x || 0,
             ny: manifold?.normal?.y || 0,
-            sensor: fa.isSensor() || fb.isSensor(),
+            sensor: fa.isSensor() || fb.isSensor() || this.passes(a.bodyId, b.bodyId),
             impulse: 0,
             time: this.time
         };
@@ -1025,10 +1150,14 @@ export class PhysicsWorld {
         const fa = contact.getFixtureA(),
             fb = contact.getFixtureB();
         if (!fa.getUserData() || !fb.getUserData()) return;
+        const ra = this.bodies.get(fa.getUserData().bodyId), rb = this.bodies.get(fb.getUserData().bodyId);
+        if (this.passes(ra?.id, rb?.id) || (ra?.elevation && !overlapZ(ra, rb))) {
+            contact.setEnabled(false);
+            return;
+        }
         // 传送带：两边谁是传送带，这个符号都是「正数向右」（切向是法线转 -90°，法线从 A 指向 B）
         const belt =
-            (this.bodies.get(fa.getUserData().bodyId)?.config.surfaceSpeed || 0) +
-            (this.bodies.get(fb.getUserData().bodyId)?.config.surfaceSpeed || 0);
+            (ra?.config.surfaceSpeed || 0) + (rb?.config.surfaceSpeed || 0);
         if (belt) contact.setTangentSpeed(belt / UNIT_SCALE);
         const threshold = this.config.impactSpeed / UNIT_SCALE,
             manifold = contact.getWorldManifold(this.worldManifold);
@@ -1076,15 +1205,45 @@ export class PhysicsWorld {
                 impulse: value
             });
     }
+    // Planck 不为运动学角色与静态墙创建接触。放行时扫掠也会跳过墙，
+    // 因此只对这类指定配对做精确形状重叠测试，沿用同一套读数和进出事件。
+    characterOverlap(a, b) {
+        if (!a.native.isActive() || !b.native.isActive() || !overlapZ(a, b)) return null;
+        for (const fa of a.fixtures) for (const fb of b.fixtures) {
+            if (!fa.shouldCollide(fb) || !fb.shouldCollide(fa)) continue;
+            const sa = fa.getShape(), sb = fb.getShape();
+            const ta = a.native.getTransform(), tb = b.native.getTransform();
+            for (let i = 0; i < sa.getChildCount(); i++) for (let j = 0; j < sb.getChildCount(); j++) {
+                if (!testOverlap(sa, i, sb, j, ta, tb)) continue;
+                const p = (a.config.type === 'character' ? a : b).native.getWorldCenter();
+                return {
+                    world: this.id, a: a.id, b: b.id, shapeA: fa.getUserData().shapeId, shapeB: fb.getUserData().shapeId,
+                    x: p.x * UNIT_SCALE, y: p.y * UNIT_SCALE, nx: 0, ny: 0, sensor: true, impulse: 0, time: this.time
+                };
+            }
+        }
+        return null;
+    }
     syncContacts() {
+        let overlaps;
+        for (const [key, {owner, other}] of this.contactModes) {
+            const a = this.bodies.get(owner), b = this.bodies.get(other);
+            if (a.native.isDynamic() || b.native.isDynamic() ||
+                (a.config.type !== 'character' && b.config.type !== 'character')) continue;
+            const event = this.passes(owner, other) && this.characterOverlap(a, b);
+            if (!!event !== this.contacts.has(key)) this.contactsDirty = true;
+            if (event) (overlaps ||= new Map()).set(key, {contacts: new Set(), event});
+        }
         if (!this.contactsDirty) return;
         this.contactsDirty = false;
-        const next = new Map();
+        const next = overlaps || new Map();
         for (let contact = this.engine.getContactList(); contact; contact = contact.getNext()) {
             if (!contact.isTouching() || this.oneWayPassing.has(contact)) continue;
             const a = contact.getFixtureA().getUserData(),
                 b = contact.getFixtureB().getUserData();
             if (!a || !b) continue;
+            const ra = this.bodies.get(a.bodyId);
+            if (ra?.elevation && !overlapZ(ra, this.bodies.get(b.bodyId))) continue;
             const key = contactKey(a.bodyId, b.bodyId);
             let entry = next.get(key);
             if (!entry) {
@@ -1454,6 +1613,7 @@ export class PhysicsWorld {
             bodies,
             forces,
             frameImpulses,
+            drives: this.drives.size ? Array.from(this.drives.values(), d => ({...d})) : null,
             pointContacts
         };
     }
@@ -1482,6 +1642,17 @@ export class PhysicsWorld {
         this.forces.clear();
         for (const [key, value] of snapshot.forces) this.forces.set(key, copy(value));
         this.frameImpulses = snapshot.frameImpulses;
+        this.drives.clear();
+        if (snapshot.drives) {
+            for (const d of snapshot.drives)
+                if (this.bodies.get(d.record.id) === d.record) this.drives.set(d.record.id, d);
+        }
+        if (this.drivenCharacters) {
+            for (const [state, previous] of this.drivenCharacters) {
+                for (const key of Object.keys(state)) if (!Object.hasOwn(previous, key)) delete state[key];
+                Object.assign(state, previous);
+            }
+        }
         this.contacts = snapshot.previousContacts;
         this.contactsDirty = true;
         this.impacts = new Map(snapshot.impacts);
@@ -1500,6 +1671,7 @@ export class PhysicsWorld {
             return this._transactionStep(dt);
         } finally {
             this.integrating = false;
+            this.drivenCharacters = null;
         }
     }
     _transactionStep(dt) {
@@ -1569,8 +1741,15 @@ export class PhysicsWorld {
                 pointsReady = false;
                 this.report(error);
             }
-            this.engine.step(h, this.config.velocityIterations, this.config.positionIterations);
+            if (this.drives.size) this.stepDrivenBodies(h);
+            else this.engine.step(h, this.config.velocityIterations, this.config.positionIterations);
             this.syncContacts();
+            // 最后一个子步的碰撞求解与角色重叠检测都必须看得到直线冲刺。
+            for (const [id, drive] of this.drives) {
+                if (!drive.record.native.isActive()) continue;
+                drive.remaining -= h;
+                if (drive.remaining <= 1e-10) this.drives.delete(id);
+            }
             if (points)
                 try {
                     if (!pointsReady) points.emptyStep(h);

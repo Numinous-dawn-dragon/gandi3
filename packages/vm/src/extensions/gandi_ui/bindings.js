@@ -315,4 +315,4 @@ const readEvent = (raw, path) => {
         return '';
     }
 };
-module.exports = {configure, refresh, choose, write, eventData, readEvent};
+module.exports = {configure, refresh, choose, write, eventData, readEvent, sourceFor};

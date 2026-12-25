@@ -118,8 +118,7 @@ class Scratch3MotionBlocks {
         let targetX = 0;
         let targetY = 0;
         if (targetName === '_mouse_') {
-            targetX = util.ioQuery('mouse', 'getScratchX');
-            targetY = util.ioQuery('mouse', 'getScratchY');
+            [targetX, targetY] = util.ioQuery('mouse', 'pointFor', [util.target]);
         } else if (targetName === '_random_') {
             const stageWidth = this.runtime.stageWidth;
             const stageHeight = this.runtime.stageHeight;
@@ -139,16 +138,16 @@ class Scratch3MotionBlocks {
      * getTargetXY 不经 util 的那一份，给编译产物的「滑行到」用（见 jsgen 的 descendGlide）。
      * 判据和取值顺序与 getTargetXY 逐条相同：鼠标、随机（先 x 后 y 各取一次随机数）、按名字找角色，找不到是 undefined。
      * @param {*} targetName 下拉的值。
+     * @param {Target} target 要滑行的角色。
      * @returns {Array<number>|undefined} [x, y]。
      */
-    _targetXYOf (targetName) { // used by compiler
+    _targetXYOf (targetName, target) { // used by compiler
         let targetX = 0;
         let targetY = 0;
         if (targetName === '_mouse_') {
             // 和 util.ioQuery 一样：设备或方法不在就是 undefined
             const mouse = this.runtime.ioDevices.mouse;
-            targetX = mouse && mouse.getScratchX ? mouse.getScratchX() : undefined;
-            targetY = mouse && mouse.getScratchY ? mouse.getScratchY() : undefined;
+            [targetX, targetY] = mouse && mouse.pointFor ? mouse.pointFor(target) : [];
         } else if (targetName === '_random_') {
             const stageWidth = this.runtime.stageWidth;
             const stageHeight = this.runtime.stageHeight;
@@ -189,8 +188,7 @@ class Scratch3MotionBlocks {
         let targetX = 0;
         let targetY = 0;
         if (args.TOWARDS === '_mouse_') {
-            targetX = util.ioQuery('mouse', 'getScratchX');
-            targetY = util.ioQuery('mouse', 'getScratchY');
+            [targetX, targetY] = util.ioQuery('mouse', 'pointFor', [util.target]);
         } else if (args.TOWARDS === '_random_') {
             util.target.setDirection(Math.round(Math.random() * 360) - 180);
             return;

@@ -32,7 +32,11 @@ export const PLATFORMER_LIMITS = {
     fallGravity: [0, 10],
     apexGravity: [0, 10],
     apexSpeed: [0, 5000],
-    maxFallSpeed: [0, 100000]
+    maxFallSpeed: [0, 100000],
+    runResponse: [0, 100],
+    groundBrake: [0, 100],
+    airBrake: [0, 100],
+    stopSpeed: [0, 5000]
 };
 // 这么久没收到「按平台角色移动」就当作不再由它控制（秒）
 const IDLE = 0.25;
@@ -64,12 +68,16 @@ export class Platformer {
         return s;
     }
     /** 积木每帧调一次：dir 在 -1 到 1 之间，jump 是跳键这一帧按着没有。 */
-    input(id, dir, jump) {
+    input(id, dir, jump, control = null) {
         const s = this.state(id);
         s.dir = Math.max(-1, Math.min(1, Number(dir) || 0));
         s.jump = !!jump;
         // 按下的那一下记进缓冲：落地前一小会儿按的也会跳
-        if (s.jump && !s.lastJump) s.buffer = s.config.jumpBuffer;
+        s.control = control;
+        if (control ? control.pressed : s.jump && !s.lastJump) {
+            // 缓冲设为零也应允许在当前物理步起跳。
+            s.buffer = control ? s.config.jumpBuffer || Number.EPSILON : s.config.jumpBuffer;
+        }
         s.lastJump = s.jump;
         s.idle = 0;
     }
@@ -115,6 +123,15 @@ export class Platformer {
             // 停用的（所在场景暂停、隐藏时暂停）不动它的速度：不然暂停期间额外的下落重力照样往上累加
             if (!b.isActive()) continue;
             s.idle += dt;
+            // 自动操控只接管调用它的这一帧。下一帧不调即可改用弹簧、击退或其他脚本。
+            const control = s.control;
+            if (control && control.frame !== this.controller.runtime.input.frame) {
+                s.buffer = s.coyote = 0;
+                s.rising = false;
+                s.lastJump = false;
+                this.grip(record, s, false);
+                continue;
+            }
             if (s.idle > IDLE || b.getType() !== 'dynamic') {
                 this.grip(record, s, false);
                 continue;
@@ -126,12 +143,13 @@ export class Platformer {
                 v = b.getLinearVelocity();
             let vx = v.x * UNIT_SCALE,
                 vy = v.y * UNIT_SCALE;
+            if (control && Math.abs(vx) > 1e-6) s.facing = Math.sign(vx);
             if (grounded && !s.rising) {
                 s.coyote = c.coyoteTime;
                 s.rising = false;
             } else s.coyote = Math.max(0, s.coyote - dt);
             // 左右：朝目标速度逼近，地上和空中、加速和刹车各一档；转身按刹车算，回头快
-            const target = s.dir * c.maxSpeed,
+            const target = s.dir * (control?.speed ?? c.maxSpeed),
                 braking = !s.dir || vx * target < 0 || Math.abs(vx) > Math.abs(target);
             const rate = grounded
                 ? braking
@@ -140,9 +158,18 @@ export class Platformer {
                 : braking && !s.dir
                   ? c.airDeceleration
                   : c.airAcceleration;
-            vx = approach(vx, target, rate * dt);
+            // 可选的指数响应。按 60 Hz 时每步靠近目标的百分比设定，其他步长换算成相同时间的比例。
+            const response = s.dir ? c.runResponse : grounded ? c.groundBrake : c.airBrake;
+            if (response === undefined) vx = approach(vx, target, rate * dt);
+            else {
+                const blend = 1 - (1 - response / 100) ** (60 * dt);
+                vx += (target - vx) * blend;
+            }
+            if (!s.dir && Math.abs(vx) < (c.stopSpeed ?? 0)) vx = 0;
+            if (control && world.drives.get(id)?.vy != null) s.buffer = 0;
             // 起跳：缓冲里有按键、脚下有地（或刚离开不久）
-            if (s.buffer > 0 && s.coyote > 0 && gravity < 0) {
+            if (s.buffer > 0 && (s.coyote > 0 || (control && grounded && !s.rising)) && gravity < 0) {
+                if (control) s.jumpFrame = control.frame;
                 vy = Math.sqrt(2 * -gravity * c.jumpHeight);
                 s.buffer = s.coyote = 0;
                 s.rising = true;

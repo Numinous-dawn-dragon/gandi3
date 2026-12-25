@@ -258,8 +258,16 @@ const arrange = (ui, parent, depth = 0) => {
         }
         if (a.entrance === 'slide') y += child.h * (1 - child.transition);
         const factor = (a.entrance === 'scale' ? child.transition : 1) / 100;
-        child.matrix = compose(matrix, x + a.x + a.dx, y - a.y - a.dy - p.scroll, a.rotation,
-            a.scale * factor, px, py, (child.scaleY ?? a.scale) * factor);
+        const tx = x + a.x + a.dx;
+        const ty = y - a.y - a.dy - p.scroll;
+        const pose = child.pose;
+        // 悬停收缩时保留悬停前的热区，以免指针反复进出。叠加层、滚动与父级变换照常跟随。
+        const hit = child.hitPose;
+        child.hitMatrix = hit ? compose(matrix, tx + hit.dx, ty - hit.dy, a.rotation + hit.rotation,
+            a.scale * hit.scale * factor / 100, px, py, (child.scaleY ?? a.scale) * hit.scale * factor / 100) : null;
+        const scale = pose ? pose.scale * factor / 100 : factor;
+        child.matrix = compose(matrix, tx + (pose?.dx || 0), ty - (pose?.dy || 0), a.rotation + (pose?.rotation || 0),
+            a.scale * scale, px, py, (child.scaleY ?? a.scale) * scale);
         child.depth = depth;
         child.active = parent.active && a.enabled;
         child.onStage = true;
@@ -281,8 +289,8 @@ const layout = ui => {
     arrange(ui, root);
 };
 
-const contains = (n, x, y) => {
-    const [sx, sy] = local(n.matrix, x, y);
+const contains = (n, x, y, matrix = n.matrix) => {
+    const [sx, sy] = local(matrix, x, y);
     if (!(sx >= 0 && sy >= 0 && sx <= n.w && sy <= n.h)) return false;
     const r = Math.min(n.p.radius, n.w / 2, n.h / 2);
     return Math.hypot(sx - clamp(sx, r, n.w - r), sy - clamp(sy, r, n.h - r)) <= r;
@@ -291,30 +299,37 @@ const inside = (n, parent) => {
     while (n && n !== parent) n = n.parent;
     return n === parent;
 };
-const interactive = n => n.p.hit === 'block' || n.p.draggable ||
+const interactive = n => n.p.hit === 'block' || n.p.hit === 'alpha' || n.p.draggable ||
     (n.p.hit === 'auto' && ['button', 'slider', 'toggle', 'input', 'scroll', 'list', 'panel'].includes(n.p.kind));
 
-const pick = (ui, x, y, edit = false) => {
+const pick = (ui, x, y, edit = false, exclude = null) => {
     const modal = ui.modal;
     for (let i = ui.order.length - 1; i >= 0; i--) {
         const n = ui.order[i];
-        if (!edit && (!interactive(n) || n.p.hit === 'pass' || (modal && !inside(n, modal)))) continue;
-        if (!contains(n, x, y)) continue;
+        if (exclude && inside(n, exclude)) continue;
+        if (!edit && (!(interactive(n) || (exclude && n.p.dropTarget)) || n.p.hit === 'pass' ||
+            (modal && !inside(n, modal)))) continue;
+        const matrix = !edit && n.hitMatrix && !contains(n, x, y) ? n.hitMatrix : n.matrix;
+        if (!contains(n, x, y, matrix)) continue;
         let valid = true;
         for (let a = n; a && a !== ui.root; a = a.parent) {
+            const transform = a === n ? matrix : a.matrix;
             if (!edit && (a.p.maskMode !== 'none' || a.p.fillMode !== 'none') &&
-                !coverage.test(a, ...local(a.matrix, x, y))) {
+                !coverage.test(a, ...local(transform, x, y))) {
                 valid = false;
                 break;
             }
-            if (!edit && a.member && !a.content) {
-                const [u, v] = local(a.matrix, x, y);
-                if (!coverage.alphaAt(a.image, u / a.w, v / a.h)) {
+            if (!edit && a.p.hit === 'alpha' && !a.image && !ui.groupHit(a, ...local(transform, x, y))) {
+                valid = false;
+                break;
+            }
+            if (!edit && ((a.member && !a.content) || (a.p.hit === 'alpha' && a.image))) {
+                if (!coverage.imageAlpha(a, ...local(transform, x, y))) {
                     valid = false;
                     break;
                 }
             }
-            if ((!edit && a.p.hit === 'ignore') || (a !== n && a.p.clip && !contains(a, x, y))) {
+            if ((!edit && (a.p.hit === 'ignore' || a.pose?.opacity === 0)) || (a !== n && a.p.clip && !contains(a, x, y))) {
                 valid = false;
                 break;
             }

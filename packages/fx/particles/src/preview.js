@@ -3,7 +3,7 @@ import {createProgram} from '@gandi-engine/fx-core/src/gl-state.js';
 import {getImageResources} from '@gandi-engine/fx-core/src/image-resources.js';
 import {ParticleController} from './controller.js';
 import {normalizeAsset, copy} from './config.js';
-import {VERTEX, FRAGMENT, PRIMITIVES, UNIFORM_NAMES, prepareInstances, applyBlend, atlasOf} from './renderer.js';
+import {VERTEX, FRAGMENT, PRIMITIVES, UNIFORM_NAMES, prepareInstances, applyBlend, atlasOf} from './instances.js';
 import {builtinFire, fireAtlasURL, fireAppearance} from './fire-appearance.js';
 import {compileLookProgram, lookCodeOf, bindShaderExtra, lookUniforms, setLookUniforms, SceneCopy, shaderQuarantined} from './shaders.js';
 import {effectToAsset} from './effect-doc.js';

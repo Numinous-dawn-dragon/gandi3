@@ -10,7 +10,7 @@ const emptyCostume = require('../../src/serialization/empty-costume');
  * 零造型：一张造型都没有的角色（和没有背景的舞台）是合法状态。
  *
  * 范本是 gandi_asset_library.js：无渲染器的 VM，loadProject 一个 sb3。皮肤那一半拿一个记账用的
- * 假渲染器验（谁穿着哪张皮肤），真渲染器的空皮肤在 scratch-render/test/unit/EmptySkinTests.js。
+ * 假渲染器验（谁穿着哪张皮肤）。
  */
 
 const DEFAULT_SB3 = path.resolve(__dirname, '../fixtures/default.sb3');

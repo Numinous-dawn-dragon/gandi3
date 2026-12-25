@@ -373,32 +373,15 @@ test('rewrite Extension URL', async t => {
     const vm = new VirtualMachine();
     const makeTestStorage = require('../fixtures/make-test-storage');
     vm.attachStorage(makeTestStorage());
-    let createdRewrittenExtension = false;
-    class RewrittenExtension {
-        getInfo () {
-            createdRewrittenExtension = true;
-            return {
-                id: 'extensionid',
-                blocks: []
-            };
-        }
-    }
-    setScript('https://turbowarp.org/rewritten.js', () => {
-        global.Scratch.extensions.register(new RewrittenExtension());
-    });
-
-    class OriginalExtension {
-        getInfo () {
-            t.fail('Should not create original extension');
-            return {
-                id: 'extensionid',
-                blocks: []
-            };
-        }
-    }
-    setScript('https://turbowarp.org/original.js', () => {
-        global.Scratch.extensions.register(new OriginalExtension());
-    });
+    const oldFetch = global.fetch;
+    t.teardown(() => { global.fetch = oldFetch; });
+    global.fetch = async url => {
+        const requested = new URL(url);
+        requested.searchParams.delete('t');
+        t.equal(requested.href, 'https://turbowarp.org/rewritten.js', 'downloads the rewritten script');
+        const source = 'Scratch.extensions.register({getInfo: () => ({id: "extensionid", name: "Rewritten", blocks: []})});';
+        return {ok: true, url, text: async () => source};
+    };
 
     vm.securityManager.getSandboxMode = () => 'unsandboxed';
     vm.securityManager.rewriteExtensionURL = url => {
@@ -410,7 +393,7 @@ test('rewrite Extension URL', async t => {
 
     await vm.extensionManager.loadExtensionURL('https://turbowarp.org/original.js');
 
-    t.ok(createdRewrittenExtension, 'used rewritten extension');
+    t.ok(vm.extensionManager.isExtensionLoaded('extensionid'), 'registered the downloaded extension');
     t.ok(vm.extensionManager.isExtensionURLLoaded('https://turbowarp.org/original.js'), 'marks original URL as loaded');
     t.notOk(vm.extensionManager.isExtensionURLLoaded('https://turbowarp.org/rewritten.js'), 'does not mark new URL as loaded');
     t.end();

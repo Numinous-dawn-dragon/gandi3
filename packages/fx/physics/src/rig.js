@@ -308,13 +308,23 @@ export function createPhysicsRig(runtime, controller) {
      */
     const running = () =>
         (runtime.threads || []).length > 0 || Boolean(runtime._steppingInterval && runtime.threads?.length);
+    const applyEdit = (target, patch) => {
+        const entry = controller.targets.get(target.id);
+        if (!entry || entry.target !== target) return;
+        const failed = error => {
+            if (controller.targets.get(target.id) === entry) forget(target);
+            controller.error(error);
+        };
+        try {
+            controller.updateBody(entry.id, patch, {persist: false})?.catch?.(failed);
+        } catch (error) {
+            failed(error);
+        }
+    };
     const flush = () => {
         flushing = 0;
         for (const [target, patch] of pending) {
-            const entry = controller.targets.get(target.id);
-            if (entry) {
-                controller.updateBody(entry.id, patch, {persist: false});
-            }
+            applyEdit(target, patch);
         }
         pending.clear();
     };
@@ -478,6 +488,12 @@ export function createPhysicsRig(runtime, controller) {
     };
     return {
         ...sync,
+        // PROJECT_START 先于绿旗帽子，此时 threads 仍为空。先对齐当前造型，
+        // 再把这轮及之前暂存的编辑一起提交，不能等到 PROJECT_RUN_START。
+        start() {
+            sync.refresh();
+            onRunStart();
+        },
         /*
          * 监听要摘掉：运行时比扩展活得久（编辑器每开一次作品就重装一遍扩展），留着的这一个闭包
          * 会把上一份扩展连同整个包的源码和编译产物一起攥住，每开一次作品多留几 MB。
@@ -498,15 +514,9 @@ export function createPhysicsRig(runtime, controller) {
         refreshTarget(target) {
             sync.refreshTarget(target);
             const patch = pending.get(target);
-            const entry = controller.targets.get(target.id);
-            if (patch && entry) {
+            if (patch) {
                 pending.delete(target);
-                try {
-                    controller.updateBody(entry.id, patch, {persist: false})?.catch?.(() => forget(target));
-                } catch (error) {
-                    forget(target);
-                    controller.error(error);
-                }
+                applyEdit(target, patch);
             }
         }
     };

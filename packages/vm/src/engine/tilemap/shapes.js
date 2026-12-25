@@ -8,7 +8,7 @@
  *   顶面 CEIL   (l, r)：实心在一条线上面，线的左端离格子顶 l、右端离格子顶 r
  *   多边形 POLY 作者自己画的凸多边形，顶点存在瓦片的 `poly` 上：[x, y, x, y, …]
  *
- * 存档里存名字（`tiles[i].shape`），给渲染器的是编号 —— 编号和 scratch-render 的
+ * 存档里存名字（`tiles[i].shape`），给渲染器的是编号 —— 编号和 渲染器 的
  * tilemap/TileAtlas.js 是约定，改了两边都要改。
  */
 

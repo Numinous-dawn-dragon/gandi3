@@ -14,7 +14,7 @@ const RUNTIME_KEY = Symbol.for('gandi.lighting.runtime');
 /**
  * 光照扩展：VM 那一半。
  *
- * 画光的是渲染器（scratch-render 的 renderer.lighting）；这里只把物体上的灯和材质、舞台上的
+ * 画光的是渲染器（renderer.lighting）；这里只把物体上的灯和材质、舞台上的
  * 场景设置每步汇总过去（runtime.js），再把积木接上。编辑器那一半在 editor.js，由 index.js 装。
  *
  * 每一步（AFTER_EXECUTE，紧接着就是 renderer.draw）的顺序是定死的：先跑渐变 → 再把角色身上的灯
@@ -72,7 +72,7 @@ export class GandiLightingExtension {
     }
 
     getInfo () {
-        const {blocks, menus} = lightingBlocks(this);
+        const {blocks, menus, blockVariants} = lightingBlocks(this);
         return {
             id: EXTENSION_ID,
             // 积木栏里的分类名：两个字，引擎组里三个分类并排。扩展库卡片上的全名在 index.js 的 l10n 里。
@@ -82,7 +82,8 @@ export class GandiLightingExtension {
             menuIconURI: ICON_DATA_URI,
             blockIconURI: ICON_DATA_URI,
             blocks,
-            menus
+            menus,
+            blockVariants
         };
     }
 }

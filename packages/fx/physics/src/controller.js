@@ -6,8 +6,8 @@ import {ShapeCache} from './shape-cache.js';
 import {LiquidQueries} from './liquid-queries.js';
 import {LiquidEvents} from './liquid-events.js';
 import {PointGroups} from './point-groups.js';
-import {PointRenderer} from './point-renderer.js';
-import {SoftRenderer} from './soft-renderer.js';
+import {LiquidSurface} from './liquid-surface.js';
+import {MeshRenderer} from './mesh-renderer.js';
 import {SoftTargets} from './soft-targets.js';
 import {RopeRenderer} from './rope-renderer.js';
 import {SoftRopes} from './ropes.js';
@@ -17,7 +17,8 @@ import {StageDrag} from './drag.js';
 import {Platformer} from './platformer.js';
 import {Characters} from './characters.js';
 import {WaterBodies} from './water.js';
-import {WaterRenderer} from './water-renderer.js';
+import {WaterSurface} from './water-surface.js';
+import {projection} from './elevation.js';
 import {WorldPrewarm} from './prewarm.js';
 import {PhysicsCommands} from './structure-commands.js';
 import {PhysicsScripts} from './script-runtime.js';
@@ -207,8 +208,8 @@ export class PhysicsController {
         this.liquidQueries = new LiquidQueries();
         this.liquidEvents = new LiquidEvents(this);
         this.pointGroups = new PointGroups(this);
-        this.pointRenderer = new PointRenderer(this);
-        this.softRenderer = new SoftRenderer(this);
+        this.pointRenderer = new LiquidSurface(this);
+        this.softRenderer = new MeshRenderer(this);
         this.softTargets = new SoftTargets(this);
         this.ropeRenderer = new RopeRenderer(this);
         this.ropes = new SoftRopes(this);
@@ -218,7 +219,7 @@ export class PhysicsController {
         this.platformer = new Platformer(this);
         this.characters = new Characters(this);
         this.waters = new WaterBodies(this);
-        this.waterRenderer = new WaterRenderer(this);
+        this.waterRenderer = new WaterSurface(this);
         this.prewarmer = new WorldPrewarm(this);
         this.tilemapTerrain = new TilemapTerrain(this);
         this.commands = new PhysicsCommands(this);
@@ -235,7 +236,7 @@ export class PhysicsController {
         this.poseOwnerName = NAME;
         this.unregister = this.registry.registerProvider(
             'physics',
-            {physics: true, physicsWorldsVersion: 1, surfaces: true, targetPoseOwner: true},
+            {physics: true, physicsWorldsVersion: 1, targetPoseOwner: true},
             this
         );
         this.ready = this.loadState();
@@ -645,6 +646,9 @@ export class PhysicsController {
                 throw Object.assign(Error('角色物理创建已取消'), {cancelled: true});
             this.foreignPose.assertAvailable(target);
             this.pending.delete(target.id);
+            // 轮廓异步解码期间，绿旗脚本可能已经用运动积木移走角色。
+            // 以提交时的位置建身体，避免把角色拉回旧坐标、在原地触发碰撞。
+            if (request.promise && options.initialPose !== false) Object.assign(config, poseOf(target));
             // 角色的内部 id（只在内存里，见 target-reference.js）只有老式的、要存进作品的身体才用得着
             if (!isClone && options.reference !== false) {
                 const reference = ensureTargetReference(target, this.runtime);
@@ -751,6 +755,14 @@ export class PhysicsController {
                     {persist: false, contours: parent.record.contours, pendingClone: true}
                 );
                 child?.catch?.(error => this.error(error));
+                if (parent.record.elevation) {
+                    const state = {...parent.record.elevation};
+                    const inheritHeight = entry => {
+                        if (entry?.record && this.objects.get(entry.id) === entry) entry.record.elevation = state;
+                    };
+                    if (child?.then) child.then(inheritHeight, () => {});
+                    else inheritHeight(child);
+                }
                 if (script) this.scripts.bind({...script, target: child.id});
             } catch (error) {
                 this.error(error);
@@ -1111,6 +1123,7 @@ export class PhysicsController {
     removeBody(id, persist = true) {
         const entry = this.objects.get(id);
         if (!entry) return false;
+        this.clearElevation(entry);
         if (entry.target) {
             this.pending.delete(entry.target.id);
             this.targets.delete(entry.target.id);
@@ -1202,6 +1215,15 @@ export class PhysicsController {
     afterStep(world) {
         this.softTargets.afterStep(world);
     }
+    clearElevation(entry) {
+        if (entry.projected && entry.target)
+            this.runtime.renderer?.updateDrawableElevation?.(entry.target.drawableID, 0);
+        entry.projected = 0;
+        if (entry.record?.elevation) {
+            entry.record.elevation = null;
+            entry.world.contactsDirty = true;
+        }
+    }
     /**
      * 物体 → 角色。alpha 是两步物理之间的插值比例；位置、方向都没变（睡着的物体）就不写，
      * 省掉角色的重绘和 TARGET_MOVED 事件。
@@ -1214,6 +1236,11 @@ export class PhysicsController {
         const target = entry.target,
             pose = entry.world.renderPose(entry.record, alpha),
             rotate = target.rotationStyle === 'all around' || !target.rotationStyle;
+        if (entry.record.elevation || entry.projected) {
+            const offset = projection(entry.record.elevation);
+            this.runtime.renderer?.updateDrawableElevation?.(target.drawableID, offset);
+            entry.projected = offset;
+        }
         if (
             !force &&
             target.x === pose.x &&
@@ -1255,7 +1282,7 @@ export class PhysicsController {
     frameSeconds(world) {
         const seconds =
             world.config.clock === 'frame'
-                ? (this.runtime.currentStepTime || 1000 / 30) / 1000
+                ? (this.runtime.currentStepTime || 1000 / 30) / 1000 * (this.frameRate ?? 1)
                 : this.frameDelta || 1 / 30;
         return Math.min(seconds, world.clock.maxDelta ?? 0.25) * world.config.timeScale;
     }
@@ -1265,10 +1292,14 @@ export class PhysicsController {
     tickFrame() {
         if (this.disposed) return;
         const now = this.now(),
-            delta =
+            clock = this.sceneClock,
+            dt = clock.realDelta?.() ?? 0,
+            rate = dt > 0 ? clock.delta() / dt : clock.rate?.() ?? 1,
+            delta = rate * (
                 this.lastTime === null
                     ? (this.runtime.currentStepTime || 1000 / 60) / 1000
-                    : (now - this.lastTime) / 1000;
+                    : (now - this.lastTime) / 1000);
+        this.frameRate = rate;
         this.lastTime = now;
         this.frameDelta = Math.min(delta, 0.25);
         if (!this.loadingConfiguration) this.followSceneView();
@@ -1291,7 +1322,7 @@ export class PhysicsController {
          * 场景暂停时一步走 0 秒。作品整个暂停时 VM 不步进，根本到不了这里。时钟还没为这个场景走过
          * （刚装上、头一步）时读数也是 0，那不算暂停：走过了再认。
          */
-        const scenePaused = this.sceneClock.now() > 0 && this.sceneClock.delta() === 0;
+        const scenePaused = rate === 0 || (clock.now() > 0 && clock.delta() === 0);
         if (this.stopped || this.paused || scenePaused || !this.state.enabled) {
             for (const world of this.worlds.values()) world.clock.reset();
             return;
@@ -1305,7 +1336,7 @@ export class PhysicsController {
                 world.prewarmSkipFrame = false;
                 continue;
             }
-            const frame = world.config.clock === 'frame' ? (this.runtime.currentStepTime || 1000 / 30) / 1000 : delta;
+            const frame = world.config.clock === 'frame' ? (this.runtime.currentStepTime || 1000 / 30) / 1000 * rate : delta;
             let advanced = 0;
             try {
                 advanced = world.advance(frame);
@@ -1334,6 +1365,8 @@ export class PhysicsController {
         this.paused = false;
         this.lastTime = null;
         for (const world of this.worlds.values()) {
+            world.clearDrives();
+            world.clearContactModes();
             world.clock.reset();
             world.paused = false;
             // 上一次运行里积木记下的重置基准到此为止：绿旗回到作品里存的样子
@@ -1343,6 +1376,7 @@ export class PhysicsController {
         this.requestDraw();
     }
     stop() {
+        for (const entry of this.objects.values()) this.clearElevation(entry);
         this.prewarmer.cancelAll('project-stopped');
         this.stageDrag.cancel();
         this.platformer.clear();
@@ -1354,6 +1388,8 @@ export class PhysicsController {
         for (const world of this.worlds.values()) {
             this.commands.cancelWorld(world);
             world.clock.reset();
+            world.clearDrives();
+            world.clearContactModes();
             world.forces.clear();
             world.frameImpulses.clear();
             world.events.clear();
@@ -1420,6 +1456,7 @@ export class PhysicsController {
     resetWorld(id, {checkpointTargets = null, checkpointSoftTargets = null} = {}) {
         this.commands.cancelWorld(this.world(id));
         this.prewarmer.cancel(id, 'world-reset');
+        for (const entry of this.objects.values()) if (entry.world.id === id) this.clearElevation(entry);
         this.softTargets.cancelWorld(this.world(id));
         this.liquidEvents.reset(this.world(id));
         const world = this.world(id);
@@ -1736,9 +1773,6 @@ export class PhysicsController {
             initials: this.exportInitials(),
             scripts: this.scripts.serialize()
         });
-    }
-    surfaces() {
-        return [...this.pointRenderer.surfaces(), ...this.ropeRenderer.surfaces()];
     }
     // 内容和上次写进作品的一样就不写，也不把作品标成「已修改」
     flush() {

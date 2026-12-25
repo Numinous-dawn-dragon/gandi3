@@ -114,6 +114,35 @@ const step = (vm, n = 6) => {
     for (let i = 0; i < n; i++) vm.runtime._step();
 };
 
+test('节拍读数按声音播放时钟换算，变速、暂停、恢复和停止都校准位置', async t => {
+    const {vm, sprite, bank, sound} = await load(project(), false);
+    const {pause, resume} = require('../../src/util/sound-transport');
+    const Animation = require('../../src/extensions/gandi_animation');
+    const ext = new Animation(vm.runtime);
+    const read = PROP => ext.beatValue({SOUND: '音乐', BPM: 120, METER: 3, OFFSET: 0.25, PROP}, {target: sprite});
+    const player = bank.getSoundPlayer('snd0');
+    const engine = player.audioEngine = {currentTime: 10};
+    sound.playSound({SOUND_MENU: '音乐'}, {target: sprite});
+    t.equal(read('beat'), 0);
+    engine.currentTime += 0.5;
+    t.equal(read('beat'), 1);
+    t.equal(read('phase'), 50);
+    player.setPlaybackRate(2);
+    engine.currentTime += 0.25;
+    pause(player);
+    engine.currentTime += 6;
+    t.equal(read('position'), 1);
+    player.setPlaybackRate(1);
+    resume(player);
+    engine.currentTime += 0.75;
+    t.equal(read('beat'), 4);
+    t.equal(read('bar'), 2);
+    t.equal(read('inBar'), 1);
+    t.equal(read('phase'), 0);
+    player.stop();
+    t.equal(read('beat'), 0);
+});
+
 test('存档往返：标签存在声音上，没有标签的声音不写这个字段', async t => {
     const {vm} = await load(project(), false);
     const saved = JSON.parse(vm.toJSON()).targets[1].sounds;

@@ -661,7 +661,7 @@ class SceneManager {
      * @returns {?RenderedTarget} 活动或休眠场景里的 target
      */
     getTargetInAnyScene (targetId) {
-        const active = this.runtime.getTargetById(targetId);
+        const active = this.runtime.getNativeTargetById ? this.runtime.getNativeTargetById(targetId) : this.runtime.getTargetById(targetId);
         if (active) return active;
         const shared = this.shared.find(t => t.id === targetId);
         if (shared) return shared;

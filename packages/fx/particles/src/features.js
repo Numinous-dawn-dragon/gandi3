@@ -99,7 +99,7 @@ export const prepareForces = (sim, world) => {
     for (const f of list) {
         let center = anchor(f.x, f.y);
         if (f.type === 'attract' && f.target !== 'point') {
-            const at = f.target === 'mouse' ? world?.mouse?.() : world?.spritePosition?.(f.sprite);
+            const at = f.target === 'mouse' ? world?.mouse?.() : world?.spritePosition?.(f.sprite, sim.sceneStage);
             if (!at) {
                 continue;
             }

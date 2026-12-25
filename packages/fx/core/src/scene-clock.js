@@ -12,7 +12,7 @@
  * 在 VM 每一步的 BEFORE_EXECUTE 里推进，所以同一步里积木和各家的 AFTER_EXECUTE 读到的是同一个时刻。
  * 一个 runtime 一份（谁先要谁建），键是那个场景的舞台。
  *
- * `scene.world.timeScale`（全场慢动作）只留了键，这一版不读。
+ * realNow/realDelta 是不受倍率和定格影响的场景时间。倍率、定格和震动只在运行时保留。
  */
 
 /*
@@ -27,7 +27,7 @@ const createClock = runtime => {
     const times = new WeakMap();    // 舞台 → {t, dt, at}：at 是这条记录最后一次被推进是第几步
     // 没有舞台的 runtime（裸跑的测试）也给一个能用的时间
     const bare = {t: 0, dt: 0, at: 0};
-    let last = 0;
+    let last = null;
     let step = 0;
 
     const entry = stage => {
@@ -44,8 +44,12 @@ const createClock = runtime => {
 
     /** 推进一条记录。 */
     const advance = (e, d) => {
-        e.dt = d;
-        e.t += d;
+        e.realDt = d;
+        e.real = (e.real || 0) + d;
+        const held = Math.min(d, e.hold || 0);
+        e.hold = Math.max(0, (e.hold || 0) - held);
+        e.dt = Math.min(MAX_STEP, d - held) * (e.rate === undefined ? 1 : e.rate);
+        e.t += e.dt;
         e.at = step;
     };
     /** 这一步走了多少：这一步没被推进过的（场景离场了、暂停着）就是 0，不留着上一次的数。 */
@@ -56,7 +60,7 @@ const createClock = runtime => {
 
     const tick = () => {
         const now = performance.now();
-        const dt = last ? Math.min((now - last) / 1000, MAX_STEP) : 0;
+        const dt = last === null ? 0 : Math.max(0, (now - last) / 1000);
         last = now;
         step++;
         advance(bare, dt);
@@ -90,9 +94,65 @@ const createClock = runtime => {
             }
         }
     };
+    const shake = () => {
+        const renderer = runtime.renderer;
+        if (!renderer || !renderer.updateWorldShake) return;
+        const e = entry(foreground());
+        const t = (e.real || 0) - e.start;
+        if (t >= 0 && t < e.duration) {
+            const a = e.amplitude * Math.pow(1 - (t / e.duration), 2);
+            renderer.updateWorldShake(a * Math.cos(t * 79), a * Math.sin(t * 103));
+        } else if (renderer._worldShake) {
+            renderer.updateWorldShake(0, 0);
+        }
+    };
+    const controls = new Set();
+    const control = stage => {
+        const e = entry(stage || foreground());
+        controls.add(e);
+        return e;
+    };
+    const reset = () => {
+        for (const e of controls) {
+            e.hold = 0;
+            e.rate = 1;
+            e.duration = 0;
+        }
+        controls.clear();
+        shake();
+    };
+    const pause = () => {
+        last = null;
+    };
     runtime.on('BEFORE_EXECUTE', tick);
+    runtime.on('AFTER_EXECUTE', shake);
+    runtime.on('PROJECT_STOP_ALL', reset);
+    runtime.on('PROJECT_RUN_PAUSE', pause);
 
     const clock = {
+        realNow: stage => entry(stage || foreground()).real || 0,
+        realDelta: stage => {
+            const e = entry(stage || foreground());
+            return e.at === step ? e.realDt || 0 : 0;
+        },
+        rate: stage => {
+            const e = entry(stage || foreground());
+            return e.rate === undefined ? 1 : e.rate;
+        },
+        remaining: stage => entry(stage || foreground()).hold || 0,
+        setRate: (stage, rate) => {
+            control(stage).rate = Math.max(0, Math.min(4, Number.isFinite(rate) ? rate : 1));
+        },
+        freeze: (stage, seconds) => {
+            const e = control(stage);
+            e.hold = seconds > 0 ? Math.max(e.hold || 0, Math.min(60, seconds)) : 0;
+        },
+        shake: (stage, amplitude, seconds) => {
+            const e = control(stage);
+            e.start = e.real || 0;
+            e.amplitude = Math.min(1000, Math.max(0, Number(amplitude) || 0));
+            e.duration = Math.min(60, Math.max(0, Number(seconds) || 0));
+        },
         /** 这个场景的引擎时间（秒）。不给舞台就是前台的。 */
         now: stage => entry(stage ?? foreground()).t,
         /** 这个场景这一步走了多少秒（暂停时是 0）。 */
@@ -107,6 +167,10 @@ const createClock = runtime => {
         /** 整个 runtime 不要了才调：别家也在读同一个，扩展自己卸载时不要调。 */
         dispose () {
             runtime.off('BEFORE_EXECUTE', tick);
+            runtime.off('AFTER_EXECUTE', shake);
+            runtime.off('PROJECT_STOP_ALL', reset);
+            runtime.off('PROJECT_RUN_PAUSE', pause);
+            reset();
             if (runtime[KEY] === clock) {
                 delete runtime[KEY];
             }

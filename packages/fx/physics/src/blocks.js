@@ -1,11 +1,14 @@
+import {variantFor, eventOutputs} from '@gandi-engine/fx-core/src/block-palette.js';
 import {hasEditor, redrawAfterCommands} from '@gandi-engine/fx-core/src/host.js';
 import {createBlockText} from '@gandi-engine/fx-core/src/l10n.js';
 import {parseColor} from '@gandi-engine/fx-core/src/color.js';
+import {appendSprites, explicitTarget, markActorBlocks, selectedTargets, singleTarget, targetId} from '@gandi-engine/fx-core/src/targets.js';
 import {ID, UNIT_SCALE, pathPatch, getPath, number} from './config.js';
 import {validateProperty} from './schema.js';
 import {PHYSICS_NS, FEEL_KEYS} from './rig.js';
 import {PLATFORMER_LIMITS} from './platformer.js';
 import {EN} from './l10n-en.js';
+import {configureSurface, configureElevation, changeElevation, nextElevationStep} from './elevation.js';
 import {shaderFileMenu, shaderSource} from '@gandi-engine/fx-core/src/shader-check.js';
 
 /**
@@ -14,15 +17,14 @@ import {shaderFileMenu, shaderSource} from '@gandi-engine/fx-core/src/shader-che
  * 设置在装配里配（类型、材质、手感……一个物体怎么动是它的属性），积木只管运行起来以后
  * 的事：推一下、问碰到谁、连关节、灌液体。几条规矩（和光照、粒子同一套）：
  *
- * - **说的都是「我」**：执行积木的那个角色（克隆体就是它自己）。要动别的角色，发个广播
- *   让它自己来。
+ * - **「我」默认是执行者**。角色操作可展开作用对象，指定原件、克隆体或一组角色。
  * - **下拉里只放常用的**，值都是选出来的，不用记英文键、不用手打。少见的设置在装配里。
  *   特殊的那几项照 Scratch 自己的写法：`_any_`（任意）、`_myself_`（我）、`_world_`（世界）。
- * - **物体报名字**（角色名），不报内部 id。
+ * - **物体默认报名字**。也可读被碰到的那一个角色或克隆的 ID。
  * - **关节、液体、绳、力场按名字找**。同名的一起响应，读数读第一个；关节先找我身上的，
  *   一个都没有才找全场的。**同名再建一次就是换掉原来那个**（关节是「我和谁」之间的，只换
  *   我自己连出去的那一个），放在循环里、重跑一遍初始化都不会越建越多。
- * - 最常用的八块直接铺在最上面；身体、运动、角色三节默认展开，其余六节默认折起。
+ * - 基础分组默认展开。操作切换只影响积木的外观和参数，旧作品与代码仍使用原来的 opcode。
  *
  * opcode、参数名、菜单键是存进作品的，上线后不能改。积木上的字可以再润色：这里的中文原文
  * 就是译文表的键（l10n-en.js）。
@@ -32,6 +34,7 @@ import {shaderFileMenu, shaderSource} from '@gandi-engine/fx-core/src/shader-che
 export const ANY = '_any_';
 export const MYSELF = '_myself_';
 export const WORLD = '_world_';
+const ALL_ACTORS = '_all_';
 
 /* ---- 菜单：键 → 中文显示名。键是最终 API ---- */
 
@@ -68,7 +71,8 @@ const HIT_VALUES = [
     ['ny', '法线 y'],
     ['impulse', '力度'],
     ['shape', '我的碰撞体'],
-    ['otherShape', '对方的碰撞体']
+    ['otherShape', '对方的碰撞体'],
+    ['targetId', '角色 ID']
 ];
 /** 「把 [ ] 设为」那几项数值属性。 */
 const PROPS = [
@@ -97,7 +101,13 @@ const MY_VALUES = [
     ['friction', '摩擦'],
     ['restitution', '弹性'],
     ['gravityScale', '重力倍率'],
-    ['kind', '物理类型']
+    ['kind', '物理类型'],
+    ['x', '物理 x 坐标'],
+    ['y', '物理 y 坐标'],
+    ['driveRemaining', '控速剩余秒数'],
+    ['driveX', '控速 x 速度'],
+    ['driveY', '控速 y 速度'],
+    ['jumped', '刚刚起跳']
 ];
 /** 碰到的那个角色的几样东西；下拉之外填别的字就是读它的变量。 */
 const OTHER_PROPS = [
@@ -141,7 +151,30 @@ const FEELS = [
     ['wallSlide', '滑墙速度'],
     ['wallJumpX', '蹬墙水平速度'],
     ['wallJumpY', '蹬墙竖直速度'],
-    ['climbSpeed', '爬梯速度']
+    ['climbSpeed', '爬梯速度'],
+    ['coyoteTime', '离地宽限秒数'],
+    ['jumpBuffer', '起跳缓冲秒数'],
+    ['jumpCut', '松开跳键速度倍率'],
+    ['apexGravity', '顶点重力倍率'],
+    ['airAcceleration', '空中加速度'],
+    ['airDeceleration', '空中刹车'],
+    ['runResponse', '刚体起步响应 %'],
+    ['groundBrake', '刚体地面刹车 %'],
+    ['airBrake', '刚体空中刹车 %'],
+    ['stopSpeed', '刚体松手停速阈值']
+];
+const SURFACE_TYPES = [
+    ['flat', '平面'], ['right', '向右坡'], ['left', '向左坡'], ['up', '向上坡'], ['down', '向下坡'],
+    ['water', '水域'], ['off', '取消地面']
+];
+const HEIGHT_PROPS = [
+    ['jump', '跳起高度'], ['z', '脚底高度'], ['height', '身高'], ['step', '迈步高度'],
+    ['projection', '高度投影比例'], ['painted', '只投影离地高度（1 开）'], ['swim', '游泳水深（0 关）']
+];
+const HEIGHT_VALUES = [
+    ['z', '脚底高度'], ['support', '脚下的面'], ['floor', '地面高度'], ['air', '离地高度'],
+    ['clearance', '净空（不限为 -1）'], ['vz', '升降速度'], ['height', '身高'], ['step', '迈步高度'],
+    ['depth', '水深'], ['immersed', '浸没高度'], ['swimming', '在游泳'], ['found', '找到路线']
 ];
 const LEDGE_MODES = [
     ['fall', '直接走下去'],
@@ -158,7 +191,8 @@ const RAY_VALUES = [
     ['y', 'y'],
     ['distance', '距离'],
     ['nx', '法线 x'],
-    ['ny', '法线 y']
+    ['ny', '法线 y'],
+    ['targetId', '角色 ID']
 ];
 const REGION_TYPES = [
     ['rectangle', '矩形'],
@@ -380,6 +414,24 @@ const finiteNumber = v => {
     return n;
 };
 const round3 = v => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
+
+// 只把快照中的标量交给可拖出的参数，旧读数仍从 physics 读取完整事件。
+function eventValues (opcode, e) {
+    switch (opcode) {
+    case 'whenLiquid':
+        return {WATER: e.liquidName ?? '', RATIO: round3(e.ratio), PREV: round3(e.previousRatio)};
+    case 'whenJointBreak':
+        return {FORCE: round3(e.force), TORQUE: round3(e.torque)};
+    case 'whenSoftTear':
+        return {EDGES: e.edges, NODES: e.addedNodes};
+    default:
+        return {
+            ID: e.targetId ?? '',
+            ...(opcode === 'whenImpact' ? {IMPULSE: round3(e.impulse)} : {NAME: e.otherName ?? ''}),
+            X: round3(e.x) ?? '', Y: round3(e.y) ?? '', NX: round3(e.nx) ?? '', NY: round3(e.ny) ?? ''
+        };
+    }
+}
 /** 读数：对象转成 JSON，没有就是空串。 */
 const plain = v => (v && typeof v === 'object' ? JSON.stringify(v) : (v ?? ''));
 const regionOf = (a, w, h) => ({
@@ -441,6 +493,7 @@ export function physicsBlocks(ext) {
     });
     const fold = (title, closed) => `---${t(title)}|${closed ? 'fold-closed' : 'fold'}`;
     const me = {filter: ['sprite']};
+    const radiusArgs = () => ({TARGET: menu('actors', ALL_ACTORS), X: num(0), Y: num(0), RADIUS: num(120)});
     /** 定死的菜单：`{菜单名: [[键, 中文名], …]}` → getInfo 要的形状。 */
     const fixed = lists =>
         Object.fromEntries(
@@ -450,39 +503,96 @@ export function physicsBlocks(ext) {
             ])
         );
 
+    const variant = variantFor(t);
     const info = {
+        blockVariants: [
+            [
+                variant('setVel', '设为', '速度 [VARIANT] x [X] y [Y]'),
+                variant('changeVel', '增加', '速度 [VARIANT] x [X] y [Y]')
+            ],
+            [
+                variant('dash', '方向冲刺', '[VARIANT] 朝 [AIM] 速度 [SPEED] 持续 [SECONDS] 秒'),
+                variant('dashXY', '坐标冲刺', '[VARIANT] [MODE] x [X] y [Y] 速度 [SPEED] 持续 [SECONDS] 秒', {MODE: 'DASH_MODE'}),
+                variant('driveVelocity', '定时控速', '[VARIANT] [MODE] x [X] y [Y] 持续 [SECONDS] 秒', {MODE: 'DRIVE_MODE'})
+            ],
+            [
+                variant('setMine', '设为', '我的 [PROP] [VARIANT] [VALUE]'),
+                variant('changeMine', '增加', '我的 [PROP] [VARIANT] [VALUE]')
+            ],
+            [
+                variant('startForce', '施加', '[VARIANT] 持续力 [NAME] x [X] y [Y]'),
+                variant('stopForce', '停止', '[VARIANT] 持续力 [NAME]')
+            ],
+            [
+                variant('platformer', '平台走跳', '[VARIANT] 左右 [DIR] 跳 [JUMP]', {DIR: 'X'}),
+                variant('topdown', '俯视移动', '[VARIANT] x [X] y [Y]')
+            ],
+            [
+                variant('makeWater', '水面', '把我变成 [VARIANT] [NAME] 宽 [WIDTH] 高 [HEIGHT]'),
+                variant('makeFlowWater', '流动的水', '把我变成 [VARIANT] [NAME] 宽 [WIDTH] 高 [HEIGHT] 格子 [CELL]')
+            ],
+            [
+                variant('placeRope', '绳子', '架设 [VARIANT] [NAME] 从 x [X1] y [Y1] 到 x [X2] y [Y2] 分 [SEGMENTS] 段'),
+                variant('placeBridge', '吊桥', '架设 [VARIANT] [NAME] 从 x [X1] y [Y1] 到 x [X2] y [Y2] 下垂 [SAG]')
+            ],
+            [
+                variant('setSoft', '设置属性', '[NAME] [VARIANT] [PROP] 为 [VALUE]'),
+                variant('setSoftColor', '设置颜色', '[NAME] [VARIANT] [COLOR]')
+            ]
+        ],
         blocks: [
             ...(hasEditor() ? [{blockType: 'button', text: t('打开装配编辑器'), func: 'openRig'}] : []),
-            /*
-             * 最常用的八块不进任何一节：一进分类先看到积木，不是一排标题。
-             * 这些积木说的都是「我」—— 要动别的角色，发个广播让它自己来。
-             */
+            fold('基础', false),
             cmd('setKind', '把我的物理设为 [KIND]', {KIND: menu('kinds', 'dynamic')}, me),
             cmd('setVel', '把速度设为 x [X] y [Y]', {X: num(0), Y: num(100)}, me),
             cmd('changeVel', '把速度增加 x [X] y [Y]', {X: num(0), Y: num(100)}, me),
             cmd('push', '推我一下 x [X] y [Y]', {X: num(0), Y: num(200)}, me),
+            cmd('moveWithInput', '按输入 [MODE] 速度 [SPEED]',
+                {MODE: menu('inputModes', 'platformer'), SPEED: num(240)},
+                {...me, tooltip: t('放进重复执行。读取输入设置的方向和跳跃，手感可调。俯视移动需要角色身体。')}),
+            cmd('dash', '朝 [AIM] 冲刺 速度 [SPEED] 持续 [SECONDS] 秒',
+                {AIM: menu('aims', '_input_'), SPEED: num(480), SECONDS: num(0.2)},
+                {...me, tooltip: t('按下时执行一次。没有方向时沿面向冲刺。鼠标使用舞台坐标。')}),
+            cmd('dashXY', '[MODE] x [X] y [Y] 冲刺 速度 [SPEED] 时间 [SECONDS] 秒',
+                {MODE: menu('dashModes', 'point'), X: num(100), Y: num(0), SPEED: num(480), SECONDS: num(0.2)},
+                {...me, layout: {summary: t('坐标冲刺'), rows: [{before: 'SPEED'}]},
+                    tooltip: t('向量只取方向。穿过坐标会自动延长时间，直到足以到达目标。0 秒取消。')}),
+            cmd('driveVelocity', '[MODE] 速度 x [X] y [Y] 持续 [SECONDS] 秒',
+                {MODE: menu('driveModes', 'straight'), X: num(480), Y: num(0), SECONDS: num(0.2)},
+                {...me, tooltip: t('立即继续脚本。只控单轴时另一轴照常运动。再次使用会替换，填 0 秒取消，结束时保留惯性。')}),
             boo('isOnGround', '站在地面上？', {}, me),
             boo('isTouching', '碰到 [OTHER]？', {OTHER: menu('who', ANY)}, me),
-            hat('whenHit', '当我 [EVENT] [OTHER]', {EVENT: menu('hitEvents', 'touch'), OTHER: menu('who', ANY)}, me),
+            hat('whenHit', '当我 [EVENT] [OTHER] [EXPAND]', {EVENT: menu('hitEvents', 'touch'), OTHER: menu('who', ANY)},
+                {...me, ...eventOutputs(['ID', 'NAME', 'X', 'Y', 'NX', 'NY'], t('拖出对方的角色或克隆体 ID、名称、接触点 X 和 Y、法线 NX 和 NY。无接触点时坐标与法线为空。'))}),
             rep('hitValue', '碰到的 [PROP]', {PROP: menu('hitValues', 'other')}),
+            rep('myValue', '我的 [PROP]', {PROP: menu('myValues', 'vx')}, me),
 
-            fold('身体', false),
+            fold('身体参数', true),
             cmd('setMine', '把我的 [PROP] 设为 [VALUE]', {PROP: menu('props', 'friction'), VALUE: num(0.3)}, me),
             cmd('changeMine', '把我的 [PROP] 增加 [VALUE]', {PROP: menu('props', 'mass'), VALUE: num(1)}, me),
             cmd('setFlag', '把我的 [FLAG] 设为 [ONOFF]', {FLAG: menu('flags', 'oneWay'), ONOFF: menu('onOffs', 'on')}, me),
-            rep('myValue', '我的 [PROP]', {PROP: menu('myValues', 'vx')}, me),
+
+            fold('碰撞进阶', true),
             // 可以直接返回其他扩展写进角色变量的任意值，保留对 thenable 的等待。
             rep('otherValue', '碰到的角色的 [PROP]', {PROP: menu('otherProps', 'x')}, {compile: null}),
-            hat('whenImpact', '当我被撞的力度超过 [VALUE]', {VALUE: num(10)}, me),
+            hat('whenImpact', '当我被撞的力度超过 [VALUE] [EXPAND]', {VALUE: num(10)},
+                {...me, ...eventOutputs(['ID', 'IMPULSE', 'X', 'Y', 'NX', 'NY'], t('拖出对方 ID、冲量、撞击点 X 和 Y、法线 NX 和 NY。'))}),
+            cmd('setContactMode', '与 [OTHER] [MODE]',
+                {OTHER: menu('actors', ALL_ACTORS), MODE: menu('contactModes', 'dash')},
+                {...me, tooltip: t('只改变双方的阻挡，仍可检测接触。直线冲刺看发起方，单轴控速不算。只对当前选中的物体生效。')}),
 
-            fold('运动', false),
+            fold('施力与位移', true),
+            cmd('blast', '把 [TARGET] 从 x [X] y [Y] 向外推 半径 [RADIUS] 力度 [POWER]',
+                {...radiusArgs(), POWER: num(300)}, {compile: 'sync',
+                    layout: {summary: t('范围推力'), rows: [{before: 'RADIUS'}]},
+                    tooltip: t('只推动态刚体。越靠近边缘越弱。负值向内吸，正中心默认向上。')}),
             cmd('setSpin', '把转速设为 [VALUE]', {VALUE: num(90)}, me),
             cmd('teleportTo', '传送到 x [X] y [Y]', {X: num(0), Y: num(0)}, me),
             cmd('slide', '移动 x [DX] y [DY]，碰到东西沿表面滑', {DX: num(10), DY: num(0)}, me),
             cmd('startForce', '一直推我 [NAME] x [X] y [Y]', {NAME: str(t('风')), X: num(0), Y: num(100)}, me),
             cmd('stopForce', '停止推我 [NAME]', {NAME: str(t('风'))}, me),
 
-            fold('角色', false),
+            fold('角色控制', true),
             cmd('platformer', '按平台角色走：左右 [DIR] 跳 [JUMP]', {DIR: num(0), JUMP: {type: 'Boolean'}}, me),
             cmd('topdown', '按俯视角走 x [X] y [Y]', {X: num(0), Y: num(0)}, me),
             cmd('climb', '按爬梯走：上下 [Y]', {Y: num(0)}, me),
@@ -490,10 +600,23 @@ export function physicsBlocks(ext) {
             cmd('setFacing', '让我 [FACE]', {FACE: menu('faceModes', 'turn')}, me),
             rep('charValue', '角色的 [PROP]', {PROP: menu('charValues', 'wall')}, me),
             cmd('setFeel', '把手感的 [PROP] 设为 [VALUE]', {PROP: menu('feels', 'maxSpeed'), VALUE: num(240)}, me),
+
+            fold('前方交互', true),
             cmd('interactFront', '和面前 [DISTANCE] 以内的东西交互', {DISTANCE: num(16)}, me),
             rep('objectAhead', '面前 [DISTANCE] 以内的物体', {DISTANCE: num(16)}, me),
 
-            fold('查询', true),
+            fold('高度与坡道', true),
+            cmd('setSurface', '用我的轮廓做 [TYPE] 起高 [FROM] 终高 [TO] 厚 [THICKNESS]',
+                {TYPE: menu('surfaceTypes', 'flat'), FROM: num(80), TO: num(80), THICKNESS: num(12)},
+                {...me, layout: {summary: t('地面轮廓'), rows: [{before: 'FROM'}]}}),
+            cmd('setElevation', '设我的脚底高度 [Z] 身高 [HEIGHT]（0 关）', {Z: num(0), HEIGHT: num(48)}, me),
+            cmd('changeElevation', '设我的 [PROP] 为 [VALUE]', {PROP: menu('heightProps', 'jump'), VALUE: num(40)}, me),
+            rep('elevationValue', '我的高度信息 [PROP]', {PROP: menu('heightValues', 'z')}, me),
+            cmd('walkElevation', '沿地面走向 x [X] y [Y] 高度 [Z]', {X: num(0), Y: num(0), Z: num(80)}, me),
+
+            fold('空间查询', true),
+            rep('inRadius', '从 [TARGET] 选出 x [X] y [Y] 半径 [RADIUS] 内的角色', radiusArgs(),
+                {tooltip: t('按角色中心筛选，包括圆周，可放进其他积木的作用对象。不需要启用物理。')}),
             rep('rayValue', '从 x [X1] y [Y1] 到 x [X2] y [Y2] 的射线碰到的 [PROP]', {
                 X1: num(0),
                 Y1: num(0),
@@ -532,9 +655,10 @@ export function physicsBlocks(ext) {
                 PROP: menu('jointProps', 'length')
             }),
             cmd('removeJoint', '断开关节 [NAME]', {NAME: menu('jointNames', t('关节1'))}),
-            hat('whenJointBreak', '当关节 [NAME] 断裂', {NAME: menu('jointNames', t('关节1'))}),
+            hat('whenJointBreak', '当关节 [NAME] 断裂 [EXPAND]', {NAME: menu('jointNames', t('关节1'))},
+                eventOutputs(['FORCE', 'TORQUE'], t('拖出断裂时的力和扭矩。'))),
 
-            fold('液体', true),
+            fold('粒子液体', true),
             cmd('fillLiquid', '在 [TYPE] x [X] y [Y] 宽 [WIDTH] 高 [HEIGHT] 里灌满 [NAME]', {
                 TYPE: menu('regionTypes', 'rectangle'),
                 X: num(0),
@@ -542,20 +666,38 @@ export function physicsBlocks(ext) {
                 WIDTH: num(200),
                 HEIGHT: num(100),
                 NAME: str(t('水'))
-            }),
-            cmd('injectLiquid', '往 [NAME] 注入 [COUNT] 滴，在 x [X] y [Y]，速度 x [VX] y [VY]', {
+            }, {layout: {summary: t('灌满液体'), rows: [{before: 'WIDTH'}]}}),
+            cmd('injectLiquid', '往 [NAME] 注入滴数 [COUNT] 位置 x [X] y [Y] 初速度 x [VX] y [VY]', {
                 NAME: str(t('水')),
                 COUNT: num(10),
                 X: num(0),
                 Y: num(0),
                 VX: num(0),
                 VY: num(0)
-            }),
+            }, {layout: {summary: t('注入液体'), rows: [{before: 'X'}, {before: 'VX'}]}}),
+
+            fold('水体外观', true),
             cmd('setLiquid', '把 [NAME] 的 [PROP] 设为 [VALUE]', {
                 NAME: menu('liquidNames', t('水')),
                 PROP: menu('liquidProps', 'viscosity'),
                 VALUE: str('1')
             }),
+            cmd('setLiquidTexture', '把 [NAME] 的 [SLOT] 纹理设为造型 [COSTUME]', {
+                NAME: menu('liquidNames', t('湖')),
+                SLOT: menu('waterTextures', 'surface'),
+                COSTUME: menu('myCostumes', '')
+            }, me),
+            cmd('setWaterShader', '把 [NAME] 的着色器设为 [CODE]', {
+                NAME: menu('liquidNames', t('湖')),
+                CODE: menu('shaderFiles', '')
+            }),
+            cmd('setWaterParam', '把 [NAME] 的着色器参数 [INDEX] 设为 [VALUE]', {
+                NAME: menu('liquidNames', t('湖')),
+                INDEX: num(0),
+                VALUE: num(0)
+            }),
+
+            fold('水面与流动', true),
             cmd('makeWater', '把我变成水面 [NAME] 宽 [WIDTH] 高 [HEIGHT]', {
                 NAME: str(t('湖')),
                 WIDTH: num(480),
@@ -572,28 +714,16 @@ export function physicsBlocks(ext) {
                 WIDTH: num(480),
                 HEIGHT: num(360),
                 CELL: num(8)
-            }, me),
+            }, {...me, layout: {summary: t('创建流动水体'), rows: [{before: 'WIDTH'}]}}),
             cmd('pourWater', '往 [NAME] 的 x [X] y [Y] 倒水 [AMOUNT] 半径 [RADIUS]', {
                 NAME: menu('liquidNames', t('水')),
                 X: num(0),
                 Y: num(100),
                 AMOUNT: num(1),
                 RADIUS: num(16)
-            }),
-            cmd('setLiquidTexture', '把 [NAME] 的 [SLOT] 纹理设为造型 [COSTUME]', {
-                NAME: menu('liquidNames', t('湖')),
-                SLOT: menu('waterTextures', 'surface'),
-                COSTUME: menu('myCostumes', '')
-            }, me),
-            cmd('setWaterShader', '把 [NAME] 的着色器设为 [CODE]', {
-                NAME: menu('liquidNames', t('湖')),
-                CODE: menu('shaderFiles', '')
-            }),
-            cmd('setWaterParam', '把 [NAME] 的着色器参数 [INDEX] 设为 [VALUE]', {
-                NAME: menu('liquidNames', t('湖')),
-                INDEX: num(0),
-                VALUE: num(0)
-            }),
+            }, {layout: {summary: t('局部倒水'), rows: [{before: 'AMOUNT'}]}}),
+
+            fold('水体交互', true),
             rep('liquidValue', '[NAME] 的 [PROP]', {
                 NAME: menu('liquidNames', t('水')),
                 PROP: menu('liquidValues', 'count')
@@ -610,9 +740,9 @@ export function physicsBlocks(ext) {
             rep('immersion', '我泡在 [NAME] 里的比例', {NAME: menu('liquidNames', t('水'))}, me),
             hat(
                 'whenLiquid',
-                '当我 [EVENT] [NAME]',
+                '当我 [EVENT] [NAME] [EXPAND]',
                 {EVENT: menu('liquidPhases', 'enter'), NAME: menu('liquidAny', ANY)},
-                me
+                {...me, ...eventOutputs(['WATER', 'RATIO', 'PREV'], t('拖出水体名称、当前与上次的浸没比例。'))}
             ),
 
             fold('软体与绳', true),
@@ -629,7 +759,7 @@ export function physicsBlocks(ext) {
                 X2: num(100),
                 Y2: num(100),
                 SEGMENTS: num(20)
-            }),
+            }, {layout: {summary: t('架设绳子'), rows: [{before: 'X1'}, {before: 'SEGMENTS'}]}}),
             cmd('placeBridge', '搭一座吊桥 [NAME]，从 x [X1] y [Y1] 到 x [X2] y [Y2]，下垂 [SAG]', {
                 NAME: str(t('吊桥')),
                 X1: num(-100),
@@ -637,17 +767,23 @@ export function physicsBlocks(ext) {
                 X2: num(100),
                 Y2: num(0),
                 SAG: num(20)
-            }),
+            }, {layout: {summary: t('架设吊桥'), rows: [{before: 'X1'}, {before: 'SAG'}]}}),
             cmd('softAction', '让 [NAME] [ACTION]', {
                 NAME: menu('softNames', MYSELF),
                 ACTION: menu('softActions', 'reset')
             }),
+            rep('softValue', '[NAME] 的 [PROP]', {
+                NAME: menu('softNames', MYSELF),
+                PROP: menu('softValues', 'damping')
+            }),
+
+            fold('软体外观', true),
             cmd('setSoft', '把 [NAME] 的 [PROP] 设为 [VALUE]', {
                 NAME: menu('softNames', MYSELF),
                 PROP: menu('softProps', 'damping'),
                 VALUE: num(0.1)
             }),
-            // 只有绳、吊桥有自己的颜色，所以默认指着一根绳，不是「我」
+            // 绳和吊桥有自己的颜色，所以默认指着一根绳。
             cmd('setSoftColor', '把 [NAME] 的颜色设为 [COLOR]', {
                 NAME: menu('softNames', t('绳1')),
                 COLOR: color('#a86a32')
@@ -657,10 +793,8 @@ export function physicsBlocks(ext) {
                 COSTUME: menu('myCostumes', ''),
                 MODE: menu('ropeTextureModes', 'repeat')
             }, me),
-            rep('softValue', '[NAME] 的 [PROP]', {
-                NAME: menu('softNames', MYSELF),
-                PROP: menu('softValues', 'damping')
-            }),
+
+            fold('软体节点', true),
             cmd('pinNodes', '把 [NAME] 在 [TYPE] x [X] y [Y] 宽 [WIDTH] 高 [HEIGHT] 里的节点 [ACTION]', {
                 NAME: menu('softNames', MYSELF),
                 TYPE: menu('regionTypes', 'rectangle'),
@@ -669,13 +803,14 @@ export function physicsBlocks(ext) {
                 WIDTH: num(40),
                 HEIGHT: num(40),
                 ACTION: menu('pins', 'pinWorld')
-            }),
+            }, {layout: {summary: t('区域节点操作'), rows: [{before: 'X'}, {before: 'ACTION'}]}}),
             rep('nodeValue', '[NAME] 第 [NODE] 个节点的 [PROP]', {
                 NAME: menu('softNames', MYSELF),
                 NODE: num(1),
                 PROP: menu('nodeValues', 'x')
             }),
-            hat('whenSoftTear', '当 [NAME] 撕裂', {NAME: menu('softNames', MYSELF)}),
+            hat('whenSoftTear', '当 [NAME] 撕裂 [EXPAND]', {NAME: menu('softNames', MYSELF)},
+                eventOutputs(['EDGES', 'NODES'], t('拖出断开的边数与新增节点数。'))),
 
             fold('力场', true),
             cmd('placeField', '在 x [X] y [Y] 半径 [RADIUS] 放一个 [KIND] 力场 叫 [NAME]', {
@@ -684,7 +819,7 @@ export function physicsBlocks(ext) {
                 RADIUS: num(120),
                 KIND: menu('fieldKinds', 'force'),
                 NAME: str(t('风'))
-            }),
+            }, {layout: {summary: t('放置力场'), rows: [{before: 'KIND'}]}}),
             cmd('setField', '把力场 [NAME] 的 [PROP] 设为 [VALUE]', {
                 NAME: menu('fieldNames', t('风')),
                 PROP: menu('fieldProps', 'strength'),
@@ -693,7 +828,7 @@ export function physicsBlocks(ext) {
             rep('objectsInField', '力场 [NAME] 里的物体', {NAME: menu('fieldNames', t('风'))}),
             cmd('removeField', '删除力场 [NAME]', {NAME: menu('fieldNames', t('风'))}),
 
-            fold('世界', true),
+            fold('物理世界', true),
             cmd('worldAction', '[ACTION] 物理', {ACTION: menu('worldDos', 'pause')}),
             cmd('setWorld', '把世界的 [PROP] 设为 [VALUE]', {PROP: menu('worldProps', 'gravityY'), VALUE: num(-980)}),
             rep('worldValue', '世界的 [PROP]', {PROP: menu('worldValues', 'bodies')}),
@@ -710,7 +845,14 @@ export function physicsBlocks(ext) {
                 props: PROPS,
                 flags: FLAGS,
                 myValues: MY_VALUES,
+                inputModes: [['platformer', '平台走跳'], ['topdown', '俯视移动'], ['walk', '只左右走']],
+                dashModes: [['point', '朝坐标'], ['through', '穿过坐标'], ['vector', '沿向量']],
+                driveModes: [['straight', '直线冲刺'], ['horizontal', '只控横向'], ['vertical', '只控纵向']],
+                contactModes: [['dash', '只在直线冲刺时穿过'], ['pass', '只检测不阻挡'], ['normal', '恢复默认碰撞']],
                 charValues: CHAR_VALUES,
+                surfaceTypes: SURFACE_TYPES,
+                heightProps: HEIGHT_PROPS,
+                heightValues: HEIGHT_VALUES,
                 feels: FEELS,
                 ledgeModes: LEDGE_MODES,
                 faceModes: FACE_MODES,
@@ -739,8 +881,10 @@ export function physicsBlocks(ext) {
             // 下拉之外还能填变量名，所以收积木
             otherProps: {acceptReporters: true, items: fixed({otherProps: OTHER_PROPS}).otherProps.items},
             /* 名字是作品里现有的：角色名，和积木里起过的名字 */
-            who: {acceptReporters: true, items: 'whoMenu'},
-            jointOthers: {acceptReporters: true, items: 'jointOtherMenu'},
+            who: {acceptReporters: true, isTypeable: true, items: 'whoMenu'},
+            actors: {acceptReporters: true, isTypeable: true, items: 'actorMenu'},
+            aims: {acceptReporters: true, isTypeable: true, items: 'aimMenu'},
+            jointOthers: {acceptReporters: true, isTypeable: true, items: 'jointOtherMenu'},
             jointNames: {acceptReporters: true, items: 'jointNameMenu'},
             liquidNames: {acceptReporters: true, items: 'liquidNameMenu'},
             shaderFiles: {acceptReporters: true, isTypeable: true, items: 'shaderFileMenu'},
@@ -750,6 +894,9 @@ export function physicsBlocks(ext) {
             fieldNames: {acceptReporters: true, items: 'fieldNameMenu'}
         }
     };
+    // 以「我」为默认操作对象的积木。独立的关节和软体仍可沿用旧作中的全场名称。
+    markActorBlocks(info.blocks, block => block.arguments.NAME?.menu === 'jointNames' ||
+        block.arguments.NAME?.defaultValue === MYSELF);
     redrawAfterCommands(ext, info.blocks);
     return info;
 }
@@ -816,6 +963,13 @@ export const physicsMethods = {
             };
         this.safe(() => {
             for (const world of c.worlds.values()) {
+                const resetBody = id => {
+                    const target = c.objects.get(id)?.target;
+                    const scene = target && scenes.sceneIdOf?.(target);
+                    return !scene || String(scene) === front || !live.has(String(scene));
+                };
+                world.clearDrives(resetBody);
+                world.clearContactModes(resetBody);
                 for (const record of [...world.joints.values()])
                     if (record.runtime && gone('joint:' + record.id)) world.removeJoint(record.id);
                 for (const entry of [...world.fields.entries.values()])
@@ -860,7 +1014,9 @@ export const physicsMethods = {
     /* ---- 事件 → 帽子 ---- */
     dispatch(event) {
         const start = (opcode, fields, target, payload) =>
-            this.runtime.startHats?.(`${ID}_${opcode}`, fields, target, {physics: Object.freeze(payload)});
+            this.runtime.startHats?.(`${ID}_${opcode}`, fields, target, {
+                physics: Object.freeze(payload), ...eventValues(opcode, payload)
+            });
         if (event.type === 'softTear') {
             const softName = this.controller.worlds.get(event.world)?._softBodies?.entries.get(event.soft)?.config.name;
             start('whenSoftTear', null, null, {...event, softName});
@@ -882,6 +1038,7 @@ export const physicsMethods = {
                         kind,
                         other,
                         otherName: this.nameOfBody(other),
+                        targetId: targetId(this.runtime, otherTarget),
                         otherTarget
                     });
             }
@@ -907,13 +1064,15 @@ export const physicsMethods = {
             if (!entry?.target) {
                 continue;
             }
+            const otherTarget = this.controller.objects.get(other)?.target;
             const snapshot = {
                 ...event,
                 other,
                 otherName: this.nameOfBody(other),
-                otherTarget: this.controller.objects.get(other)?.target,
-                nx: event.nx * (flip ? -1 : 1),
-                ny: event.ny * (flip ? -1 : 1),
+                targetId: targetId(this.runtime, otherTarget),
+                otherTarget,
+                nx: event.nx == null ? undefined : event.nx * (flip ? -1 : 1),
+                ny: event.ny == null ? undefined : event.ny * (flip ? -1 : 1),
                 shape: flip ? event.shapeB : event.shapeA,
                 otherShape: flip ? event.shapeA : event.shapeB
             };
@@ -923,8 +1082,8 @@ export const physicsMethods = {
 
     /* ================= 说的都是「我」 =================
      *
-     * 身体一律是执行这块积木的角色（克隆体就是它自己那一只）。物体一律报角色的名字，不报
-     * 内部 id —— 作者认得的是名字，而且 id 每次运行都不一样。
+     * 身体一律是执行这块积木的角色（克隆体就是它自己那一只）。物体默认报名字，
+     * 需要区分同名克隆时可读目标 ID，和物理世界内部的身体编号分开。
      */
 
     /** 我的身体。没开物理会抛「找不到物理对象」，由 safe 接住。 */
@@ -945,8 +1104,20 @@ export const physicsMethods = {
         }
         return JSON.stringify([...names]);
     },
-    /** 角色名 → 它的身体：本体优先，只有克隆体开了物理就拿第一只。 */
-    bodyOfSprite(name) {
+    /** 只在按角色名找关节另一端时保留「本体没开物理就拿第一只」的旧规则。 */
+    bodyOfSprite(name, self) {
+        if (this.runtime.resolveGandiTarget) {
+            const target = singleTarget(this.runtime, name, self);
+            const entry = target && this.controller.targets.get(target.id);
+            if (entry && entry.target === target) return entry;
+            const kind = this.runtime.gandiTargetKind(name);
+            if (target?.isOriginal && (kind === 'name' || (kind === 'auto' && target.sprite.name === name))) {
+                for (const e of this.controller.targets.values()) {
+                    if (e.target?.sprite === target.sprite && this.runtime.matchesGandiTarget(e.target, name, self)) return e;
+                }
+            }
+            throw Error(`找不到唯一且开了物理的角色「${name}」`);
+        }
         let found = null;
         for (const e of this.controller.targets.values()) {
             if (e.target?.sprite?.name !== name) continue;
@@ -1026,6 +1197,30 @@ export const physicsMethods = {
             this.safe(() => this.controller.updateBody(this.mine(u).id, {vx: a.X, vy: a.Y}, this.runtimeOptions()))
         );
     },
+    setContactMode(a, u) {
+        if (a.OTHER === undefined || a.MODE === undefined) return;
+        return this.afterBody(u, () => this.safe(() => {
+            const e = this.mine(u);
+            for (const target of selectedTargets(this.runtime, a.OTHER, u.target)) {
+                const other = this.controller.targets.get(target.id);
+                if (other?.target === target && other.world === e.world && other !== e)
+                    e.world.setContactMode(e.id, other.id, a.MODE);
+            }
+        }));
+    },
+    driveVelocity(a, u) {
+        if (a.MODE === undefined || a.X === undefined || a.Y === undefined || a.SECONDS === undefined) return;
+        return this.afterBody(u, () => this.safe(() => {
+            const e = this.mine(u);
+            const duration = finiteNumber(a.SECONDS);
+            if (e.record.config.type === 'character' && duration > 0 &&
+                this.controller.characters.state(e.id)?.config?.mode === 'grid') {
+                throw Error('格子移动不支持定时控速');
+            }
+            const ok = e.world.driveVelocity(e.id, a.MODE, finiteNumber(a.X), finiteNumber(a.Y), duration);
+            if (!ok && duration > 0) throw Error('请给控速对象启用动态物理或角色控制器');
+        }));
+    },
     changeVel(a, u) {
         return this.afterBody(u, () =>
             this.safe(() => {
@@ -1047,6 +1242,26 @@ export const physicsMethods = {
             })
         );
     },
+    inRadius(a, u) {
+        return this.runtime.gandiActorsInRadius?.(a.TARGET, u.target, a.X, a.Y, a.RADIUS) ?? 'actors:[]';
+    },
+    blast(a, u) {
+        const x = Number(a.X), y = Number(a.Y), radius = Number(a.RADIUS), power = Number(a.POWER);
+        if (!(radius > 0) || !power || ![x, y, radius, power].every(Number.isFinite)) return;
+        // 同一个筛选器直接返回对象，避免先序列化一大批克隆的 ID 又立刻反序列化。
+        const targets = this.runtime.gandiActorsInRadius?.(a.TARGET, u.target, x, y, radius, true);
+        if (!Array.isArray(targets)) return;
+        for (const target of targets) {
+            const e = this.controller.targets.get(target.id);
+            if (e?.target !== target || e.record.config.type !== 'dynamic' || !e.record.native.isActive()) continue;
+            const dx = target.x - x, dy = target.y - y;
+            const distance = Math.hypot(dx, dy);
+            if (!(distance < radius)) continue;
+            const force = power * (1 - distance / radius);
+            // 按角色中心确定方向。圆心没有方向，约定正值朝上、负值朝下。
+            e.world.impulse(e.id, distance ? dx / distance * force : 0, distance ? dy / distance * force : force);
+        }
+    },
     isOnGround(a, u) {
         return this.safe(() => {
             const e = this.mine(u);
@@ -1055,12 +1270,19 @@ export const physicsMethods = {
             return e.world.onGround(e.id);
         }, false);
     },
+    matchesBody(want, self, target, name) {
+        if (target && this.runtime.matchesGandiTarget) return this.runtime.matchesGandiTarget(target, want, self);
+        // 不属于任何角色的静态地形仍可按原名查询。
+        return !explicitTarget(this.runtime, want) && name === want;
+    },
     isTouching(a, u) {
         return this.safe(() => {
             const ids = this.touchingIds(this.mine(u));
             if (anyOf(a.OTHER)) return ids.size > 0;
             const want = String(a.OTHER);
-            for (const id of ids) if (this.nameOfBody(id) === want) return true;
+            for (const id of ids) {
+                if (this.matchesBody(want, u.target, this.controller.objects.get(id)?.target, this.nameOfBody(id))) return true;
+            }
             return false;
         }, false);
     },
@@ -1074,12 +1296,13 @@ export const physicsMethods = {
                     ? TOUCH_KINDS.includes(e.kind)
                     : want === e.kind
                 : (want === 'touch' && e.type === 'begin') || (want === 'leave' && e.type === 'end');
-        return happened && (anyOf(a.OTHER) || String(a.OTHER) === e.otherName);
+        return happened && (anyOf(a.OTHER) || this.matchesBody(String(a.OTHER), u.target, e.otherTarget, e.otherName));
     },
     hitValue(a, u) {
         const e = this.event(u);
         if (!e) return '';
         if (a.PROP === 'other') return e.otherName ?? this.nameOfBody(e.other);
+        if (a.PROP === 'targetId') return e.targetId ?? targetId(this.runtime, e.otherTarget);
         return round3(e[a.PROP]) ?? '';
     },
     /** 碰到的那个角色（克隆体也是它自己那一份）的 x、y、方向、造型、名字，或者它的某个变量。 */
@@ -1140,8 +1363,20 @@ export const physicsMethods = {
                 return d.on === true ? String(d.type || 'dynamic') : 'off';
             }
             if (['mass', 'friction', 'restitution', 'gravityScale'].includes(key)) return Number(this.myData(u)[key]);
+            if (key === 'driveRemaining') {
+                const entry = this.mine(u);
+                return entry.world.driveRemaining(entry.id);
+            }
             const e = this.mine(u),
                 m = e.world.motion(e.id);
+            if (key === 'driveX' || key === 'driveY') {
+                const drive = e.world.drives.get(e.id);
+                return (key === 'driveX' ? drive?.vx : drive?.vy) ?? 0;
+            }
+            if (key === 'jumped') {
+                const motor = e.record.config.type === 'character' ? this.controller.characters : this.controller.platformer;
+                return motor.states.get(e.id)?.jumpFrame === this.runtime.input?.frame - 1 ? 1 : 0;
+            }
             if (key === 'speed') return Math.hypot(m.vx, m.vy);
             if (key === 'spin') return m.angularVelocity;
             return m[key] ?? '';
@@ -1200,6 +1435,99 @@ export const physicsMethods = {
         if (e.record.config.type !== 'character') throw Error('请把物体类型设为「角色」');
         return e;
     },
+    moveWithInput(a, u) {
+        return this.afterBody(u, () => this.safe(() => {
+            const e = this.mine(u), input = this.runtime.input;
+            const character = e.record.config.type === 'character';
+            const topdown = a.MODE === 'topdown';
+            if (!input || !['platformer', 'walk', 'topdown'].includes(a.MODE)) throw Error('请检查移动输入');
+            if (!character && (topdown || e.record.config.type !== 'dynamic'))
+                throw Error('俯视移动需要角色身体，平台走跳需要角色或动态刚体');
+            const motor = character ? this.controller.characters : this.controller.platformer;
+            const s = motor.state(e.id);
+            if (character && s.config.mode === 'grid') throw Error('格子角色请使用「按俯视角走」');
+            const x = topdown ? input.moveInput('x') : input.axis('left', 'right');
+            const y = topdown ? input.moveInput('y') : input.axis('down', 'up');
+            const jump = a.MODE === 'platformer' && input.is('jump', 'held');
+            const pressed = a.MODE === 'platformer' && input.is('jump', 'pressed');
+            // 输入缓冲可能连续多帧为真。每个身体各记一次，不消费其他脚本和同标签角色的按键。
+            const control = {
+                frame: input.frame, mode: topdown ? 'topdown' : 'platformer',
+                speed: Math.max(0, Math.min(5000, finiteNumber(a.SPEED))),
+                pressed: pressed && (!s.control?.down || (jump && !s.lastJump)),
+                down: pressed
+            };
+            if (!character && !s.control) {
+                const data = this.myData(u);
+                for (const key of FEEL_KEYS) {
+                    if (Object.hasOwn(PLATFORMER_LIMITS, key) && Number.isFinite(data[key]))
+                        motor.configure(e.id, key, data[key]);
+                }
+            }
+            if (a.MODE !== 'platformer') s.buffer = 0;
+            if (character) motor.input(e.id, x, y, jump, control);
+            else motor.input(e.id, x, jump, control);
+        }));
+    },
+    dash(a, u) {
+        return this.dashToward(a, u, true);
+    },
+    dashXY(a, u) {
+        return this.dashToward(a, u, false);
+    },
+    dashToward(a, u, byName) {
+        return this.afterBody(u, () => this.safe(() => {
+            const e = this.mine(u), rt = this.runtime;
+            const speed = finiteNumber(a.SPEED);
+            let seconds = finiteNumber(a.SECONDS);
+            if (seconds <= 0 || speed === 0) {
+                e.world.driveVelocity(e.id, 'straight', 0, 0, 0);
+                return;
+            }
+            const pose = e.world.motion(e.id);
+            let dx = 0, dy = 0;
+            if (!byName) {
+                if (!['point', 'through', 'vector'].includes(a.MODE)) throw Error('请选择冲刺方向');
+                dx = finiteNumber(a.X) - (a.MODE === 'vector' ? 0 : pose.x);
+                dy = finiteNumber(a.Y) - (a.MODE === 'vector' ? 0 : pose.y);
+            } else if (a.AIM === '_input_') {
+                dx = rt.input.moveInput('x');
+                dy = rt.input.moveInput('y');
+            } else if (a.AIM === '_mouse_') {
+                dx = rt.ioDevices.mouse.getScratchX() - pose.x;
+                dy = rt.ioDevices.mouse.getScratchY() - pose.y;
+            } else if (a.AIM !== '_facing_') {
+                const target = singleTarget(rt, a.AIM, u.target);
+                if (!target || target.isStage) return;
+                const body = this.controller.targets.get(target.id);
+                const to = body?.world === e.world ? e.world.motion(body.id) : target;
+                dx = to.x - pose.x;
+                dy = to.y - pose.y;
+            }
+            const state = e.record.config.type === 'character' ? this.controller.characters.state(e.id) : null;
+            if (state?.config.mode === 'grid') throw Error('格子移动不支持定时控速');
+            let length = Math.hypot(dx, dy);
+            if (length < 1e-6) {
+                if (state && this.controller.characters.modeOf(e.world, state) === 'topdown') {
+                    dx = state.faceX;
+                    dy = state.faceY;
+                } else if (state) dx = state.facing;
+                else if (this.controller.platformer.states.get(e.id)?.facing) {
+                    dx = this.controller.platformer.states.get(e.id).facing;
+                    dy = 0;
+                } else {
+                    const angle = (u.target.direction ?? 90) * Math.PI / 180;
+                    dx = Math.sin(angle);
+                    dy = Math.cos(angle);
+                    if (Math.abs(dx) < 1e-10) dx = 0;
+                    if (Math.abs(dy) < 1e-10) dy = 0;
+                }
+                length = Math.hypot(dx, dy) || 1;
+            } else if (!byName && a.MODE === 'through') seconds = Math.max(seconds, length / Math.abs(speed));
+            if (!e.world.driveVelocity(e.id, 'straight', dx * speed / length, dy * speed / length, seconds))
+                throw Error('请给冲刺对象启用动态物理或角色控制器');
+        }));
+    },
     platformer(a, u) {
         this.safe(() => {
             const e = this.mine(u),
@@ -1217,6 +1545,57 @@ export const physicsMethods = {
             c.input(e.id, number(a.X, 0), number(a.Y, 0), false);
         });
     },
+    setSurface(a, u) {
+        return this.afterBody(u, () => this.safe(() => {
+            const e = this.mine(u);
+            configureSurface(e.world, e.record, a.TYPE, a.FROM, a.TO, a.THICKNESS);
+        }));
+    },
+    setElevation(a, u) {
+        return this.afterBody(u, () => this.safe(() => {
+            const e = this.mine(u);
+            configureElevation(e.world, e.record, a.Z, a.HEIGHT);
+        }));
+    },
+    changeElevation(a, u) {
+        return this.afterBody(u, () => this.safe(() => {
+            const e = this.mine(u);
+            changeElevation(e.world, e.record, a.PROP, a.VALUE);
+        }));
+    },
+    elevationValue(a, u) {
+        return this.safe(() => {
+            const state = this.mine(u).record.elevation;
+            if (a.PROP === 'support') return state?.support ? this.nameOfBody(state.support) : '';
+            if (a.PROP === 'found' || a.PROP === 'swimming') return !!state?.[a.PROP];
+            if (state?.kind !== 'actor') return 0;
+            if (a.PROP === 'air') return round3(Math.max(0, state.z - state.floor));
+            return typeof state[a.PROP] === 'number' ? round3(state[a.PROP]) : 0;
+        }, 0);
+    },
+    walkElevation(a, u) {
+        this.safe(() => {
+            const e = this.character(u), state = e.record.elevation;
+            if (state?.kind !== 'actor') return;
+            const p = e.record.native.getPosition(), x = p.x * UNIT_SCALE, y = p.y * UNIT_SCALE;
+            const goal = [number(a.X, 0), number(a.Y, 0), number(a.Z, 0)];
+            const key = goal.join(',');
+            let route = state.route;
+            if (!route || route.key !== key || e.world.time >= route.expires ||
+                (state.found && Math.hypot(route.x - x, route.y - y) < 2)) {
+                const step = nextElevationStep(e.world, e.record, ...goal);
+                state.found = !!step;
+                route = state.route = {
+                    key, expires: e.world.time + 0.25,
+                    x: x + (step?.x || 0) * (step?.distance ?? 16),
+                    y: y + (step?.y || 0) * (step?.distance ?? 16)
+                };
+            }
+            const dx = route.x - x, dy = route.y - y, len = Math.hypot(dx, dy);
+            const scale = state.found && len >= 1 ? 1 / Math.max(12, len) : 0;
+            this.topdown({X: dx * scale, Y: dy * scale}, u);
+        });
+    },
     climb(a, u) {
         this.safe(() => {
             const e = this.character(u);
@@ -1231,6 +1610,12 @@ export const physicsMethods = {
     },
     setFacing(a, u) {
         this.safe(() => {
+            const body = this.mine(u);
+            if (body.record.config.type === 'dynamic') {
+                const s = this.controller.platformer.state(body.id);
+                s.facing = a.FACE === 'left' ? -1 : a.FACE === 'right' ? 1 : -(s.facing || 1);
+                return;
+            }
             const e = this.character(u),
                 c = this.controller.characters,
                 s = c.state(e.id);
@@ -1251,6 +1636,12 @@ export const physicsMethods = {
     setFeel(a, u) {
         this.safe(() => {
             const key = feelOf(a.PROP) ?? String(a.PROP);
+            if (Object.hasOwn(PLATFORMER_LIMITS, key) && !FEEL_KEYS.includes(key)) {
+                const e = this.mine(u);
+                if (e.record.config.type !== 'dynamic') throw Error('该手感只适用于动态刚体');
+                this.controller.platformer.configure(e.id, key, finiteNumber(a.VALUE));
+                return;
+            }
             if (!FEEL_KEYS.includes(key)) throw Error('不认识的手感参数：' + a.PROP);
             const value = finiteNumber(a.VALUE);
             // 改了其中一项，就不再是装配里选的那一套现成手感了
@@ -1285,6 +1676,7 @@ export const physicsMethods = {
                 hit = e.world.sweep(e.record, number(a.DX, 0), number(a.DY, 0)),
                 prop = String(a.PROP);
             if (prop === 'object') return hit.object ? this.nameOfBody(hit.object) || '' : '';
+            if (prop === 'targetId') return targetId(this.runtime, this.controller.objects.get(hit.object)?.target);
             return round3(hit[prop]) ?? '';
         }, '');
     },
@@ -1311,6 +1703,7 @@ export const physicsMethods = {
             }
             if (!hit.first) return '';
             if (a.PROP === 'object') return this.nameOfBody(hit.first.object);
+            if (a.PROP === 'targetId') return targetId(this.runtime, this.controller.objects.get(hit.first.object)?.target);
             return round3(hit.first[a.PROP]) ?? '';
         }, '');
     },
@@ -1347,7 +1740,7 @@ export const physicsMethods = {
                 if (record.config.name !== text) continue;
                 (me && record.config.a === me ? mine : me && record.config.b === me ? toMe : rest).push({world, record});
             }
-        return mine.length || toMe.length ? [...mine, ...toMe] : rest;
+        return u?.gandiOwner || mine.length || toMe.length ? [...mine, ...toMe] : rest;
     },
     /** 运行中删掉一个运行前就有的关节：把它运行前的样子留给绿旗恢复和存作品。 */
     dropJoint(world, record) {
@@ -1359,7 +1752,7 @@ export const physicsMethods = {
             this.safe(() => {
                 const e = this.mine(u),
                     name = String(a.NAME),
-                    other = isWorld(a.OTHER) ? null : this.bodyOfSprite(String(a.OTHER));
+                    other = isWorld(a.OTHER) ? null : this.bodyOfSprite(String(a.OTHER), u.target);
                 if (other && other.world !== e.world) throw Error('关节两端必须在同一世界');
                 if (other === e) throw Error('关节要连的是别的角色');
                 /*
@@ -1536,6 +1929,7 @@ export const physicsMethods = {
                 source = name ? 'costume:' + name : '',
                 slot = a.SLOT === 'caustics' ? 'caustics' : 'surface';
             for (const water of this.controller.waters.named(a.NAME)) {
+                if (u?.gandiOwner && water.target !== u.target) continue;
                 water.textures[slot] = source;
                 this.controller.requestDraw();
             }
@@ -1689,10 +2083,14 @@ export const physicsMethods = {
      * 「我」或者一个名字 → 软体 / 绳。选「我」而我不是软体算出错（多半是忘了先「把我变成软体」）；
      * 名字找不到是空表。
      */
-    softsNamed(value, u) {
+    softsNamed(value, u, textureSource = false) {
         // 参数根本没有（上一版的同名积木，那时这个参数叫 SOFT）：认不出指的是谁，这一块什么都不做。
         // 不能当成「我」：上一版的「让 [绳1] [删除]」会变成把我自己删了
         if (value === undefined) return [];
+        if (u?.gandiOwner && !textureSource && value && !isMyself(value)) {
+            const owned = this.mySoft(u);
+            return owned && owned.record.config.name === String(value) ? [owned] : [];
+        }
         if (value === null || value === '' || isMyself(value)) {
             const e = this.mySoft(u);
             if (!e) throw Error('当前角色还不是软体');
@@ -1857,7 +2255,8 @@ export const physicsMethods = {
                     appearance: {texture: name ? 'costume:' + name : '', textureMode: a.MODE === 'stretch' ? 'stretch' : 'repeat'}
                 };
             return Promise.all(
-                this.softsNamed(a.NAME, u)
+                // 只用指定角色提供纹理，绳本身属于场景。
+                this.softsNamed(a.NAME, u, true)
                     .filter(e => e.record.config.kind === 'rope')
                     .map(e => {
                         this.controller.noteAuthored(e.record);
@@ -2106,17 +2505,21 @@ export const physicsMethods = {
         if (!names.size) names.add(fallback);
         return [...names].map(name => ({value: name, text: name}));
     },
-    spriteNames() {
-        return this.runtime.targets.filter(t => !t.isStage && t.isOriginal).map(t => t.getName());
-    },
     whoMenu() {
-        return [{value: ANY, text: this.t('任意物体')}, ...this.spriteNames().map(n => ({value: n, text: n}))];
+        return appendSprites(this.runtime, [{value: ANY, text: this.t('任意物体')}]);
+    },
+    actorMenu() {
+        return appendSprites(this.runtime, [{value: ALL_ACTORS, text: this.t('所有角色和克隆体')}]);
+    },
+    aimMenu() {
+        return appendSprites(this.runtime, [
+            {value: '_input_', text: this.t('输入方向')},
+            {value: '_mouse_', text: this.t('鼠标')},
+            {value: '_facing_', text: this.t('当前面向')}
+        ], this.t('角色'));
     },
     jointOtherMenu() {
-        return [
-            {value: WORLD, text: menuText(text => this.t(text), 'jointOthers', '世界')},
-            ...this.spriteNames().map(n => ({value: n, text: n}))
-        ];
+        return appendSprites(this.runtime, [{value: WORLD, text: menuText(text => this.t(text), 'jointOthers', '世界')}]);
     },
     jointNameMenu() {
         return this.nameMenu(

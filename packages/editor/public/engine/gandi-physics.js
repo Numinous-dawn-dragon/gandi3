@@ -1,4 +1,4 @@
-globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
+globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-25T10:37:34.718Z';
 (() => {
   var __create = Object.create;
   var __defProp = Object.defineProperty;
@@ -2477,7 +2477,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
   var createClock = (runtime) => {
     const times = /* @__PURE__ */ new WeakMap();
     const bare = { t: 0, dt: 0, at: 0 };
-    let last = 0;
+    let last = null;
     let step = 0;
     const entry = (stage) => {
       if (!stage) {
@@ -2491,8 +2491,12 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       return e3;
     };
     const advance2 = (e3, d2) => {
-      e3.dt = d2;
-      e3.t += d2;
+      e3.realDt = d2;
+      e3.real = (e3.real || 0) + d2;
+      const held = Math.min(d2, e3.hold || 0);
+      e3.hold = Math.max(0, (e3.hold || 0) - held);
+      e3.dt = Math.min(MAX_STEP, d2 - held) * (e3.rate === void 0 ? 1 : e3.rate);
+      e3.t += e3.dt;
       e3.at = step;
     };
     const deltaOf = (e3) => e3.at === step ? e3.dt : 0;
@@ -2500,7 +2504,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     const stageOf = (target) => (target && runtime.getStageForTarget?.(target)) ?? runtime.getTargetForStage?.() ?? null;
     const tick = () => {
       const now2 = performance.now();
-      const dt = last ? Math.min((now2 - last) / 1e3, MAX_STEP) : 0;
+      const dt = last === null ? 0 : Math.max(0, (now2 - last) / 1e3);
       last = now2;
       step++;
       advance2(bare, dt);
@@ -2532,8 +2536,64 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
         }
       }
     };
+    const shake = () => {
+      const renderer = runtime.renderer;
+      if (!renderer || !renderer.updateWorldShake) return;
+      const e3 = entry(foreground());
+      const t = (e3.real || 0) - e3.start;
+      if (t >= 0 && t < e3.duration) {
+        const a2 = e3.amplitude * Math.pow(1 - t / e3.duration, 2);
+        renderer.updateWorldShake(a2 * Math.cos(t * 79), a2 * Math.sin(t * 103));
+      } else if (renderer._worldShake) {
+        renderer.updateWorldShake(0, 0);
+      }
+    };
+    const controls = /* @__PURE__ */ new Set();
+    const control = (stage) => {
+      const e3 = entry(stage || foreground());
+      controls.add(e3);
+      return e3;
+    };
+    const reset2 = () => {
+      for (const e3 of controls) {
+        e3.hold = 0;
+        e3.rate = 1;
+        e3.duration = 0;
+      }
+      controls.clear();
+      shake();
+    };
+    const pause = () => {
+      last = null;
+    };
     runtime.on("BEFORE_EXECUTE", tick);
+    runtime.on("AFTER_EXECUTE", shake);
+    runtime.on("PROJECT_STOP_ALL", reset2);
+    runtime.on("PROJECT_RUN_PAUSE", pause);
     const clock = {
+      realNow: (stage) => entry(stage || foreground()).real || 0,
+      realDelta: (stage) => {
+        const e3 = entry(stage || foreground());
+        return e3.at === step ? e3.realDt || 0 : 0;
+      },
+      rate: (stage) => {
+        const e3 = entry(stage || foreground());
+        return e3.rate === void 0 ? 1 : e3.rate;
+      },
+      remaining: (stage) => entry(stage || foreground()).hold || 0,
+      setRate: (stage, rate) => {
+        control(stage).rate = Math.max(0, Math.min(4, Number.isFinite(rate) ? rate : 1));
+      },
+      freeze: (stage, seconds) => {
+        const e3 = control(stage);
+        e3.hold = seconds > 0 ? Math.max(e3.hold || 0, Math.min(60, seconds)) : 0;
+      },
+      shake: (stage, amplitude, seconds) => {
+        const e3 = control(stage);
+        e3.start = e3.real || 0;
+        e3.amplitude = Math.min(1e3, Math.max(0, Number(amplitude) || 0));
+        e3.duration = Math.min(60, Math.max(0, Number(seconds) || 0));
+      },
       /** 这个场景的引擎时间（秒）。不给舞台就是前台的。 */
       now: (stage) => entry(stage ?? foreground()).t,
       /** 这个场景这一步走了多少秒（暂停时是 0）。 */
@@ -2548,6 +2608,10 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       /** 整个 runtime 不要了才调：别家也在读同一个，扩展自己卸载时不要调。 */
       dispose() {
         runtime.off("BEFORE_EXECUTE", tick);
+        runtime.off("AFTER_EXECUTE", shake);
+        runtime.off("PROJECT_STOP_ALL", reset2);
+        runtime.off("PROJECT_RUN_PAUSE", pause);
+        reset2();
         if (runtime[KEY] === clock) {
           delete runtime[KEY];
         }
@@ -2684,10 +2748,10 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       make(platforms, "p", { oneWay: true });
       return { key: key2, ids, x: target.x, y: target.y };
     }
-    remove(targetId) {
-      const entry = this.entries.get(targetId);
+    remove(targetId2) {
+      const entry = this.entries.get(targetId2);
       if (!entry) return;
-      this.entries.delete(targetId);
+      this.entries.delete(targetId2);
       for (const id of entry.ids) {
         try {
           this.controller.removeBody(id, false);
@@ -2734,375 +2798,13 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     return { target, costume };
   }
 
-  // core/src/context-state.js
-  var KEY2 = Symbol.for("gandi.fx.context.v1");
-  var writable = (object3, key2) => {
-    for (let at2 = object3; at2; at2 = Object.getPrototypeOf(at2)) {
-      const d2 = Object.getOwnPropertyDescriptor(at2, key2);
-      if (d2) return "value" in d2 ? d2.writable !== false : Boolean(d2.set);
-    }
-    return Object.isExtensible(object3);
-  };
-  function hostContextProblem(renderer, runtimes = []) {
-    const gl = renderer._gl;
-    if (gl.isContextLost?.()) return "context-lost";
-    for (const a2 of Object.values(renderer._bufferInfo?.attribs || {})) if (a2.buffer && gl.isBuffer && !gl.isBuffer(a2.buffer)) return "host-geometry";
-    for (const cache2 of Object.values(renderer._shaderManager?._shaderCache || {})) for (const shader of cache2 || []) if (shader?.program && gl.isProgram && !gl.isProgram(shader.program)) return "host-shader";
-    for (const key2 of ["fbo", "_pickBufferInfo", "_queryBufferInfo"]) {
-      const fb = renderer[key2]?.framebuffer;
-      if (fb && gl.isFramebuffer && !gl.isFramebuffer(fb)) return "host-framebuffer";
-    }
-    for (const effect of renderer._gandiShaderManager?.effectors?.values() || []) {
-      const p = effect._program?.program;
-      if (p && gl.isProgram && !gl.isProgram(p)) return "host-postprocessing";
-    }
-    for (const runtime of runtimes) for (const target of runtime.targets || []) for (const costume of target.getCostumes?.() || []) {
-      const skin = renderer._allSkins?.[costume.skinId];
-      if (!skin) continue;
-      if (skin._texture && gl.isTexture && !gl.isTexture(skin._texture)) return "host-costume";
-      for (const texture of skin._scaledMIPs || []) if (texture && gl.isTexture && !gl.isTexture(texture)) return "host-costume";
-    }
-    return "";
-  }
-  function getContextState(renderer) {
-    const gl = renderer?._gl, canvas = gl?.canvas;
-    if (!canvas?.addEventListener) return null;
-    if (renderer[KEY2]) return renderer[KEY2];
-    const owners = /* @__PURE__ */ new Set(), rebuilt = /* @__PURE__ */ new Set();
-    let timer = null, notice = null, listening = false, generation = 0;
-    const state3 = {
-      version: 1,
-      phase: "ready",
-      reason: "",
-      losses: 0,
-      drawGuard: false,
-      samplingGuard: false,
-      get blocked() {
-        return owners.size > 0 && this.phase !== "ready" && this.phase !== "rebuilding";
-      },
-      get canUpload() {
-        return !gl.isContextLost?.() && (!owners.size || this.phase === "ready" || this.phase === "rebuilding");
-      },
-      inspect() {
-        return { phase: this.phase, reason: this.reason, losses: this.losses, blocked: this.blocked, drawGuard: this.drawGuard, samplingGuard: this.samplingGuard };
-      },
-      retry() {
-        if (!owners.size || this.phase === "ready" || gl.isContextLost?.()) return;
-        clearTimeout(timer);
-        this.phase = "waiting-host";
-        publish();
-        probe(++generation, Date.now() + 2e3);
-      },
-      subscribe(owner) {
-        const reattached = !listening;
-        owners.add(owner);
-        if (!listening) {
-          canvas.addEventListener("webglcontextlost", lost);
-          canvas.addEventListener("webglcontextrestored", restored);
-          listening = true;
-        }
-        installGuard("draw", "drawGuard");
-        installGuard("_drawThese", "samplingGuard");
-        if (gl.isContextLost?.()) {
-          this.phase = "lost";
-          call(owner, "lost");
-          publish();
-        } else if (this.phase === "needs-refresh" || reattached && this.phase !== "ready") this.retry();
-        else if (this.phase !== "ready") call(owner, "changed");
-        return () => {
-          owners.delete(owner);
-          rebuilt.delete(owner);
-          if (!owners.size) {
-            generation++;
-            clearTimeout(timer);
-            timer = null;
-            canvas.removeEventListener("webglcontextlost", lost);
-            canvas.removeEventListener("webglcontextrestored", restored);
-            listening = false;
-            notice?.remove();
-            notice = null;
-          }
-        };
-      }
-    };
-    const installGuard = (method, field) => {
-      if (state3[field] || typeof renderer[method] !== "function" || !writable(renderer, method)) return;
-      const original = renderer[method];
-      renderer[method] = function(...args) {
-        if (state3.blocked) return;
-        return original.apply(this, args);
-      };
-      state3[field] = true;
-      if (method === "_drawThese") {
-        state3.samplingOriginal = original;
-        state3.samplingWrapper = renderer[method];
-      }
-    };
-    const call = (owner, method) => {
-      try {
-        owner[method]?.(state3);
-      } catch (error) {
-        state3.reason = String(error?.message || error).slice(0, 500);
-        return false;
-      }
-      return true;
-    };
-    const publish = () => {
-      for (const owner of owners) call(owner, "changed");
-      if (typeof document === "undefined") return;
-      if (state3.phase === "ready" || !owners.size) {
-        notice?.remove();
-        notice = null;
-        return;
-      }
-      const rect = canvas.getBoundingClientRect?.();
-      if (!rect?.width || !rect.height) return;
-      if (!notice) {
-        notice = document.createElement("div");
-        notice.dataset.gandiFxContext = "";
-        notice.setAttribute("role", "status");
-        Object.assign(notice.style, { position: "fixed", zIndex: "2147483100", background: "#1b1e24", color: "#e6e8ee", border: "1px solid #f0a43c", borderRadius: "6px", padding: "8px", font: '12px "Microsoft YaHei",sans-serif', boxSizing: "border-box" });
-        document.body.append(notice);
-      }
-      notice.style.left = `${Math.max(0, rect.left + 8)}px`;
-      notice.style.top = `${Math.max(0, rect.top + 8)}px`;
-      notice.style.maxWidth = `${Math.max(160, Math.min(420, rect.width - 16))}px`;
-      notice.textContent = state3.phase === "lost" ? "GPU \u8FDE\u63A5\u5DF2\u4E2D\u65AD\uFF0C\u6B63\u5728\u7B49\u5F85\u6062\u590D\u3002" : state3.phase === "waiting-host" || state3.phase === "rebuilding" ? "\u6B63\u5728\u7B49\u5F85\u821E\u53F0\u8D44\u6E90\u6062\u590D\u3002" : "\u821E\u53F0\u8D44\u6E90\u672A\u80FD\u6062\u590D\u3002\u8BF7\u5148\u4FDD\u5B58\u4F5C\u54C1\uFF0C\u518D\u5237\u65B0\u9875\u9762\u3002";
-      if (state3.phase === "needs-refresh") {
-        const retry = document.createElement("button");
-        retry.textContent = "\u91CD\u8BD5\u6062\u590D";
-        Object.assign(retry.style, { marginLeft: "8px", padding: "4px 8px", background: "#303640", color: "inherit", border: "1px solid #596173", borderRadius: "4px", cursor: "pointer", font: "inherit" });
-        retry.onclick = () => state3.retry();
-        notice.append(retry);
-      }
-    };
-    const lost = (event) => {
-      event.preventDefault();
-      generation++;
-      clearTimeout(timer);
-      timer = null;
-      rebuilt.clear();
-      state3.losses++;
-      state3.phase = "lost";
-      state3.reason = "context-lost";
-      for (const owner of [...owners]) if (owners.has(owner)) call(owner, "lost");
-      publish();
-    };
-    const probe = (token, deadline) => {
-      if (token !== generation || !owners.size) return;
-      try {
-        state3.reason = hostContextProblem(renderer, new Set([...owners].map((owner) => owner.runtime).filter(Boolean)));
-      } catch {
-        state3.reason = "host-inspection-unavailable";
-      }
-      if (state3.reason) {
-        if (Date.now() < deadline) {
-          timer = setTimeout(() => probe(token, deadline), 50);
-          return;
-        }
-        state3.phase = "needs-refresh";
-        publish();
-        return;
-      }
-      state3.phase = "rebuilding";
-      let ok = true;
-      for (const owner of [...owners].sort((a2, b2) => (a2.priority || 0) - (b2.priority || 0))) if (owners.has(owner) && !rebuilt.has(owner)) {
-        if (call(owner, "restored")) rebuilt.add(owner);
-        else ok = false;
-      }
-      state3.phase = ok ? "ready" : "needs-refresh";
-      if (ok) state3.reason = "";
-      publish();
-      renderer.dirty = true;
-    };
-    const restored = () => {
-      state3.phase = "waiting-host";
-      state3.reason = "";
-      publish();
-      const token = ++generation;
-      timer = setTimeout(() => probe(token, Date.now() + 2e3), 0);
-    };
-    Object.defineProperty(renderer, KEY2, { value: state3 });
-    return state3;
-  }
-  function watchContext(runtime, owner) {
-    const state3 = getContextState(runtime?.renderer);
-    return { state: state3, release: state3?.subscribe({ ...owner, runtime }) || (() => {
-    }) };
-  }
-
-  // core/src/gl-state.js
-  var SHADOW = Symbol.for("gandi.fx.glShadow.v1");
-  function glShadow(gl) {
-    let entry = gl[SHADOW];
-    if (!entry) {
-      entry = { state: null };
-      Object.defineProperty(gl, SHADOW, { value: entry });
-      const hook = (name2, note) => {
-        const original = gl[name2];
-        if (typeof original !== "function") return;
-        gl[name2] = function(...args) {
-          if (entry.state) note(entry.state, ...args);
-          return original.apply(this, args);
-        };
-      };
-      hook("blendFunc", (s2, src, dst) => Object.assign(s2, { srcRGB: src, dstRGB: dst, srcAlpha: src, dstAlpha: dst }));
-      hook("blendFuncSeparate", (s2, srcRGB, dstRGB, srcAlpha, dstAlpha) => Object.assign(s2, { srcRGB, dstRGB, srcAlpha, dstAlpha }));
-      hook("blendEquation", (s2, eq) => Object.assign(s2, { eqRGB: eq, eqAlpha: eq }));
-      hook("blendEquationSeparate", (s2, eqRGB, eqAlpha) => Object.assign(s2, { eqRGB, eqAlpha }));
-      hook("colorMask", (s2, r, g2, b2, a2) => {
-        s2.mask = [r, g2, b2, a2];
-      });
-      hook("clearColor", (s2, r, g2, b2, a2) => {
-        s2.clear = [r, g2, b2, a2];
-      });
-      gl.canvas?.addEventListener?.("webglcontextlost", () => {
-        entry.state = null;
-      });
-    }
-    if (!entry.state) {
-      const get2 = (p) => gl.getParameter(p);
-      entry.state = {
-        srcRGB: get2(gl.BLEND_SRC_RGB),
-        dstRGB: get2(gl.BLEND_DST_RGB),
-        srcAlpha: get2(gl.BLEND_SRC_ALPHA),
-        dstAlpha: get2(gl.BLEND_DST_ALPHA),
-        eqRGB: get2(gl.BLEND_EQUATION_RGB),
-        eqAlpha: get2(gl.BLEND_EQUATION_ALPHA),
-        mask: get2(gl.COLOR_WRITEMASK),
-        clear: get2(gl.COLOR_CLEAR_VALUE)
-      };
-    }
-    return entry.state;
-  }
-  var FLOAT_CACHE = Symbol.for("gandi.fx.framebufferFloat.v1");
-  function drawFramebufferIsFloat(gl, framebuffer = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)) {
-    if (!framebuffer) return false;
-    let entry = gl[FLOAT_CACHE];
-    if (!entry) {
-      entry = { map: /* @__PURE__ */ new WeakMap() };
-      Object.defineProperty(gl, FLOAT_CACHE, { value: entry });
-      const hook = (name2) => {
-        const original = gl[name2];
-        if (typeof original !== "function") return;
-        gl[name2] = function(...args) {
-          entry.map = /* @__PURE__ */ new WeakMap();
-          return original.apply(this, args);
-        };
-      };
-      for (const name2 of [
-        "framebufferTexture2D",
-        "framebufferRenderbuffer",
-        "framebufferTextureLayer",
-        "deleteFramebuffer",
-        "deleteTexture",
-        "deleteRenderbuffer",
-        "texImage2D",
-        "texStorage2D",
-        "texImage3D",
-        "texStorage3D",
-        "renderbufferStorage",
-        "renderbufferStorageMultisample",
-        "copyTexImage2D"
-      ]) hook(name2);
-      gl.canvas?.addEventListener?.("webglcontextlost", () => {
-        entry.map = /* @__PURE__ */ new WeakMap();
-      });
-    }
-    let value = entry.map.get(framebuffer);
-    if (value === void 0) {
-      value = gl.getFramebufferAttachmentParameter(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE) === gl.FLOAT;
-      entry.map.set(framebuffer, value);
-    }
-    return value;
-  }
-  function withGLState(gl, callback, scope) {
-    if (scope?.gl === gl && scope.active && typeof scope.restore === "function") {
-      try {
-        return callback(scope);
-      } finally {
-        scope.restore();
-      }
-    }
-    const get2 = (p) => gl.getParameter(p), active = get2(gl.ACTIVE_TEXTURE), textures = [], samplers = [], shadow = glShadow(gl);
-    for (let i = 0; i < 2; i++) {
-      gl.activeTexture(gl.TEXTURE0 + i);
-      textures.push(get2(gl.TEXTURE_BINDING_2D));
-      samplers.push(gl.bindSampler ? get2(gl.SAMPLER_BINDING) : null);
-    }
-    gl.activeTexture(active);
-    const state3 = {
-      program: get2(gl.CURRENT_PROGRAM),
-      vao: gl.bindVertexArray ? get2(gl.VERTEX_ARRAY_BINDING) : null,
-      buffer: get2(gl.ARRAY_BUFFER_BINDING),
-      unpackPremultiply: get2(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL),
-      unpackFlip: get2(gl.UNPACK_FLIP_Y_WEBGL),
-      srcRGB: shadow.srcRGB,
-      dstRGB: shadow.dstRGB,
-      srcAlpha: shadow.srcAlpha,
-      dstAlpha: shadow.dstAlpha,
-      eqRGB: shadow.eqRGB,
-      eqAlpha: shadow.eqAlpha,
-      mask: shadow.mask,
-      flags: [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.STENCIL_TEST].map((p) => [p, gl.isEnabled(p)])
-    };
-    const restore = () => {
-      gl.useProgram(state3.program);
-      gl.bindVertexArray?.(state3.vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, state3.buffer);
-      gl.blendFuncSeparate(state3.srcRGB, state3.dstRGB, state3.srcAlpha, state3.dstAlpha);
-      gl.blendEquationSeparate(state3.eqRGB, state3.eqAlpha);
-      gl.colorMask(...state3.mask);
-      for (const [flag2, enabled] of state3.flags) gl[enabled ? "enable" : "disable"](flag2);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, state3.unpackPremultiply);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, state3.unpackFlip);
-      for (let i = 0; i < 2; i++) {
-        gl.activeTexture(gl.TEXTURE0 + i);
-        gl.bindTexture(gl.TEXTURE_2D, textures[i]);
-        gl.bindSampler?.(i, samplers[i]);
-      }
-      gl.activeTexture(active);
-    };
-    const owned = { gl, active: true, restore };
-    try {
-      return callback(owned);
-    } finally {
-      owned.active = false;
-      restore();
-    }
-  }
-  function createProgram(gl, vertex2, fragment3) {
-    const shaders = [];
-    let program;
-    try {
-      for (const [kind, source] of [[gl.VERTEX_SHADER, vertex2], [gl.FRAGMENT_SHADER, fragment3]]) {
-        const shader = gl.createShader(kind);
-        shaders.push(shader);
-        gl.shaderSource(shader, source);
-        gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
-      }
-      program = gl.createProgram();
-      for (const shader of shaders) gl.attachShader(program, shader);
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-      return program;
-    } catch (error) {
-      if (program) gl.deleteProgram(program);
-      throw error;
-    } finally {
-      for (const shader of shaders) gl.deleteShader(shader);
-    }
-  }
-
   // core/src/image-resources.js
   function getImageResources(runtime) {
     const registry = getRegistry(runtime);
     if (registry.imageResources?.version >= 4) return registry.imageResources;
-    const renderer = runtime.renderer, entries = /* @__PURE__ */ new Map(), identities = /* @__PURE__ */ new WeakMap(), graphics = getContextState(renderer);
-    let serial = 0, binding = null;
-    let maximumTextureSize = renderer._gl.getParameter?.(renderer._gl.MAX_TEXTURE_SIZE) || 4096;
-    const identity2 = (value) => {
+    const renderer = runtime.renderer, entries = /* @__PURE__ */ new Map(), identities = /* @__PURE__ */ new WeakMap();
+    let serial = 0;
+    const identity = (value) => {
       if (!value || typeof value !== "object") return String(value);
       if (!identities.has(value)) identities.set(value, ++serial);
       return identities.get(value);
@@ -3112,41 +2814,18 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       if (source.startsWith("costume:") || source.startsWith("costume-ref:")) {
         const { costume } = resolveCostume(runtime, source, target);
         if (!costume?.asset) throw Error("\u627E\u4E0D\u5230\u6307\u5B9A\u9020\u578B\u56FE\u7247");
-        return { key: `costume:${costume.assetId}:${identity2(costume.asset)}`, url: () => costume.asset.encodeDataURI() };
+        return { key: `costume:${costume.assetId}:${identity(costume.asset)}`, url: () => costume.asset.encodeDataURI() };
       }
       const vm = runtime.extensionManager?.vm, file = vm?.getGandiAssetsFileList?.().find((f) => f.fullName === source), asset = file && vm.getGandiAssetById(file.id)?.asset;
       if (!asset?.data) throw Error("\u56FE\u7247\u5FC5\u987B\u662F Data URL\u3001\u56FE\u7247\u7F51\u5740\u3001\u4F5C\u54C1\u6587\u4EF6\u6216 costume:\u9020\u578B\u540D");
       const mime = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", svg: "image/svg+xml" }[source.split(".").at(-1).toLowerCase()];
       if (!mime) throw Error("\u8D44\u6E90\u4E0D\u662F\u652F\u6301\u7684\u56FE\u7247\u683C\u5F0F");
-      return { key: `file:${file.id}:${identity2(asset.data)}`, revoke: true, url: () => URL.createObjectURL(new Blob([asset.data], { type: mime })) };
+      return { key: `file:${file.id}:${identity(asset.data)}`, revoke: true, url: () => URL.createObjectURL(new Blob([asset.data], { type: mime })) };
     };
     const upload = (resource) => {
-      if (graphics && !graphics.canUpload) return false;
-      return withGLState(renderer._gl, () => {
-        const gl = renderer._gl, unpack = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL), flip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
-        try {
-          gl.activeTexture(gl.TEXTURE0);
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-          const existing = renderer._allSkins[resource.skinId];
-          if (existing) {
-            if (!gl.isTexture(existing._texture)) existing._texture = null;
-            renderer.updateBitmapSkin(resource.skinId, resource.pixels, 1);
-          } else resource.skinId = renderer.createBitmapSkin(resource.pixels, 1);
-          gl.bindTexture(gl.TEXTURE_2D, renderer._allSkins[resource.skinId].getTexture([100, 100]));
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          return true;
-        } finally {
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, unpack);
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip);
-        }
-      });
-    };
-    const restore = () => {
-      maximumTextureSize = renderer._gl.getParameter(renderer._gl.MAX_TEXTURE_SIZE) || maximumTextureSize;
-      for (const resource of entries.values()) if (resource.pixels && resource.refs) resource.ready = upload(resource);
-      runtime.requestRedraw?.();
-      renderer.dirty = true;
+      if (renderer._allSkins[resource.skinId]) renderer.updateBitmapSkin(resource.skinId, resource.pixels, 1);
+      else resource.skinId = renderer.createBitmapSkin(resource.pixels, 1);
+      return true;
     };
     const manager = {
       version: 4,
@@ -3163,9 +2842,6 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       acquire(source, target) {
         const descriptor2 = describe(source, target);
         let resource = entries.get(descriptor2.key);
-        if (!binding) binding = watchContext(runtime, { priority: 10, lost: () => {
-          for (const resource2 of entries.values()) resource2.ready = false;
-        }, restored: restore });
         if (resource) {
           resource.refs++;
           return resource;
@@ -3198,7 +2874,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
           image.onload = () => {
             try {
               if (!resource.refs) return fail("\u56FE\u7247\u8D44\u6E90\u5DF2\u91CA\u653E");
-              const limit = Math.min(4096, maximumTextureSize), scale = Math.min(1, limit / Math.max(image.naturalWidth, image.naturalHeight));
+              const scale = Math.min(1, 4096 / Math.max(image.naturalWidth, image.naturalHeight));
               resource.width = Math.max(1, Math.round(image.naturalWidth * scale));
               resource.height = Math.max(1, Math.round(image.naturalHeight * scale));
               const limits = registry.getProviders("particles").map((p) => p.state?.quality?.textureMiB ?? 256), maximumMiB = limits.length ? Math.min(...limits) : 256;
@@ -3239,16 +2915,9 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
           resource.ready = false;
           resource.pixels = null;
         }
-        if (!entries.size && binding) {
-          binding.release();
-          binding = null;
-        }
-      },
-      texture(resource) {
-        return resource?.ready ? renderer._allSkins[resource.skinId]?.getTexture([100, 100]) || null : null;
       },
       inspect() {
-        return [...entries.values()].map(({ id, refs, ready, error, width, height, skinId, pixels }) => ({ id, refs, ready, error, width, height, gpuBytes: skinId !== null ? width * height * 4 : 0, pixelBytes: pixels?.data?.byteLength || 0 }));
+        return [...entries.values()].map(({ id, refs, ready, error, width, height: height2, skinId, pixels }) => ({ id, refs, ready, error, width, height: height2, gpuBytes: skinId !== null ? width * height2 * 4 : 0, pixelBytes: pixels?.data?.byteLength || 0 }));
       }
     };
     registry.imageResources = manager;
@@ -3259,7 +2928,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
   var ID = "gandiPhysics";
 
   // physics/src/target-reference.js
-  var KEY3 = ID;
+  var KEY2 = ID;
   var issued = /* @__PURE__ */ new WeakMap();
   var valid = (id) => typeof id === "string" && /^[A-Za-z0-9:_-]{1,128}$/.test(id);
   function normalizePersistentId(id) {
@@ -3268,7 +2937,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     return id;
   }
   var storedPersistentId = (target) => {
-    const id = target?.extensionStorage?.[KEY3]?.targetRef;
+    const id = target?.extensionStorage?.[KEY2]?.targetRef;
     return valid(id) ? id : "";
   };
   var targetPersistentId = (target) => target && issued.get(target) || storedPersistentId(target);
@@ -7286,17 +6955,17 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       if (lengthSqrVec2(d2) < EPSILON * EPSILON) {
         break;
       }
-      var vertex2 = vertices[simplex.m_count];
-      vertex2.indexA = proxyA.getSupport(derotVec2(temp$5, xfA2.q, scaleVec2(temp$5, -1, d2)));
-      transformVec2(vertex2.wA, xfA2, proxyA.getVertex(vertex2.indexA));
-      vertex2.indexB = proxyB.getSupport(derotVec2(temp$5, xfB2.q, d2));
-      transformVec2(vertex2.wB, xfB2, proxyB.getVertex(vertex2.indexB));
-      subVec2(vertex2.w, vertex2.wB, vertex2.wA);
+      var vertex = vertices[simplex.m_count];
+      vertex.indexA = proxyA.getSupport(derotVec2(temp$5, xfA2.q, scaleVec2(temp$5, -1, d2)));
+      transformVec2(vertex.wA, xfA2, proxyA.getVertex(vertex.indexA));
+      vertex.indexB = proxyB.getSupport(derotVec2(temp$5, xfB2.q, d2));
+      transformVec2(vertex.wB, xfB2, proxyB.getVertex(vertex.indexB));
+      subVec2(vertex.w, vertex.wB, vertex.wA);
       ++iter;
       ++stats.gjkIters;
       var duplicate = false;
       for (var i = 0; i < saveCount; ++i) {
-        if (vertex2.indexA === saveA[i] && vertex2.indexB === saveB[i]) {
+        if (vertex.indexA === saveA[i] && vertex.indexB === saveB[i]) {
           duplicate = true;
           break;
         }
@@ -7785,13 +7454,13 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
         n2.setMul(-1, v3);
         simplex2.m_count = 0;
       }
-      var vertex2 = vertices[simplex2.m_count];
-      vertex2.indexA = indexB;
-      vertex2.wA = Vec2.combine(1, wB, lambda, r);
-      vertex2.indexB = indexA;
-      vertex2.wB = wA;
-      vertex2.w = Vec2.sub(vertex2.wB, vertex2.wA);
-      vertex2.a = 1;
+      var vertex = vertices[simplex2.m_count];
+      vertex.indexA = indexB;
+      vertex.wA = Vec2.combine(1, wB, lambda, r);
+      vertex.indexB = indexA;
+      vertex.wB = wA;
+      vertex.w = Vec2.sub(vertex.wB, vertex.wA);
+      vertex.a = 1;
       simplex2.m_count += 1;
       switch (simplex2.m_count) {
         case 1:
@@ -8340,7 +8009,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       };
       Solver2.prototype.solveIsland = function(step) {
         var world = this.m_world;
-        var gravity = world.m_gravity;
+        var gravity2 = world.m_gravity;
         var allowSleep = world.m_allowSleep;
         var h = step.dt;
         for (var i = 0; i < this.m_bodies.length; ++i) {
@@ -8352,7 +8021,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
           copyVec2(body.m_sweep.c0, body.m_sweep.c);
           body.m_sweep.a0 = body.m_sweep.a;
           if (body.isDynamic()) {
-            plusScaleVec2(v, h * body.m_gravityScale, gravity);
+            plusScaleVec2(v, h * body.m_gravityScale, gravity2);
             plusScaleVec2(v, h * body.m_invMass, body.m_force);
             w += h * body.m_invI * body.m_torque;
             scaleVec2(v, 1 / (1 + h * body.m_linearDamping), v);
@@ -10086,8 +9755,8 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       World2.prototype.getContactCount = function() {
         return this.m_contactCount;
       };
-      World2.prototype.setGravity = function(gravity) {
-        this.m_gravity.set(gravity);
+      World2.prototype.setGravity = function(gravity2) {
+        this.m_gravity.set(gravity2);
       };
       World2.prototype.getGravity = function() {
         return this.m_gravity;
@@ -16001,10 +15670,10 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     const area2 = Math.abs(signedArea2(convexHull(all))), cx = all.reduce((s2, p) => s2 + p[0], 0) / all.length, cy = all.reduce((s2, p) => s2 + p[1], 0) / all.length;
     return [{ kind: "circle", center: [cx, cy], radius: Math.max(WELD, Math.sqrt(area2 / Math.PI)) }];
   }
-  function alphaContours({ data: data2, width, height }, threshold = 0.1, precision = 0) {
+  function alphaContours({ data: data2, width, height: height2 }, threshold = 0.1, precision = 0) {
     const limit = threshold * 255, W = width + 1;
-    const solid2 = new Uint8Array((width + 2) * (height + 2)), S = width + 2;
-    for (let y = 0; y < height; y++)
+    const solid2 = new Uint8Array((width + 2) * (height2 + 2)), S = width + 2;
+    for (let y = 0; y < height2; y++)
       for (let x2 = 0; x2 < width; x2++) if (data2[(y * width + x2) * 4 + 3] > limit) solid2[(y + 1) * S + x2 + 1] = 1;
     const at2 = (x2, y) => solid2[(y + 1) * S + x2 + 1];
     const ex = [], ey = [], edir = [], used = [], head = /* @__PURE__ */ new Map(), next = [];
@@ -16018,7 +15687,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       head.set(k, id);
     };
     const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
-    for (let y = 0; y < height; y++)
+    for (let y = 0; y < height2; y++)
       for (let x2 = 0; x2 < width; x2++)
         if (at2(x2, y)) {
           if (!at2(x2, y - 1)) add2(x2, y, 0);
@@ -16173,22 +15842,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
   }
 
   // physics/src/shape-cache.js
-  var skinReady = (skin) => new Promise((resolve) => {
-    let timer = null;
-    const done = () => {
-      clearTimeout(timer);
-      skin.off?.("WasAltered", check);
-      resolve();
-    };
-    const check = () => {
-      skin.updateSilhouette?.();
-      if (skin._silhouette?._colorData) done();
-    };
-    if (typeof skin.on !== "function") return resolve();
-    skin.on("WasAltered", check);
-    timer = setTimeout(done, 1e4);
-    check();
-  });
+  var SHARPNESS = 1;
   var ShapeCache = class {
     constructor(runtime) {
       this.runtime = runtime;
@@ -16242,13 +15896,11 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       const promise = (async () => {
         let pixels, resource, images;
         try {
-          skin?.updateSilhouette?.();
-          if (!costume.asset && skin && !skin._silhouette?._colorData) await skinReady(skin);
+          const { renderer } = this.runtime;
+          if (skin?.pending) await skin.whenReady(0);
           if (this.disposed) throw Error("\u78B0\u649E\u8F6E\u5ED3\u8BF7\u6C42\u5DF2\u53D6\u6D88");
-          const silhouette = skin?._silhouette;
-          if (silhouette?._colorData && silhouette._width > 0)
-            pixels = { data: silhouette._colorData, width: silhouette._width, height: silhouette._height };
-          else {
+          pixels = skin && renderer.pictureOf(costume.skinId, SHARPNESS);
+          if (!pixels) {
             images = getImageResources(this.runtime);
             resource = images.acquire(shape.source || "costume:current", target);
             const result2 = await resource.promise;
@@ -16601,18 +16253,18 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       }
       const key2 = resolution + ":" + fixtures.map((f) => record.fixtures.indexOf(f)).join(",");
       if (variants.values.has(key2)) return variants.values.get(key2);
-      const identity2 = new Transform({ x: 0, y: 0 }, 0), box = new AABB(), bounds = [Infinity, -Infinity, Infinity, -Infinity];
+      const identity = new Transform({ x: 0, y: 0 }, 0), box = new AABB(), bounds = [Infinity, -Infinity, Infinity, -Infinity];
       for (const f of fixtures) {
-        f.getShape().computeAABB(box, identity2, 0);
+        f.getShape().computeAABB(box, identity, 0);
         bounds[0] = Math.min(bounds[0], box.lowerBound.x * UNIT_SCALE);
         bounds[1] = Math.max(bounds[1], box.upperBound.x * UNIT_SCALE);
         bounds[2] = Math.min(bounds[2], box.lowerBound.y * UNIT_SCALE);
         bounds[3] = Math.max(bounds[3], box.upperBound.y * UNIT_SCALE);
       }
       if (!fixtures.length) return null;
-      const width = bounds[1] - bounds[0], height = bounds[3] - bounds[2], scale = Math.max(width, height) / resolution;
+      const width = bounds[1] - bounds[0], height2 = bounds[3] - bounds[2], scale = Math.max(width, height2) / resolution;
       if (!(scale > 0)) return null;
-      const nx = Math.max(2, Math.ceil(width / scale)), ny = Math.max(2, Math.ceil(height / scale)), cols = nx + 2, rows = ny + 2, dx = width / nx, dy = height / ny, mask = new Uint8Array(cols * rows), inside2 = [], boundary = /* @__PURE__ */ new Set();
+      const nx = Math.max(2, Math.ceil(width / scale)), ny = Math.max(2, Math.ceil(height2 / scale)), cols = nx + 2, rows = ny + 2, dx = width / nx, dy = height2 / ny, mask = new Uint8Array(cols * rows), inside2 = [], boundary = /* @__PURE__ */ new Set();
       budget?.consume(nx * ny * fixtures.length);
       const x0 = bounds[0] - dx * 0.5, y0 = bounds[2] - dy * 0.5;
       for (let y = 1; y <= ny; y++)
@@ -16621,7 +16273,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
             x: (x0 + x2 * dx) / UNIT_SCALE,
             y: (y0 + y * dy) / UNIT_SCALE
           };
-          if (fixtures.some((f) => f.getShape().testPoint(identity2, point2))) {
+          if (fixtures.some((f) => f.getShape().testPoint(identity, point2))) {
             const i = y * cols + x2;
             mask[i] = 1;
             inside2.push(i);
@@ -17276,9 +16928,9 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     let best = circleTime(x2 - ax, y - ay, dx, dy, r, speed2);
     if (!length2) return best;
     best = Math.min(best, circleTime(x2 - bx, y - by, dx, dy, r, speed2));
-    const length = Math.sqrt(length2), height = ((x2 - ax) * -ey + (y - ay) * ex) / length, rate = (dx * -ey + dy * ex) / length;
+    const length = Math.sqrt(length2), height2 = ((x2 - ax) * -ey + (y - ay) * ex) / length, rate = (dx * -ey + dy * ex) / length;
     if (rate) {
-      const side = rate < 0 ? 1 : -1, t = (side * r - height) / rate;
+      const side = rate < 0 ? 1 : -1, t = (side * r - height2) / rate;
       if (t >= 0 && t <= 1 && t < best) {
         const along = ((x2 + dx * t - ax) * ex + (y + dy * t - ay) * ey) / length2;
         if (along >= 0 && along <= 1) best = t;
@@ -19428,11 +19080,11 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       triangles: []
     };
   }
-  function gridMesh({ x: x2 = 0, y = 0, width = 100, height = 100, columns = 8, rows = 8 } = {}) {
+  function gridMesh({ x: x2 = 0, y = 0, width = 100, height: height2 = 100, columns = 8, rows = 8 } = {}) {
     finite4(x2, "grid x");
     finite4(y, "grid y");
     finite4(width, "grid width", 1e-3);
-    finite4(height, "grid height", 1e-3);
+    finite4(height2, "grid height", 1e-3);
     integer(columns, "grid columns", 1, 128);
     integer(rows, "grid rows", 1, 128);
     if ((columns + 1) * (rows + 1) > SOFT_LIMITS.nodes) throw Error("\u8F6F\u4F53\u7F51\u683C\u8282\u70B9\u8D85\u51FA\u9884\u7B97");
@@ -19441,7 +19093,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       for (let col = 0; col <= columns; col++) {
         nodes.push({
           x: x2 - width / 2 + width * col / columns,
-          y: y + height / 2 - height * row / rows,
+          y: y + height2 / 2 - height2 * row / rows,
           uv: [col / columns, row / rows]
         });
         if (col < columns && row < rows) {
@@ -19977,917 +19629,212 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     }
   };
 
-  // core/src/draw-bridge.js
-  var BRIDGE = Symbol.for("gandi.fx.draw.v1");
-  var replaceable = (object3, key2) => {
-    for (let at2 = object3; at2; at2 = Object.getPrototypeOf(at2)) {
-      const d2 = Object.getOwnPropertyDescriptor(at2, key2);
-      if (d2) return "value" in d2 ? d2.writable !== false : Boolean(d2.set);
-    }
-    return Object.isExtensible(object3);
+  // physics/src/liquid-surface.js
+  var PARAMS = {
+    color: "vec4",
+    smoothness: "float",
+    scale: "float",
+    unit: "float",
+    corner: "vec2",
+    across: "vec2",
+    down: "vec2",
+    hasPicture: "float",
+    glow: "float",
+    picture: "sampler2D"
   };
-  var addNativeDraw = (bridge, renderer) => {
-    bridge.interceptSupported ??= true;
-    bridge.drawOriginal ||= (ids, mode, projection, opts) => {
-      const saved = [];
-      for (const id of ids) {
-        const draw = bridge.entries.get(id);
-        if (draw) {
-          saved.push([id, draw]);
-          bridge.entries.delete(id);
-        }
-      }
-      try {
-        return renderer._drawThese(ids, mode, projection, opts);
-      } finally {
-        for (const [id, draw] of saved) if (!bridge.entries.has(id)) bridge.entries.set(id, draw);
-      }
-    };
-    return bridge;
-  };
-  function getDrawBridge(renderer) {
-    if (renderer[BRIDGE]) return addNativeDraw(renderer[BRIDGE], renderer);
-    const entries = /* @__PURE__ */ new Map(), beforeDraw = /* @__PURE__ */ new Set(), afterDraw = /* @__PURE__ */ new Map(), layouts = /* @__PURE__ */ new Set();
-    const original = renderer._drawThese, originalDraw = renderer.draw;
-    if (typeof originalDraw !== "function" || !replaceable(renderer, "draw")) throw new Error("\u5BBF\u4E3B\u672A\u63D0\u4F9B\u53EF\u7528\u7684\u7ED8\u5236\u8C03\u5EA6\u5165\u53E3");
-    const bridge = {
-      entries,
-      depth: 0,
-      beforeDraw,
-      layoutSupported: false,
-      interceptSupported: typeof original === "function" && replaceable(renderer, "_drawThese"),
-      register(id, draw) {
-        entries.set(id, draw);
-        return () => {
-          if (entries.get(id) === draw) entries.delete(id);
-        };
-      },
-      before(callback) {
-        beforeDraw.add(callback);
-        return () => beforeDraw.delete(callback);
-      },
-      after(callback, priority = 0) {
-        afterDraw.set(callback, priority);
-        return () => afterDraw.delete(callback);
-      },
-      layout(callback) {
-        layouts.add(callback);
-        return () => layouts.delete(callback);
-      }
-    };
-    let afterOrder = null;
-    const after = bridge.after;
-    bridge.after = (callback, priority = 0) => {
-      afterOrder = null;
-      const off = after(callback, priority);
-      return () => {
-        afterOrder = null;
-        return off();
-      };
-    };
-    const afterList = () => afterOrder || (afterOrder = [...afterDraw].sort((a2, b2) => a2[1] - b2[1]).map(([callback]) => callback));
-    renderer.draw = function(...args) {
-      for (const callback of beforeDraw) callback();
-      bridge.depth++;
-      const redraw = this.dirty || this.peDirty || this.layerManager?.needResort;
-      try {
-        const result = originalDraw.apply(this, args);
-        if (redraw && afterDraw.size) {
-          const list = afterList();
-          for (let i = 0; i < list.length; i++) list[i]();
-        }
-        return result;
-      } finally {
-        bridge.depth--;
-      }
-    };
-    const manager = renderer.layerManager;
-    if (manager && typeof manager.getSortedDrawListAndUpdateSeparators === "function" && typeof manager.refreshShaderSeparators === "function" && replaceable(manager, "getSortedDrawListAndUpdateSeparators") && replaceable(manager, "refreshShaderSeparators")) {
-      bridge.layoutSupported = true;
-      const sorted = manager.getSortedDrawListAndUpdateSeparators, refresh = manager.refreshShaderSeparators;
-      manager.getSortedDrawListAndUpdateSeparators = function(...args) {
-        const list = sorted.apply(this, args);
-        for (const callback of layouts) callback(list);
-        return list;
-      };
-      manager.refreshShaderSeparators = function(list, ...args) {
-        const result = refresh.call(this, list, ...args);
-        for (const callback of layouts) callback(list);
-        return result;
-      };
+  var SHELL = `
+// \u7F51\u683C\u8D34\u7684\u5C31\u662F\u6D53\u5EA6\u56FE
+float fieldAt (vec2 p) { return sampleSource(clamp(p, 0., 1.)).a; }
+vec4 shade (Surface s) {
+    vec2 world = p_corner + p_across * s.uv.x + p_down * s.uv.y;
+    // \u5F80\u4E0A\u63A2\u6C34\u9762\u5728\u591A\u8FDC\uFF1A\u8D8A\u6DF1\u989C\u8272\u8D8A\u6697\u3001\u8D8A\u4E0D\u900F\uFF1B\u7D27\u8D34\u6C34\u9762\u4EAE\u4E00\u6761
+    // \u6BCF\u4E00\u5C42\u6309\u573A\u7684\u503C\u8FDE\u7EED\u5730\u7B97\uFF0C\u4E0D\u662F\u300C\u5230\u4E86\u6CA1\u5230\u300D\uFF1A\u4E0D\u7136\u4E00\u5C42\u4E00\u5C42\u7684\u8272\u5E26\u770B\u5F97\u6E05\u6E05\u695A\u695A
+    float rows = 0.;
+    float still = 1.;
+    for (int i=1; i<=14; i++) {
+        still *= smoothstep(.55, .85, fieldAt(s.uv - vec2(0., p_unit*float(i))));
+        rows += still;
     }
-    if (bridge.interceptSupported) renderer._drawThese = function(drawables, mode, projection, opts = {}) {
-      if (!entries.size) return original.call(this, drawables, mode, projection, opts);
-      const start = Math.max(0, opts.startIndex ?? 0), end = Math.min(drawables.length, opts.endIndex ?? drawables.length);
-      let runOpts = null, customOpts = null;
-      for (let cursor = start; cursor < end; ) {
-        const custom = entries.has(drawables[cursor]), begin = cursor++;
-        while (cursor < end && entries.has(drawables[cursor]) === custom) cursor++;
-        if (!custom) {
-          if (begin === start && cursor === end) {
-            original.call(this, drawables, mode, projection, opts);
-            break;
-          }
-          runOpts ||= Object.assign({}, opts);
-          runOpts.startIndex = begin;
-          runOpts.endIndex = cursor;
-          original.call(this, drawables, mode, projection, runOpts);
-          continue;
-        }
-        const pass = opts.fxPass || (bridge.depth && mode === "default" && drawables === this._drawList && !opts.extraUniforms && !opts.filter ? "color" : null);
-        if (!pass) continue;
-        this._doExitDrawRegion?.();
-        withGLState(this._gl, (scope) => {
-          const options2 = customOpts ||= Object.assign({}, opts);
-          options2.fxGLState = scope;
-          for (let i = begin; i < cursor; i++) {
-            const id = drawables[i];
-            if (opts.filter && !opts.filter(id)) continue;
-            if (!this._allDrawables[id]?.getVisible() && !opts.ignoreVisibility) continue;
-            const draw = entries.get(id);
-            try {
-              if (typeof draw?.batch === "function" && pass === "color" && !opts.filter && i + 1 < cursor && entries.get(drawables[i + 1])?.batch === draw.batch) {
-                const run = [draw.entry];
-                while (i + 1 < cursor) {
-                  const next = drawables[i + 1];
-                  const handler = entries.get(next);
-                  if (handler?.batch !== draw.batch) break;
-                  i++;
-                  if (opts.ignoreVisibility || this._allDrawables[next]?.getVisible()) run.push(handler.entry);
-                }
-                draw.batch(run, projection, options2);
-              } else {
-                draw?.(projection, pass, options2);
-              }
-            } finally {
-              scope.restore();
-              this._regionId = null;
-            }
-          }
-        }, opts.fxGLState);
-      }
-    };
-    bridge.original = original;
-    bridge.wrapper = renderer._drawThese;
-    Object.defineProperty(renderer, BRIDGE, { value: bridge });
-    return addNativeDraw(bridge, renderer);
-  }
-
-  // core/src/script/coordinates.js
-  function screenWorldMatrix(renderer, out = new Float64Array(6)) {
-    const p = renderer?._projection, [w, h] = renderer?._nativeSize || [];
-    if (!p || !(w > 0 && h > 0)) return null;
-    const det = p[0] * p[5] - p[1] * p[4];
-    if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return null;
-    out.set([2 * p[5] / w / det, -2 * p[1] / w / det, -2 * p[4] / h / det, 2 * p[0] / h / det, (p[4] * p[13] - p[5] * p[12]) / det, (p[1] * p[12] - p[0] * p[13]) / det]);
-    return out.every(Number.isFinite) ? out : null;
-  }
-  var cameraSignature = (renderer) => {
-    const p = renderer?._projection;
-    return p ? [p[0], p[1], p[4], p[5], p[12], p[13], ...renderer._nativeSize || []].join(":") : "";
-  };
-  function screenPassProjection(renderer, projection, out) {
-    const p = renderer._projection, [w, h] = renderer._nativeSize;
-    out.fill(0);
-    out[10] = -1;
-    out[15] = 1;
-    if (projection === p || [0, 1, 4, 5, 12, 13].every((i) => projection[i] === p[i])) {
-      out[0] = 2 / w;
-      out[5] = 2 / h;
-      return out;
-    }
-    const m = screenWorldMatrix(renderer);
-    if (!m) return null;
-    out[0] = projection[0] * m[0] + projection[4] * m[1];
-    out[1] = projection[1] * m[0] + projection[5] * m[1];
-    out[4] = projection[0] * m[2] + projection[4] * m[3];
-    out[5] = projection[1] * m[2] + projection[5] * m[3];
-    out[12] = projection[0] * m[4] + projection[4] * m[5] + projection[12];
-    out[13] = projection[1] * m[4] + projection[5] * m[5] + projection[13];
-    return out;
-  }
-
-  // physics/src/point-surface.js
-  var smooth = (a2, b2, x2) => {
-    const t = Math.max(0, Math.min(1, (x2 - a2) / (b2 - a2)));
-    return t * t * (3 - 2 * t);
-  };
-  var fract = (x2) => x2 - Math.floor(x2);
-  var PointSurface = class {
-    constructor(owner, entry) {
-      this.owner = owner;
-      this.entry = entry;
-      this.grid = null;
-      this.bounds = null;
-      this.size = [1, 1];
-      this.builds = 0;
-      this.samples = 0;
-      this.visits = 0;
-      this.color = new Uint8ClampedArray(4);
-      this.tex = new Float64Array(4);
-      this.install();
-    }
-    install() {
-      const { owner, entry } = this, renderer = owner.renderer, drawable = renderer._allDrawables[entry.drawableID], skin = renderer._allSkins[entry.skinId];
-      this.skin = skin;
-      Object.defineProperty(skin, "size", { configurable: true, get: () => this.size });
-      const silhouette = skin._silhouette;
-      silhouette._colorData = null;
-      const sample = (uv, out) => this.sampleUV(uv, out);
-      silhouette.colorAtNearest = sample;
-      silhouette.colorAtLinear = sample;
-      silhouette.isTouchingNearest = (uv) => sample(uv, this.color)[3] > 0;
-      silhouette.isTouchingLinear = silhouette.isTouchingNearest;
-      if (!this.originals) {
-        this.originals = {};
-        for (const method of ["updateCPURenderAttributes", "getFastBounds"]) {
-          const original = drawable[method];
-          this.originals[method] = original;
-          const surface = this;
-          drawable[method] = function(...args) {
-            surface.prepare();
-            return original.apply(this, args);
-          };
-        }
-      }
-      this.key = null;
-    }
-    prepare() {
-      const { owner, entry } = this, system = entry.world.points, group = system.groups.get(entry.group), c2 = group?.config;
-      const screen = entry.world.config.space === "screen", camera = screen ? cameraSignature(owner.renderer) : "";
-      const key2 = system.positionRevision + ":" + (c2?.appearance.radius || 0) + ":" + camera;
-      this.config = c2;
-      this.image = entry.image?.ready ? entry.image.pixels : null;
-      if (c2 && this.colorKey !== c2.appearance.color) {
-        this.colorKey = c2.appearance.color;
-        this.rgb = [1, 3, 5].map((i) => parseInt(this.colorKey.slice(i, i + 2), 16));
-      }
-      this.enabled = !!(c2?.enabled && group.nativeCount && owner.controller.state.enabled && !owner.lost && !owner.context?.state?.blocked);
-      if (!this.enabled) {
-        this.bounds = null;
-        this.key = null;
-        return;
-      }
-      if (this.key === key2 && this.pool === system.pool && this.group === group.index) return;
-      this.pool = system.pool;
-      this.group = group.index;
-      const p = this.pool, radius = c2.appearance.radius;
-      this.grid ||= new PointGrid(p.maximum);
-      if (this.grid.capacity < p.maximum) this.grid = new PointGrid(p.maximum);
-      let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity, count = 0;
-      this.indices?.length >= group.nativeCount || (this.indices = new Uint32Array(Math.max(group.nativeCount, this.indices?.length * 2 || 32)));
-      for (let n2 = 0; n2 < p.count; n2++) {
-        const i = p.alive[n2];
-        if (p.group[i] !== group.index || p.owner[i]) continue;
-        this.indices[count++] = i;
-        left = Math.min(left, p.x[i] - radius);
-        right = Math.max(right, p.x[i] + radius);
-        bottom = Math.min(bottom, p.y[i] - radius);
-        top = Math.max(top, p.y[i] + radius);
-      }
-      this.grid.build({ count, alive: this.indices, x: p.x, y: p.y }, radius);
-      this.toSource = null;
-      if (screen) {
-        const m = screenWorldMatrix(owner.renderer);
-        if (!m) {
-          this.bounds = null;
-          this.key = null;
-          return;
-        }
-        const det = m[0] * m[3] - m[1] * m[2];
-        this.toSource = [
-          m[3] / det,
-          -m[1] / det,
-          -m[2] / det,
-          m[0] / det,
-          (m[2] * m[5] - m[3] * m[4]) / det,
-          (m[1] * m[4] - m[0] * m[5]) / det
-        ];
-        const corners = [
-          [left, bottom],
-          [left, top],
-          [right, bottom],
-          [right, top]
-        ].map(([x2, y]) => [m[0] * x2 + m[2] * y + m[4], m[1] * x2 + m[3] * y + m[5]]);
-        left = Math.min(...corners.map((p2) => p2[0]));
-        right = Math.max(...corners.map((p2) => p2[0]));
-        bottom = Math.min(...corners.map((p2) => p2[1]));
-        top = Math.max(...corners.map((p2) => p2[1]));
-      }
-      this.bounds = { left, right, bottom, top };
-      this.size[0] = right - left;
-      this.size[1] = top - bottom;
-      this.skin._rotationCenter[0] = this.size[0] / 2;
-      this.skin._rotationCenter[1] = this.size[1] / 2;
-      this.skin._silhouette._width = Math.max(1, Math.ceil(this.size[0]));
-      this.skin._silhouette._height = Math.max(1, Math.ceil(this.size[1]));
-      owner.renderer.updateDrawablePosition(entry.drawableID, [(left + right) / 2, (bottom + top) / 2]);
-      owner.renderer.updateDrawableDirectionScale(entry.drawableID, 90, [100, 100]);
-      this.skin.emit("WasAltered");
-      this.key = key2;
-      this.builds++;
-    }
-    sampleUV(uv, out) {
-      const b2 = this.bounds;
-      if (!this.enabled || !b2 || uv[0] < 0 || uv[0] > 1 || uv[1] < 0 || uv[1] > 1) return out.fill(0);
-      return this.sample(b2.left + uv[0] * this.size[0], b2.top - uv[1] * this.size[1], out);
-    }
-    sample(x2, y, out) {
-      out.fill(0);
-      if (!this.enabled || !this.bounds || !Number.isFinite(x2) || !Number.isFinite(y)) return out;
-      const m = this.toSource;
-      if (m) {
-        const sx = m[0] * x2 + m[2] * y + m[4];
-        y = m[1] * x2 + m[3] * y + m[5];
-        x2 = sx;
-      }
-      const a2 = this.config.appearance, p = this.pool, r = a2.radius, rr = r * r;
-      let field = 0, remaining = 1;
-      const texture = this.texture(x2, y), opacity = a2.alpha * texture[3];
-      this.grid.visits = 0;
-      this.grid.each(x2, y, r, (i) => {
-        const dx = p.x[i] - x2, dy = p.y[i] - y, r2 = (dx * dx + dy * dy) / rr;
-        if (r2 >= 1) return;
-        if (a2.mode === "surface") {
-          const v3 = 1 - r2;
-          field += v3 * v3;
-        } else remaining *= 1 - (1 - smooth(0.9, 1, Math.sqrt(r2))) * opacity;
-      });
-      const alpha = a2.mode === "surface" ? smooth(0.7 - a2.smoothness, 0.7 + a2.smoothness, Math.min(1, field)) * opacity : 1 - remaining;
-      for (let k = 0; k < 3; k++) out[k] = this.rgb[k] * texture[k] * alpha;
-      out[3] = 255 * alpha;
-      this.samples++;
-      this.visits += this.grid.visits;
-      return out;
-    }
-    texture(x2, y) {
-      const image = this.image, out = this.tex;
-      if (!image) {
-        out.fill(1);
-        return out;
-      }
-      const { width: w, height: h, data: data2 } = image, scale = this.config.appearance.textureScale;
-      const u = fract(x2 / scale) * w - 0.5, v3 = fract(-y / scale) * h - 0.5, x0 = Math.floor(u), y0 = Math.floor(v3), fx = u - x0, fy = v3 - y0;
-      out.fill(0);
-      for (let j = 0; j < 2; j++)
-        for (let i = 0; i < 2; i++) {
-          const offset2 = (Math.max(0, Math.min(h - 1, y0 + j)) * w + Math.max(0, Math.min(w - 1, x0 + i))) * 4, weight = (i ? fx : 1 - fx) * (j ? fy : 1 - fy), alpha = data2[offset2 + 3] / 255;
-          for (let k = 0; k < 3; k++) out[k] += data2[offset2 + k] / 255 * alpha * weight;
-          out[3] += alpha * weight;
-        }
-      if (out[3] > 0) for (let k = 0; k < 3; k++) out[k] /= out[3];
-      return out;
-    }
-    inspect() {
-      return { builds: this.builds, samples: this.samples, neighborVisits: this.visits };
-    }
-    dispose() {
-      const d2 = this.owner.renderer._allDrawables[this.entry.drawableID];
-      if (d2) for (const [method, original] of Object.entries(this.originals || {})) d2[method] = original;
-      this.grid = null;
-      this.indices = null;
-    }
-  };
-
-  // physics/src/point-renderer.js
-  var VS = `#version 300 es
-precision highp float;
-layout(location=0) in vec2 quad;layout(location=1) in vec3 point;
-uniform mat4 projection;uniform int fullscreen;out vec2 local;out vec2 world;
-void main(){local=quad;world=point.xy+quad*point.z;gl_Position=fullscreen==1?vec4(quad,0,1):projection*vec4(world,0,1);}`;
-  var FS = `#version 300 es
-precision highp float;
-in vec2 local;in vec2 world;out vec4 result;
-uniform sampler2D litShadowed;uniform sampler2D litSunMask;uniform float lit;uniform float sunShadow;uniform vec3 ambient;uniform vec3 sun;
-uniform sampler2D density;uniform sampler2D picture;uniform int hasPicture;uniform int phase;uniform int surface;
-uniform int pass;uniform vec4 material;uniform vec4 color;uniform float glow;uniform float smoothness;uniform float textureScale;uniform vec4 viewport;uniform mat3 inverseProjection;
-void main(){
-    float r2=dot(local,local);float deep=0.,edge=0.;
-    if(phase==0){float field=max(0.,1.-r2);field=field*field;result=vec4(field);return;}
-    vec2 p=world;float alpha;
-    if(surface==1){vec2 uv=(gl_FragCoord.xy-viewport.xy)/viewport.zw;float field=texture(density,uv).r;alpha=smoothstep(.7-smoothness,.7+smoothness,field);p=(inverseProjection*vec3(uv*2.-1.,1.)).xy;
-        // \u5F80\u4E0A\u63A2\u6C34\u9762\u5728\u591A\u8FDC\uFF1A\u8D8A\u6DF1\u989C\u8272\u8D8A\u6697\u3001\u8D8A\u4E0D\u900F\uFF1B\u7D27\u8D34\u6C34\u9762\u4EAE\u4E00\u6761
-        // \u6BCF\u4E00\u5C42\u6309\u573A\u7684\u503C\u8FDE\u7EED\u5730\u7B97\uFF0C\u4E0D\u662F\u300C\u5230\u4E86\u6CA1\u5230\u300D\uFF1A\u4E0D\u7136\u4E00\u5C42\u4E00\u5C42\u7684\u8272\u5E26\u770B\u5F97\u6E05\u6E05\u695A\u695A
-        float unit=4./max(abs(inverseProjection[1][1])*2.,.001),rows=0.,still=1.;
-        for(int i=1;i<=14;i++){still*=smoothstep(.55,.85,texture(density,uv+vec2(0.,unit*float(i))).r);rows+=still;}
-        deep=smoothstep(0.,14.,rows);edge=1.-smoothstep(0.,1.6,rows);}
-    else alpha=1.-smoothstep(.9,1.,sqrt(r2));
-    vec4 tex=hasPicture==1?texture(picture,fract(vec2(p.x,-p.y)/textureScale)):vec4(1.);alpha*=color.a*tex.a;
-    vec3 rgb=color.rgb*(hasPicture==1?tex.rgb/max(tex.a,.00001):vec3(1.));
-    rgb=rgb*mix(1.,.55,deep)+vec3(.35,.45,.5)*edge;alpha=min(1.,alpha*mix(1.,1.25,deep));
-    if(lit>.5&&pass==0){
-        vec2 here=(gl_FragCoord.xy-viewport.xy)/viewport.zw;vec4 kept=texture(litShadowed,here);
-        float lum=dot(kept.rgb,vec3(.2126,.7152,.0722)),seen=1.;
-        if(sunShadow>.5){vec4 h=clamp(texture(litSunMask,here),0.,1.);seen=(1.-h.r)*(1.-h.b)*(1.-h.g);}
-        rgb*=ambient+sun*seen+kept.rgb*clamp(kept.a/max(lum,1e-4),0.,1.);
-    }
-    if(pass==1)result=material*alpha;else if(pass==2)result=vec4(rgb*glow*alpha,alpha);else if(pass==3)result=vec4(vec3(.5,.5,1.)*alpha,alpha);else result=vec4(rgb*alpha,alpha);
+    float deep = smoothstep(0., 14., rows);
+    float edge = 1. - smoothstep(0., 1.6, rows);
+    vec4 tex = p_hasPicture > .5 ? texture(p_picture, fract(vec2(world.x, -world.y)/p_scale)) : vec4(1.);
+    float alpha = smoothstep(.7-p_smoothness, .7+p_smoothness, fieldAt(s.uv)) * p_color.a * tex.a;
+    vec3 rgb = p_color.rgb * tex.rgb * mix(1., .55, deep) + vec3(.35, .45, .5)*edge;
+    alpha = min(1., alpha*mix(1., 1.25, deep));
+    return vec4(rgb*(lightHere() + p_glow)*alpha, alpha);
 }`;
   var rgb = (value) => [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16) / 255);
-  var PointRenderer = class {
+  var LiquidSurface = class {
     constructor(controller) {
       this.controller = controller;
-      this.runtime = controller.runtime;
-      this.registry = controller.registry;
-      this.renderer = this.runtime.renderer;
-      this.gl = this.renderer?._gl;
+      this.renderer = controller.runtime.renderer;
+      this.images = getImageResources(controller.runtime);
       this.entries = /* @__PURE__ */ new Map();
       this.error = "";
-      this.drawCalls = 0;
       this.uploads = 0;
-      this.surfacePasses = 0;
-      if (!this.gl || !this.gl.drawArraysInstanced) {
-        this.error = "\u6DB2\u9762\u663E\u793A\u9700\u8981 WebGL2";
-        return;
-      }
-      this.bridge = getDrawBridge(this.renderer);
-      if (!this.bridge.interceptSupported) {
-        this.error = "\u5BBF\u4E3B\u672A\u63D0\u4F9B\u6DB2\u9762\u7ED8\u5236\u5165\u53E3";
-        return;
-      }
-      this.images = getImageResources(this.runtime);
-      this.before = this.bridge.before(() => this.sync());
-      this.context = watchContext(this.runtime, {
-        priority: 25,
-        lost: () => {
-          this.lost = true;
-        },
-        restored: () => {
-          this.lost = false;
-          this.program = this.quad = this.neutral = null;
-          for (const e3 of this.entries.values()) {
-            e3.vao = e3.buffer = e3.texture = e3.fbo = null;
-            e3.revision = -1;
-            e3.densityKey = "";
-            const old = e3.skinId;
-            e3.skinId = this.renderer.createBitmapSkin(new ImageData(1, 1), 1);
-            this.renderer.updateDrawableSkinId(e3.drawableID, e3.skinId);
-            this.renderer.destroySkin(old);
-            e3.surface?.install();
-          }
-          this.controller.requestDraw();
-        }
-      });
-    }
-    init() {
-      if (this.program) return;
-      const gl = this.gl;
-      this.program = createProgram(gl, VS, FS);
-      this.uniforms = Object.fromEntries(
-        [
-          "projection",
-          "fullscreen",
-          "density",
-          "picture",
-          "hasPicture",
-          "phase",
-          "surface",
-          "pass",
-          "material",
-          "color",
-          "glow",
-          "smoothness",
-          "textureScale",
-          "viewport",
-          "inverseProjection",
-          "litShadowed",
-          "litSunMask",
-          "lit",
-          "sunShadow",
-          "ambient",
-          "sun"
-        ].map((k) => [k, gl.getUniformLocation(this.program, k)])
-      );
-      this.quad = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), gl.STATIC_DRAW);
-      this.neutral = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.neutral);
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA,
-        1,
-        1,
-        0,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        new Uint8Array([255, 255, 255, 255])
-      );
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      this.off = this.renderer?.beforeDraw?.(() => this.sync());
     }
     sync() {
-      if (this.error || this.lost || this.controller.disposed) return;
+      if (this.controller.disposed) return;
       const expected = /* @__PURE__ */ new Set();
-      for (const w of this.controller.worlds.values())
-        for (const group of w._points?.groups.values() || []) {
+      for (const world of this.controller.worlds.values())
+        for (const group of world._points?.groups.values() || []) {
           if (group.external || group.structure) continue;
-          const key2 = JSON.stringify([w.id, group.id]);
+          const key2 = JSON.stringify([world.id, group.id]);
           expected.add(key2);
           let e3 = this.entries.get(key2);
-          if (e3 && e3.world !== w) {
+          if (e3 && e3.world !== world) {
             this.remove(key2);
             e3 = null;
           }
           if (!e3) {
-            const drawableID = this.renderer.createDrawable("sprite"), skinId = withGLState(this.gl, () => this.renderer.createBitmapSkin(new ImageData(1, 1), 1));
-            this.renderer.updateDrawableSkinId(drawableID, skinId);
-            e3 = { key: key2, world: w, group: group.id, drawableID, skinId, uploaded: -1, data: new Float32Array(0) };
+            e3 = {
+              key: key2,
+              world,
+              group: group.id,
+              drawableID: this.renderer.createDrawable("sprite"),
+              cloud: null,
+              data: new Float32Array(0),
+              count: 0
+            };
             this.entries.set(key2, e3);
-            e3.surface = new PointSurface(this, e3);
-            e3.unregister = this.bridge.register(
-              drawableID,
-              (projection, pass, options2) => this.draw(e3, projection, pass, options2)
-            );
           }
-          e3.world = w;
-          this.renderer.updateDrawableVisible(
-            e3.drawableID,
-            group.config.enabled && group.nativeCount > 0 && this.controller.state.enabled
-          );
-          if (!group.nativeCount) e3.count = 0;
-          const source = group.config.appearance.texture;
-          if (source !== e3.source) {
-            this.images.release(e3.image);
-            e3.source = source;
-            e3.image = null;
-            if (source)
-              try {
-                e3.image = this.images.acquire(source);
-              } catch (error) {
-                e3.error = error.message;
-              }
-          }
+          this.syncImage(e3, group.config.appearance.texture);
+          const on2 = group.config.enabled && group.nativeCount > 0 && this.controller.state.enabled;
+          this.renderer.updateDrawableVisible(e3.drawableID, on2);
+          if (on2) this.draw(e3, group);
         }
-      for (const key2 of this.entries.keys()) if (!expected.has(key2)) this.remove(key2);
+      for (const key2 of [...this.entries.keys()]) if (!expected.has(key2)) this.remove(key2);
     }
-    prepare(e3) {
-      const gl = this.gl, system = e3.world.points, group = system.require(e3.group), p = system.pool;
-      if (e3.vao && e3.revision === system.positionRevision && e3.radius === group.config.appearance.radius) return;
-      if (e3.data.length < group.nativeCount * 3)
-        e3.data = new Float32Array(Math.max(group.nativeCount * 3, e3.data.length * 2, 48));
-      let count = 0;
-      for (let n2 = 0; n2 < p.count; n2++) {
-        const i = p.alive[n2];
-        if (p.group[i] === group.index && !p.owner[i]) {
-          e3.data[count * 3] = p.x[i];
-          e3.data[count * 3 + 1] = p.y[i];
-          e3.data[count * 3 + 2] = group.config.appearance.radius;
-          count++;
-        }
-      }
-      e3.count = count;
-      e3.revision = system.positionRevision;
-      e3.radius = group.config.appearance.radius;
-      e3.densityKey = "";
-      if (!e3.vao) {
-        e3.vao = gl.createVertexArray();
-        e3.buffer = gl.createBuffer();
-        gl.bindVertexArray(e3.vao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
-        gl.bindBuffer(gl.ARRAY_BUFFER, e3.buffer);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 12, 0);
-        gl.vertexAttribDivisor(1, 1);
-      } else gl.bindVertexArray(e3.vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, e3.buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, e3.data.subarray(0, count * 3), gl.DYNAMIC_DRAW);
-      this.uploads++;
-    }
-    densityTarget(e3, width, height) {
-      const gl = this.gl;
-      if (e3.texture && e3.width === width && e3.height === height) return;
-      if (width > gl.getParameter(gl.MAX_TEXTURE_SIZE) || height > gl.getParameter(gl.MAX_TEXTURE_SIZE) || width * height > 16777216)
-        throw Error("\u6DB2\u9762\u6E32\u67D3\u5C3A\u5BF8\u8D85\u8FC7\u9884\u7B97\uFF0C\u8BF7\u8C03\u6574\u6DB2\u9762\u5206\u8FA8\u7387");
-      const bytes = [...this.entries.values()].reduce(
-        (sum, other) => sum + (other !== e3 ? (other.width || 0) * (other.height || 0) * 4 : 0),
-        width * height * 4
-      );
-      if (bytes > 128 * 1048576) throw Error("\u6DB2\u9762\u7F13\u51B2\u8D85\u8FC7 128 MiB \u9884\u7B97\uFF0C\u8BF7\u8C03\u6574\u6DB2\u9762\u5206\u8FA8\u7387\u6216\u91CA\u653E\u672A\u4F7F\u7528\u6DB2\u4F53\u7EC4");
-      e3.texture ||= gl.createTexture();
-      e3.fbo ||= gl.createFramebuffer();
-      e3.width = width;
-      e3.height = height;
-      e3.densityKey = "";
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, e3.texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      for (const [key2, v3] of [
-        [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
-        [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
-        [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
-        [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]
-      ])
-        gl.texParameteri(gl.TEXTURE_2D, key2, v3);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, e3.fbo);
-      gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, e3.texture, 0);
-      if (gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
-        throw Error("\u65E0\u6CD5\u521B\u5EFA\u6DB2\u9762\u6E32\u67D3\u7F13\u51B2");
-    }
-    draw(e3, projection, pass, options2 = {}) {
-      if (this.error || this.lost || this.context?.state?.blocked || !this.controller.state.enabled) return;
-      const code = { color: 0, emissionSource: 0, receiver: 1, coverage: 1, emission: 2, normal: 3 }[pass];
-      if (code === void 0) return;
-      const group = e3.world.points.groups.get(e3.group);
-      if (!group || !group.config.enabled || !group.nativeCount || pass === "emission" && !group.config.lighting.glow)
-        return;
-      if (e3.world.config.space === "screen") {
-        projection = screenPassProjection(this.renderer, projection, e3.screenProjection ||= new Float32Array(16));
-        if (!projection) return;
-      }
-      const gl = this.gl;
+    syncImage(e3, source) {
+      if (source === e3.source) return;
+      this.images.release(e3.image);
+      e3.source = source;
+      e3.image = null;
+      if (!source) return;
       try {
-        withGLState(
-          gl,
-          () => {
-            const framebuffer = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), viewport = gl.getParameter(gl.VIEWPORT), clear = glShadow(gl).clear, scissor = gl.isEnabled(gl.SCISSOR_TEST);
-            try {
-              this.init();
-              this.prepare(e3);
-              if (!e3.count) return;
-              const c2 = group.config, a2 = c2.appearance, u = this.uniforms;
-              gl.useProgram(this.program);
-              gl.bindVertexArray(e3.vao);
-              gl.disable(gl.DEPTH_TEST);
-              gl.disable(gl.CULL_FACE);
-              gl.disable(gl.STENCIL_TEST);
-              gl.disable(gl.SCISSOR_TEST);
-              gl.enable(gl.BLEND);
-              gl.colorMask(true, true, true, true);
-              gl.blendEquation(gl.FUNC_ADD);
-              gl.uniformMatrix4fv(u.projection, false, projection);
-              gl.uniform1i(u.density, 0);
-              gl.uniform1i(u.picture, 1);
-              gl.uniform1i(u.phase, 1);
-              gl.uniform1i(u.surface, a2.mode === "surface" ? 1 : 0);
-              if (a2.mode === "surface") {
-                this.densityTarget(
-                  e3,
-                  Math.max(1, Math.ceil(viewport[2] * a2.resolution)),
-                  Math.max(1, Math.ceil(viewport[3] * a2.resolution))
-                );
-                const signature = e3.revision + ":" + [...projection, viewport[2], viewport[3]].join(",");
-                if (e3.densityKey !== signature) {
-                  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, e3.fbo);
-                  gl.viewport(0, 0, e3.width, e3.height);
-                  gl.clearColor(0, 0, 0, 0);
-                  gl.clear(gl.COLOR_BUFFER_BIT);
-                  for (let unit = 0; unit < 2; unit++) {
-                    gl.activeTexture(gl.TEXTURE0 + unit);
-                    gl.bindTexture(gl.TEXTURE_2D, this.neutral);
-                    gl.bindSampler(unit, null);
-                  }
-                  gl.blendFunc(gl.ONE, gl.ONE);
-                  gl.uniform1i(u.phase, 0);
-                  gl.uniform1i(u.fullscreen, 0);
-                  gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, e3.count);
-                  e3.densityKey = signature;
-                  this.surfacePasses++;
-                }
-                gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
-                gl.viewport(...viewport);
-                gl.uniform1i(u.phase, 1);
-                gl.uniform1i(u.fullscreen, 1);
-                gl.activeTexture(gl.TEXTURE0);
-                gl.bindTexture(gl.TEXTURE_2D, e3.texture);
-                gl.bindSampler(0, null);
-                const det = projection[0] * projection[5] - projection[1] * projection[4];
-                if (Math.abs(det) < 1e-12) return;
-                gl.uniformMatrix3fv(u.inverseProjection, false, [
-                  projection[5] / det,
-                  -projection[1] / det,
-                  0,
-                  -projection[4] / det,
-                  projection[0] / det,
-                  0,
-                  (projection[4] * projection[13] - projection[5] * projection[12]) / det,
-                  (projection[1] * projection[12] - projection[0] * projection[13]) / det,
-                  1
-                ]);
-              } else {
-                gl.uniform1i(u.fullscreen, 0);
-                gl.activeTexture(gl.TEXTURE0);
-                gl.bindTexture(gl.TEXTURE_2D, this.neutral);
-                gl.bindSampler(0, null);
-              }
-              gl.uniform4fv(u.viewport, viewport);
-              gl.uniform1f(u.smoothness, a2.smoothness);
-              gl.uniform1i(u.pass, code);
-              gl.uniform4fv(u.material, options2.fxMaterial || [c2.lighting.receive ? 1 : 0, 0, 0, 1]);
-              gl.uniform4fv(u.color, [...rgb(a2.color), a2.alpha]);
-              gl.uniform1f(u.glow, c2.lighting.glow);
-              gl.uniform1f(u.textureScale, a2.textureScale);
-              const image = this.images.texture(e3.image);
-              gl.uniform1i(u.hasPicture, image ? 1 : 0);
-              gl.activeTexture(gl.TEXTURE1);
-              gl.bindTexture(gl.TEXTURE_2D, image || this.neutral);
-              gl.bindSampler(1, null);
-              gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-              if (scissor) gl.enable(gl.SCISSOR_TEST);
-              const lighting = this.renderer.lighting, lit = framebuffer && lighting?.active && drawFramebufferIsFloat(gl, framebuffer) ? lighting._spriteUniforms : null;
-              gl.uniform1f(u.lit, lit ? 1 : 0);
-              const saved = [];
-              if (lit) {
-                for (const [unit, texture] of [
-                  [2, lit.u_litShadowed],
-                  [3, lit.u_litSunMask]
-                ]) {
-                  gl.activeTexture(gl.TEXTURE0 + unit);
-                  saved.push([unit, gl.getParameter(gl.TEXTURE_BINDING_2D), gl.getParameter(gl.SAMPLER_BINDING)]);
-                  gl.bindTexture(gl.TEXTURE_2D, texture);
-                  gl.bindSampler(unit, null);
-                }
-                gl.uniform1i(u.litShadowed, 2);
-                gl.uniform1i(u.litSunMask, 3);
-                gl.uniform1f(u.sunShadow, lit.u_litSunShadow ? 1 : 0);
-                gl.uniform3fv(u.ambient, lit.u_litAmbient);
-                gl.uniform3fv(u.sun, lit.u_litSun);
-              }
-              gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, a2.mode === "surface" ? 1 : e3.count);
-              for (const [unit, texture, sampler] of saved) {
-                gl.activeTexture(gl.TEXTURE0 + unit);
-                gl.bindTexture(gl.TEXTURE_2D, texture);
-                gl.bindSampler(unit, sampler);
-              }
-              this.drawCalls++;
-              e3.error = "";
-            } finally {
-              gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
-              gl.viewport(...viewport);
-              gl.clearColor(...clear);
-              gl[scissor ? "enable" : "disable"](gl.SCISSOR_TEST);
-            }
-          },
-          options2.fxGLState
-        );
+        e3.image = this.images.acquire(source);
       } catch (error) {
         e3.error = error.message;
-        this.controller.error(error);
       }
     }
-    surfaces() {
-      if (this.error || this.lost || this.context?.state?.blocked) return [];
-      this.sync();
-      return [...this.entries.values()].flatMap((e3) => {
-        const g2 = e3.world.points.groups.get(e3.group), c2 = g2?.config;
-        if (!g2?.nativeCount || !c2.enabled || !this.controller.state.enabled) return [];
-        if (e3.world.config.space === "screen" && this.registry.getCapability("lighting")?.fxScreenSurfacesVersion !== 1)
-          return [];
-        const target = e3.target ||= {
-          id: "physics-points:" + e3.key,
-          isStage: false,
-          isOriginal: true,
-          visible: true,
-          drawableID: e3.drawableID,
-          effects: {},
-          sprite: { name: c2.name },
-          getName: () => e3.world.points.require(e3.group).config.name
-        };
-        target.currentCostume = [
-          e3.world.points.revision,
-          e3.image?.ready,
-          e3.image?.skinId,
-          ...this.renderer._projection || []
-        ].join(":");
-        target.fxSurface = {
-          revision: target.currentCostume,
-          material: {
-            enabled: c2.lighting.occlude,
-            participatesInLighting: c2.lighting.receive,
-            affectsLayers: c2.lighting.affectsLayers,
-            transmission: c2.lighting.transmission / 100,
-            staticOccluder: false
-          },
-          textureLight: {
-            enabled: c2.lighting.glow > 0,
-            intensity: c2.lighting.glow,
-            coreVisibility: 1,
-            layer: c2.lighting.layer
-          },
-          prepareFallback: () => e3.surface.prepare(),
-          normal: false
-        };
-        return [target];
+    draw(e3, group) {
+      const { renderer } = this, a2 = group.config.appearance, { lighting } = group.config, screen = e3.world.config.space === "screen", surface = a2.mode === "surface", mode = `${surface}|${screen}`;
+      if (e3.mode !== mode) {
+        this.undress(e3);
+        e3.mode = mode;
+        if (surface) {
+          e3.field = renderer.createField();
+          e3.cloud = e3.field.cloud;
+          e3.mesh = renderer.createMesh();
+          e3.effect = renderer.createEffect(SHELL, PARAMS);
+        } else e3.cloud = renderer.createCloud();
+        renderer.pinDrawable(e3.drawableID, screen);
+      }
+      this.fill(e3, group, surface ? [1, 1, 1, 1] : [...rgb(a2.color), a2.alpha]);
+      const picture = e3.image?.ready ? [renderer.imageOf(e3.image.skinId), e3.image.width, e3.image.height] : null;
+      if (!surface) {
+        const look = JSON.stringify([lighting.receive, picture]);
+        if (e3.look === look) return;
+        e3.look = look;
+        const lit = renderer.lighting?.active && lighting.receive ? 1 : 0;
+        renderer.dressDrawable(e3.drawableID, [{
+          cloud: e3.cloud,
+          image: picture ? picture[0] : 0,
+          blend: "alpha",
+          look: renderer.cloudLook(e3.drawableID, { shape: 1, image: picture ? picture[0] : 0, receive: lit })
+        }]);
+        return;
+      }
+      const density = e3.field.update(a2.resolution, screen), [topLeft, topRight, bottomLeft, bottomRight] = e3.field.corners(), corners = [topLeft, topRight, bottomLeft, bottomRight], [, height2] = renderer.getNativeSize(), place = corners.join();
+      if (e3.density !== density) {
+        e3.density = density;
+        renderer.dressDrawable(e3.drawableID, [{ mesh: e3.mesh, image: density, material: e3.effect.material }], { free: true });
+      }
+      if (e3.place !== place) {
+        e3.place = place;
+        e3.mesh.reserve(4);
+        e3.mesh.begin();
+        corners.forEach(([x2, y], i) => e3.mesh.vertex(x2, y, i & 1, i >> 1, 4294967295));
+        e3.mesh.end();
+      }
+      e3.effect.set({
+        color: [...rgb(a2.color), a2.alpha],
+        smoothness: a2.smoothness,
+        scale: a2.textureScale,
+        corner: topLeft,
+        across: [topRight[0] - topLeft[0], topRight[1] - topLeft[1]],
+        down: [bottomLeft[0] - topLeft[0], bottomLeft[1] - topLeft[1]],
+        unit: 4 / Math.max(1, Math.hypot(bottomLeft[0] - topLeft[0], bottomLeft[1] - topLeft[1]) || height2),
+        hasPicture: picture ? 1 : 0,
+        glow: lighting.glow || 0,
+        picture
       });
+      if (e3.field.fresh !== e3.cloud.version) {
+        e3.field.fresh = e3.cloud.version;
+        e3.mesh.version++;
+      }
+    }
+    fill(e3, group, color2) {
+      const system = e3.world.points, { pool } = system, { radius } = group.config.appearance, key2 = [system.positionRevision, radius, color2, e3.mode].join();
+      if (e3.revision === key2) return;
+      e3.revision = key2;
+      if (e3.data.length < group.nativeCount * 16) e3.data = new Float32Array(Math.max(group.nativeCount * 16, e3.data.length * 2));
+      let count = 0;
+      for (let n2 = 0; n2 < pool.count; n2++) {
+        const i = pool.alive[n2];
+        if (pool.group[i] !== group.index || pool.owner[i]) continue;
+        const at2 = count++ * 16;
+        e3.data[at2] = pool.x[i];
+        e3.data[at2 + 1] = pool.y[i];
+        e3.data[at2 + 2] = e3.data[at2 + 3] = radius * 2;
+        e3.data.set(color2, at2 + 8);
+      }
+      e3.count = count;
+      e3.cloud.set(e3.data, count);
+      this.uploads++;
+    }
+    undress(e3) {
+      this.renderer.dressDrawable(e3.drawableID, null);
+      if (e3.field) e3.field.dispose();
+      e3.field = e3.effect = e3.mesh = null;
+      e3.density = 0;
+      e3.look = e3.place = e3.revision = "";
     }
     remove(key2) {
       const e3 = this.entries.get(key2);
       if (!e3) return;
-      e3.unregister();
-      e3.surface?.dispose();
+      this.undress(e3);
       this.images.release(e3.image);
-      const gl = this.gl;
-      for (const [name2, method] of [
-        ["buffer", "deleteBuffer"],
-        ["vao", "deleteVertexArray"],
-        ["texture", "deleteTexture"],
-        ["fbo", "deleteFramebuffer"]
-      ])
-        if (e3[name2]) gl[method](e3[name2]);
       this.renderer.destroyDrawable(e3.drawableID, "sprite");
-      this.renderer.destroySkin(e3.skinId);
       this.entries.delete(key2);
     }
     inspect() {
       return {
-        available: !!this.bridge && !this.error,
-        error: this.error,
-        drawCalls: this.drawCalls,
+        available: true,
+        error: "",
+        drawCalls: this.entries.size,
         uploads: this.uploads,
-        surfacePasses: this.surfacePasses,
-        groups: [...this.entries.values()].map((e3) => ({
-          id: e3.key,
-          count: e3.count,
-          error: e3.error || e3.image?.error || "",
-          textureBytes: (e3.width || 0) * (e3.height || 0) * 4
-        }))
+        surfacePasses: 0,
+        groups: [...this.entries.values()].map((e3) => ({ id: e3.key, count: e3.count, error: e3.error || e3.image?.error || "", textureBytes: 0 }))
       };
     }
     dispose() {
-      this.before?.();
-      for (const key2 of this.entries.keys()) this.remove(key2);
-      this.context?.release();
-      if (this.program) this.gl.deleteProgram(this.program);
-      if (this.quad) this.gl.deleteBuffer(this.quad);
-      if (this.neutral) this.gl.deleteTexture(this.neutral);
-    }
-  };
-
-  // physics/src/soft-image-sampling.js
-  var SoftImageSampling = class {
-    constructor(skin) {
-      this.source = skin;
-      this.nearest = true;
-      this.corner = new Uint8ClampedArray(4);
-      this.sum = new Float64Array(4);
-      const view = this.view = Object.create(skin), silhouette = Object.create(skin._silhouette);
-      view._silhouette = silhouette;
-      silhouette.colorAtNearest = (uv, out) => this.sample(uv, out);
-      for (const method of [
-        "addListener",
-        "removeListener",
-        "updateSilhouette",
-        "getUniforms",
-        "getTexture",
-        "useNearest"
-      ])
-        view[method] = skin[method].bind(skin);
-    }
-    sample(uv, out) {
-      const s2 = this.source._silhouette, w = s2._width, h = s2._height;
-      if (!s2._colorData || !w || !h) return out.fill(0);
-      if (this.nearest) return s2._getColor(s2, Math.floor(uv[0] * w), Math.floor(uv[1] * h), out);
-      const x2 = uv[0] * w - 0.5, y = uv[1] * h - 0.5, x0 = Math.floor(x2), y0 = Math.floor(y), fx = x2 - x0, fy = y - y0, rgba = this.corner, sum = this.sum;
-      sum.fill(0);
-      for (let j = 0; j < 2; j++)
-        for (let i = 0; i < 2; i++) {
-          s2._getColor(s2, x0 + i, y0 + j, rgba);
-          const weight = (i ? fx : 1 - fx) * (j ? fy : 1 - fy);
-          for (let k = 0; k < 4; k++) sum[k] += rgba[k] * weight;
-        }
-      out.set(sum);
-      return out;
+      this.off?.();
+      for (const key2 of [...this.entries.keys()]) this.remove(key2);
     }
   };
 
   // physics/src/soft-sampling.js
-  var KEY4 = Symbol.for("gandi.physics.meshSampling.v1");
-  function registerMeshSampler(drawable, callback) {
-    const ctor = drawable.constructor;
-    let bridge = ctor[KEY4];
-    if (!bridge) {
-      const original = ctor.sampleColor4b;
-      if (typeof original !== "function") throw Error("\u5BBF\u4E3B\u7F3A\u5C11\u89D2\u8272\u989C\u8272\u91C7\u6837\u63A5\u53E3");
-      const entries = /* @__PURE__ */ new WeakMap();
-      const wrapper = function(point2, object3, destination, mask) {
-        const sample = entries.get(object3);
-        return sample ? sample(point2, destination, mask) : original.call(this, point2, object3, destination, mask);
-      };
-      ctor.sampleColor4b = wrapper;
-      if (ctor.sampleColor4b !== wrapper) throw Error("\u5BBF\u4E3B\u4E0D\u5141\u8BB8\u63A5\u5165\u53D8\u5F62\u989C\u8272\u91C7\u6837");
-      bridge = { entries, original };
-      Object.defineProperty(ctor, KEY4, { value: bridge });
-    }
-    bridge.entries.set(drawable, callback);
-    return () => {
-      if (bridge.entries.get(drawable) === callback) bridge.entries.delete(drawable);
-    };
-  }
   var SoftSampling = class {
     constructor(entry) {
       this.entry = entry;
       this.cells = /* @__PURE__ */ new Map();
       this.triangles = [];
       this.builds = 0;
-      this.samples = 0;
-      this.bounds = null;
     }
     prepare() {
-      const e3 = this.entry, system = e3.world.points, geometry2 = e3.geometry?.(), mesh = geometry2?.mesh || e3.record.mesh, key2 = (geometry2?.revision ?? system.positionRevision) + ":" + (e3.record.topologyRevision || 0) + ":" + e3.world.config.space + ":" + (e3.world.config.space === "screen" ? cameraSignature(e3.renderer) : "");
+      const e3 = this.entry, system = e3.world.points, geometry2 = e3.geometry?.(), mesh = geometry2?.mesh || e3.record.mesh, key2 = (geometry2?.revision ?? system.positionRevision) + ":" + (e3.record.topologyRevision || 0);
       if (this.key === key2 && this.mesh === mesh) return;
       const p = geometry2?.pool || system.pool, ids = geometry2?.indices || e3.record.indices, nodes = mesh.nodes;
       this.cells.clear();
@@ -20935,814 +19882,186 @@ void main(){
             entries++;
           }
       }
-      this.toSource = null;
-      this.bounds = { left, right, bottom, top };
-      if (e3.world.config.space === "screen") {
-        const m = screenWorldMatrix(e3.renderer);
-        if (!m) throw Error("\u8F6F\u4F53\u5C4F\u5E55\u5750\u6807\u6295\u5F71\u65E0\u6548");
-        const det = m[0] * m[3] - m[1] * m[2];
-        this.toSource = [
-          m[3] / det,
-          -m[1] / det,
-          -m[2] / det,
-          m[0] / det,
-          (m[2] * m[5] - m[3] * m[4]) / det,
-          (m[1] * m[4] - m[0] * m[5]) / det
-        ];
-        const corners = [
-          [left, bottom],
-          [left, top],
-          [right, bottom],
-          [right, top]
-        ].map(([x2, y]) => [m[0] * x2 + m[2] * y + m[4], m[1] * x2 + m[3] * y + m[5]]);
-        this.bounds = {
-          left: Math.min(...corners.map((p2) => p2[0])),
-          right: Math.max(...corners.map((p2) => p2[0])),
-          bottom: Math.min(...corners.map((p2) => p2[1])),
-          top: Math.max(...corners.map((p2) => p2[1]))
-        };
-      }
       this.key = key2;
       this.mesh = mesh;
       this.builds++;
     }
-    sample(point2, out, effectMask, local = false, normalContext = null) {
+  };
+
+  // physics/src/mesh-renderer.js
+  var WHITE = [1, 1, 1];
+  var MeshSampling = class extends SoftSampling {
+    sample(point2, out) {
       this.prepare();
-      out.fill(0);
-      const e3 = this.entry;
-      if (!e3.record.config.enabled || !e3.owner.controller.state.enabled || e3.owner.context?.state?.blocked)
-        return out;
-      let x2 = point2[0], y = point2[1];
-      const m = this.toSource;
-      if (m && !local) {
-        const xx = m[0] * x2 + m[2] * y + m[4];
-        y = m[1] * x2 + m[3] * y + m[5];
-        x2 = xx;
-      }
-      const candidates = this.cells.get(Math.floor(x2 / this.cell) + "," + Math.floor(y / this.cell));
-      if (!candidates) return out;
-      const source = e3.sourceDrawable, d2 = e3.drawable, skin = normalContext ? e3.sourceSkin : d2.skin === e3.proxy ? e3.sourceSkin : d2.skin;
-      if (e3.samplingSkin?.source !== skin) {
-        e3.samplingSkin = new SoftImageSampling(skin);
-        source.skin = e3.samplingSkin.view;
-      }
-      const scale = e3.sourceScale ||= new Float32Array(2);
-      scale[0] = Math.max(1e-4, Math.abs(d2._scale[0]));
-      scale[1] = Math.max(1e-4, Math.abs(d2._scale[1]));
-      source.updateScale(scale);
-      e3.samplingSkin.nearest = skin.useNearest(scale, d2);
-      source.enabledEffects = d2.enabledEffects;
-      for (const key2 of ["u_color", "u_fisheye", "u_whirl", "u_pixelate", "u_mosaic", "u_brightness", "u_ghost"])
-        source._uniforms[key2] = d2._uniforms[key2];
-      source.updateCPURenderAttributes();
-      e3.sourceMatrix = source.getUniforms().u_modelMatrix;
-      let red = 0, green = 0, blue = 0, alpha = 0, edgesTaken;
-      const uvPoint = e3.samplePoint, sample = e3.sampleColor, style = e3.style?.();
-      for (const index of candidates) {
-        const t = this.triangles[index], a2 = ((t.by - t.cy) * (x2 - t.cx) + (t.cx - t.bx) * (y - t.cy)) / t.det, b2 = ((t.cy - t.ay) * (x2 - t.cx) + (t.ax - t.cx) * (y - t.cy)) / t.det, c2 = 1 - a2 - b2;
-        if (a2 < -1e-8 || b2 < -1e-8 || c2 < -1e-8) continue;
-        const za = a2 < 1e-8, zb = b2 < 1e-8, zc = c2 < 1e-8;
-        let edgeKey3;
-        if ((za ? 1 : 0) + (zb ? 1 : 0) + (zc ? 1 : 0) >= 2)
-          edgeKey3 = "v:" + (a2 >= b2 && a2 >= c2 ? t.a : b2 >= c2 ? t.b : t.c);
-        else if (za || zb || zc) {
-          const i = za ? t.b : t.a, j = zc ? t.b : t.c;
-          edgeKey3 = "e:" + Math.min(i, j) + ":" + Math.max(i, j);
-        }
-        if (edgeKey3) {
-          edgesTaken ||= /* @__PURE__ */ new Set();
-          if (edgesTaken.has(edgeKey3)) continue;
-          edgesTaken.add(edgeKey3);
-        }
-        const u = a2 * t.uvA[0] + b2 * t.uvB[0] + c2 * t.uvC[0], v3 = a2 * t.uvA[1] + b2 * t.uvB[1] + c2 * t.uvC[1], sm = e3.sourceMatrix, lx = 0.5 - u, ly = v3 - 0.5;
-        uvPoint[0] = sm[0] * lx + sm[4] * ly + sm[12];
-        uvPoint[1] = sm[1] * lx + sm[5] * ly + sm[13];
-        if (e3.sampleTexture) e3.sampleTexture(u, v3, sample);
-        else source.constructor.sampleColor4b(uvPoint, source, sample, effectMask);
-        if (style) {
-          for (let k = 0; k < 3; k++) sample[k] *= style.rgb[k] * style.alpha;
-          sample[3] *= style.alpha;
-        }
-        const keep = 1 - sample[3] / 255;
-        if (normalContext) {
-          const { source: ns, matrix: nm, color: nc, vector: nv } = normalContext;
-          uvPoint[0] = nm[0] * lx + nm[4] * ly + nm[12];
-          uvPoint[1] = nm[1] * lx + nm[5] * ly + nm[13];
-          ns.constructor.sampleColor4b(uvPoint, ns, nc, ~(1 | 32 | 64));
-          normalContext.transform(t, nc, nv);
-          const weight = sample[3] * nc[3] / 255;
-          red = (nv[0] * 0.5 + 0.5) * weight + red * keep;
-          green = (nv[1] * 0.5 + 0.5) * weight + green * keep;
-          blue = (nv[2] * 0.5 + 0.5) * weight + blue * keep;
-          alpha = weight + alpha * keep;
-        } else {
-          red = sample[0] + red * keep;
-          green = sample[1] + green * keep;
-          blue = sample[2] + blue * keep;
-          alpha = sample[3] + alpha * keep;
-        }
-      }
-      out[0] = red;
-      out[1] = green;
-      out[2] = blue;
-      out[3] = alpha;
-      this.samples++;
+      const alpha = this.colorAt(point2[0], point2[1], out);
+      out[3] = alpha * 255;
+      for (let k = 0; k < 3; k++) out[k] *= alpha;
       return out;
     }
-  };
-
-  // physics/src/soft-normal-math.js
-  function triangleTangents(ax, ay, bx, by, cx, cy, uvA, uvB, uvC) {
-    const u1 = uvB[0] - uvA[0], v13 = uvB[1] - uvA[1], u2 = uvC[0] - uvA[0], v22 = uvC[1] - uvA[1], det = u1 * v22 - u2 * v13;
-    if (Math.abs(det) < 1e-12) return [0, 0, 0, 0];
-    const x1 = bx - ax, y1 = by - ay, x2 = cx - ax, y2 = cy - ay;
-    return [(x1 * v22 - x2 * v13) / det, (y1 * v22 - y2 * v13) / det, (x1 * u2 - x2 * u1) / det, (y1 * u2 - y2 * u1) / det];
-  }
-  var normalProjection = (projection, size) => [
-    projection[0] * size[0],
-    projection[1] * size[1],
-    projection[4] * size[0],
-    projection[5] * size[1]
-  ];
-  function projectedNormalBasis(t, p) {
-    let ax = p[0] * t[0] + p[2] * t[1], ay = p[1] * t[0] + p[3] * t[1], bx = p[0] * t[2] + p[2] * t[3], by = p[1] * t[2] + p[3] * t[3];
-    const al = Math.hypot(ax, ay), bl = Math.hypot(bx, by);
-    if (al < 1e-12 || bl < 1e-12) return [0, 0, 0, 0];
-    ax /= al;
-    ay /= al;
-    bx /= bl;
-    by /= bl;
-    const det = ax * by - ay * bx;
-    if (Math.abs(det) < 1e-8) return [0, 0, 0, 0];
-    return [by / det, -bx / det, -ay / det, ax / det];
-  }
-  function decodeMeshNormal(color2, strength, flipY, basis, out) {
-    const alpha = color2[3] || 255, x2 = (color2[0] / alpha * 2 - 1) * strength, y = (color2[1] / alpha * 2 - 1) * strength * (flipY ? -1 : 1), z = color2[2] / alpha * 2 - 1;
-    const nx = basis[0] * x2 + basis[2] * y, ny = basis[1] * x2 + basis[3] * y, length = Math.hypot(nx, ny, z);
-    out[0] = length > 1e-8 ? nx / length : 0;
-    out[1] = length > 1e-8 ? ny / length : 0;
-    out[2] = length > 1e-8 ? z / length : 1;
-    return out;
-  }
-
-  // physics/src/soft-normals.js
-  var SoftNormals = class {
-    constructor(entry) {
-      this.entry = entry;
-      this.version = 1;
-      this.uploads = 0;
-      this.color = new Uint8ClampedArray(4);
-      this.vector = [0, 0, 1];
-    }
-    get revision() {
-      const e3 = this.entry;
-      return (e3.geometry ? e3.geometry().revision : e3.world.points.positionRevision) + ":" + e3.record.topologyRevision + ":" + e3.sourceRevision;
-    }
-    prepareGPU() {
-      const e3 = this.entry, geometry2 = e3.geometry?.(), mesh = geometry2?.mesh || e3.record.mesh, rev = (geometry2?.revision ?? e3.world.points.positionRevision) + ":" + e3.record.topologyRevision, gl = e3.owner.gl;
-      if (this.buffer && this.mesh === mesh && this.gpuRevision === rev) return;
-      const p = geometry2?.pool || e3.world.points.pool, ids = geometry2?.indices || e3.record.indices, count = mesh.triangles.length * 12;
-      if (!this.data || this.data.length < count) this.data = new Float32Array(count);
-      let at2 = 0;
-      for (const tri of mesh.triangles) {
-        const [a2, b2, c2] = tri.map((n2) => ids[n2]), t = triangleTangents(p.x[a2], p.y[a2], p.x[b2], p.y[b2], p.x[c2], p.y[c2], ...tri.map((n2) => mesh.nodes[n2].uv));
-        for (let k = 0; k < 3; k++) {
-          this.data.set(t, at2);
-          at2 += 4;
-        }
+    /** 颜色 0–255、没预乘，写进 out；返回不透明度。后画的三角形盖住先画的，取最上面有颜色的那个。 */
+    colorAt(x2, y, out) {
+      out[0] = out[1] = out[2] = 0;
+      const e3 = this.entry, list = this.cells.get(Math.floor(x2 / this.cell) + "," + Math.floor(y / this.cell));
+      if (!list) return 0;
+      const picture = e3.owner.renderer.pictureOf(e3.sourceSkin.id), style = e3.style?.();
+      if (!picture) return 0;
+      for (let n2 = list.length - 1; n2 >= 0; n2--) {
+        const t = this.triangles[list[n2]], a2 = ((t.by - t.cy) * (x2 - t.cx) + (t.cx - t.bx) * (y - t.cy)) / t.det, b2 = ((t.cy - t.ay) * (x2 - t.cx) + (t.ax - t.cx) * (y - t.cy)) / t.det, c2 = 1 - a2 - b2;
+        if (a2 < -1e-8 || b2 < -1e-8 || c2 < -1e-8) continue;
+        let u = a2 * t.uvA[0] + b2 * t.uvB[0] + c2 * t.uvC[0];
+        const v3 = a2 * t.uvA[1] + b2 * t.uvB[1] + c2 * t.uvC[1];
+        if (style?.repeat) u -= Math.floor(u);
+        const px = Math.max(0, Math.min(picture.width - 1, Math.floor(u * picture.width))), py = Math.max(0, Math.min(picture.height - 1, Math.floor(v3 * picture.height))), at2 = (py * picture.width + px) * 4, alpha = picture.data[at2 + 3] / 255 * (style ? style.alpha : 1);
+        if (alpha <= 0) continue;
+        for (let k = 0; k < 3; k++) out[k] = picture.data[at2 + k] * (style ? style.rgb[k] : 1);
+        return alpha;
       }
-      this.buffer ||= gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, count), gl.DYNAMIC_DRAW);
-      this.mesh = mesh;
-      this.gpuRevision = rev;
-      this.uploads++;
-    }
-    prepareCPU({ normalSkin, config, projection, stageSize }) {
-      const e3 = this.entry, d2 = e3.drawable;
-      this.drawable ||= new d2.constructor(-2, e3.renderer);
-      const source = this.drawable;
-      if (this.samplingSkin?.source !== normalSkin) {
-        this.samplingSkin = new SoftImageSampling(normalSkin);
-        source.skin = this.samplingSkin.view;
-      }
-      this.samplingSkin.nearest = normalSkin.useNearest(d2._scale, d2);
-      source.updateScale([Math.abs(d2._scale[0]), Math.abs(d2._scale[1])]);
-      source.enabledEffects = d2.enabledEffects & ~(1 | 32 | 64);
-      for (const key2 of ["u_fisheye", "u_whirl", "u_pixelate", "u_mosaic"]) source._uniforms[key2] = d2._uniforms[key2];
-      source.updateCPURenderAttributes();
-      const matrix = source.getUniforms().u_modelMatrix, effective = e3.world.config.space === "screen" ? screenPassProjection(e3.renderer, projection, this.projectionMatrix ||= new Float32Array(16)) : projection;
-      if (!effective) throw Error("\u8F6F\u4F53\u6CD5\u7EBF\u6295\u5F71\u65E0\u6548");
-      const projected = normalProjection(effective, stageSize), signature = projected.join(":");
-      const context = {
-        source,
-        matrix,
-        transform: (triangle, color2, out) => {
-          triangle.normalTangents ||= triangleTangents(
-            triangle.ax,
-            triangle.ay,
-            triangle.bx,
-            triangle.by,
-            triangle.cx,
-            triangle.cy,
-            triangle.uvA,
-            triangle.uvB,
-            triangle.uvC
-          );
-          if (triangle.normalProjection !== signature) {
-            triangle.normalProjection = signature;
-            triangle.normalBasis = projectedNormalBasis(triangle.normalTangents, projected);
-          }
-          return decodeMeshNormal(color2, config.strength, config.flipY, triangle.normalBasis, out);
-        },
-        color: this.color,
-        vector: this.vector
-      };
-      return { sample: (point2, out) => e3.sampling.sample(point2, out, ~(1 | 32), false, context) };
-    }
-    contextRestored() {
-      this.buffer = this.sampler = null;
-      this.gpuRevision = null;
-    }
-    dispose() {
-      this.drawable?.dispose();
-      const gl = this.entry.owner.gl;
-      if (this.buffer) gl.deleteBuffer(this.buffer);
-      if (this.sampler) gl.deleteSampler(this.sampler);
+      return 0;
     }
   };
-
-  // physics/src/soft-native-draw.js
-  function registerNativeMesh(renderer, bridge, id, callback) {
-    if (!bridge.physicsNativeDraw) {
-      const entries2 = /* @__PURE__ */ new Map(), original = renderer._drawThese;
-      renderer._drawThese = function(ids, mode, projection, options2 = {}) {
-        const regular = options2.fxPass || bridge.depth && mode === "default" && ids === this._drawList && !options2.extraUniforms && !options2.filter;
-        if (regular || !entries2.size || !["default", "silhouette", "colorMask", "straightAlpha"].includes(mode))
-          return original.call(this, ids, mode, projection, options2);
-        const start = Math.max(0, options2.startIndex ?? 0), end = Math.min(ids.length, options2.endIndex ?? ids.length);
-        for (let cursor = start; cursor < end; ) {
-          const native = entries2.has(ids[cursor]), first = cursor++;
-          while (cursor < end && entries2.has(ids[cursor]) === native) cursor++;
-          if (!native) {
-            original.call(this, ids, mode, projection, { ...options2, startIndex: first, endIndex: cursor });
-            continue;
-          }
-          this._doExitDrawRegion?.();
-          withGLState(this._gl, (scope) => {
-            for (let at2 = first; at2 < cursor; at2++) {
-              const id2 = ids[at2];
-              if (options2.filter && !options2.filter(id2) || options2.idFilterFunc && !options2.idFilterFunc(id2) || !options2.ignoreVisibility && !this._allDrawables[id2]?.getVisible())
-                continue;
-              try {
-                entries2.get(id2)(projection, mode, { ...options2, fxGLState: scope });
-              } finally {
-                scope.restore();
-                this._regionId = null;
-              }
-            }
-          });
-        }
-      };
-      bridge.physicsNativeDraw = { entries: entries2 };
-    }
-    const entries = bridge.physicsNativeDraw.entries;
-    entries.set(id, callback);
-    return () => {
-      if (entries.get(id) === callback) entries.delete(id);
-    };
-  }
-
-  // core/src/normal-surface.js
-  var KEY5 = Symbol.for("gandi.fx.normalSurface.v1");
-  var normalSurfaceFor = (drawable) => drawable?.[KEY5]?.version === 1 ? drawable[KEY5] : null;
-  function registerNormalSurface(drawable, provider) {
-    if (normalSurfaceFor(drawable)) throw Error("\u89D2\u8272\u5DF2\u7ECF\u6CE8\u518C\u81EA\u5B9A\u4E49\u6CD5\u7EBF\u51E0\u4F55");
-    Object.defineProperty(drawable, KEY5, { configurable: true, value: provider });
-    return () => {
-      if (drawable[KEY5] === provider) delete drawable[KEY5];
-    };
-  }
-
-  // physics/src/soft-shader.js
-  function opticalMeshShader(gl, source) {
-    let vertex2, fragment3;
-    for (const shader of gl.getAttachedShaders(source.program) || []) {
-      const text = gl.getShaderSource(shader);
-      if (gl.getShaderParameter(shader, gl.SHADER_TYPE) === gl.VERTEX_SHADER) vertex2 = text;
-      else fragment3 = text;
-    }
-    if (!vertex2 || !fragment3 || !fragment3.includes("gl_FragColor")) throw Error("\u5BBF\u4E3B\u7740\u8272\u5668\u4E0D\u652F\u6301\u8F6F\u4F53\u5149\u5B66\u8F93\u51FA");
-    fragment3 = fragment3.replace(
-      /void\s+main\s*\(/,
-      "uniform vec4 u_meshMaterial;\nuniform int u_meshPass;\nvoid main("
-    );
-    const end = fragment3.lastIndexOf("}");
-    fragment3 = fragment3.slice(0, end) + `
-        if(u_meshPass==1)gl_FragColor=u_meshMaterial*gl_FragColor.a;
-        else if(u_meshPass==2)gl_FragColor=vec4(vec3(.5,.5,1.)*gl_FragColor.a,gl_FragColor.a);
-    ` + fragment3.slice(end);
-    return meshProgram(gl, vertex2, fragment3);
-  }
-  function styledMeshShader(gl, source) {
-    let vertex2, fragment3;
-    for (const shader of gl.getAttachedShaders(source.program) || []) {
-      const text = gl.getShaderSource(shader);
-      if (gl.getShaderParameter(shader, gl.SHADER_TYPE) === gl.VERTEX_SHADER) vertex2 = text;
-      else fragment3 = text;
-    }
-    const marker = /#ifdef DRAW_MODE_silhouette\s*\/\/ Discard fully transparent pixels/;
-    if (!vertex2 || !fragment3 || !marker.test(fragment3)) throw Error("\u5BBF\u4E3B\u7740\u8272\u5668\u4E0D\u652F\u6301\u8F6F\u7EF3\u7740\u8272");
-    fragment3 = fragment3.replace(/void\s+main\s*\(/, "uniform vec4 u_meshTint;\nvoid main(").replace(
-      marker,
-      "gl_FragColor *= u_meshTint;\n#ifdef DRAW_MODE_silhouette\n// Discard fully transparent pixels"
-    );
-    return meshProgram(gl, vertex2, fragment3);
-  }
-  function normalMeshShader(gl, source) {
-    let vertex2, fragment3;
-    for (const shader of gl.getAttachedShaders(source.program) || []) {
-      const text = gl.getShaderSource(shader);
-      if (gl.getShaderParameter(shader, gl.SHADER_TYPE) === gl.VERTEX_SHADER) vertex2 = text;
-      else fragment3 = text;
-    }
-    if (!vertex2 || !fragment3 || !fragment3.includes("texcoord0") || !fragment3.includes("gl_FragColor"))
-      throw Error("\u5BBF\u4E3B\u7740\u8272\u5668\u4E0D\u652F\u6301\u53D8\u5F62\u6CD5\u7EBF\u8D34\u56FE");
-    vertex2 = vertex2.replace(/void\s+main\s*\(/, "attribute vec4 a_meshTangents;\nvarying vec4 v_meshTangents;\nvoid main(").replace(/void\s+main\s*\(\s*\)\s*\{/, "void main() {v_meshTangents=a_meshTangents;");
-    fragment3 = fragment3.replace(
-      /void\s+main\s*\(/,
-      "varying vec4 v_meshTangents;\nuniform sampler2D u_meshNormalSkin;\nuniform vec4 u_meshNormalProjection;\nuniform vec2 u_meshNormalOptions;\nuniform int u_meshNormalWeight;\nvoid main("
-    );
-    const end = fragment3.lastIndexOf("}");
-    fragment3 = fragment3.slice(0, end) + `
-        vec4 rawNormal=texture2D(u_meshNormalSkin,texcoord0);
-        vec3 mapped=rawNormal.a>0.00001?rawNormal.rgb/rawNormal.a*2.0-1.0:vec3(0.0,0.0,1.0);
-        mapped.xy*=u_meshNormalOptions;
-        mat2 projected=mat2(u_meshNormalProjection.xy,u_meshNormalProjection.zw);
-        vec2 tangentX=projected*v_meshTangents.xy,tangentY=projected*v_meshTangents.zw;
-        float lx=length(tangentX),ly=length(tangentY);tangentX/=max(lx,0.000000000001);tangentY/=max(ly,0.000000000001);
-        float det=tangentX.x*tangentY.y-tangentX.y*tangentY.x;
-        mapped.xy=abs(det)>0.00000001?mat2(tangentY.y,-tangentY.x,-tangentX.y,tangentX.x)*mapped.xy/det:vec2(0.0);
-        mapped=length(mapped)>0.00000001?normalize(mapped):vec3(0.0,0.0,1.0);
-        float coverage=gl_FragColor.a,weight=coverage*rawNormal.a;
-        gl_FragColor=u_meshNormalWeight==1?vec4(weight,0.0,0.0,coverage):vec4((mapped*.5+.5)*weight,coverage);
-    ` + fragment3.slice(end);
-    return meshProgram(gl, vertex2, fragment3);
-  }
-  function meshProgram(gl, vertex2, fragment3) {
-    const program = createProgram(gl, vertex2, fragment3), uniformSetters = {};
-    let nextUnit = 2;
-    try {
-      for (let n2 = 0; n2 < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); n2++) {
-        const { name: name2, type, size } = gl.getActiveUniform(program, n2), at2 = gl.getUniformLocation(program, name2);
-        if (size !== 1) throw Error("\u4E0D\u652F\u6301\u5BBF\u4E3B\u8F6F\u4F53\u7740\u8272\u5668\u6570\u7EC4\u53C2\u6570\uFF1A" + name2);
-        const method = (/* @__PURE__ */ new Map([
-          [gl.FLOAT, "uniform1f"],
-          [gl.FLOAT_VEC2, "uniform2fv"],
-          [gl.FLOAT_VEC3, "uniform3fv"],
-          [gl.FLOAT_VEC4, "uniform4fv"],
-          [gl.INT, "uniform1i"],
-          [gl.BOOL, "uniform1i"]
-        ])).get(type);
-        if (method) uniformSetters[name2] = (value) => gl[method](at2, value);
-        else if (type === gl.FLOAT_MAT4) uniformSetters[name2] = (value) => gl.uniformMatrix4fv(at2, false, value);
-        else if (type === gl.SAMPLER_2D) {
-          const unit = name2 === "u_skin" ? 0 : name2 === "u_meshNormalSkin" ? 1 : nextUnit++;
-          uniformSetters[name2] = (value) => {
-            gl.activeTexture(gl.TEXTURE0 + unit);
-            gl.bindTexture(gl.TEXTURE_2D, value);
-            gl.uniform1i(at2, unit);
-          };
-        } else throw Error("\u4E0D\u652F\u6301\u5BBF\u4E3B\u8F6F\u4F53\u7740\u8272\u5668\u53C2\u6570\uFF1A" + name2);
-      }
-      return { program, uniformSetters };
-    } catch (error) {
-      gl.deleteProgram(program);
-      throw error;
-    }
-  }
-
-  // physics/src/soft-renderer.js
-  var identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  var writable2 = (object3, key2) => {
-    for (let at2 = object3; at2; at2 = Object.getPrototypeOf(at2)) {
-      const d2 = Object.getOwnPropertyDescriptor(at2, key2);
-      if (d2) return "value" in d2 ? d2.writable !== false : Boolean(d2.set);
-    }
-    return Object.isExtensible(object3);
-  };
-  var methods = [
-    "updateCPURenderAttributes",
-    "isTouching",
-    "getFastBounds",
-    "getBounds",
-    "getAABB",
-    "getBoundsForBubble",
-    "needsConvexHullPoints"
-  ];
-  var SoftRenderer = class {
+  var MeshRenderer = class {
     constructor(controller) {
       this.controller = controller;
       this.renderer = controller.runtime.renderer;
-      this.gl = this.renderer?._gl;
       this.entries = /* @__PURE__ */ new Map();
-      this.opticalShaders = /* @__PURE__ */ new Map();
-      this.styledShaders = /* @__PURE__ */ new Map();
-      this.normalShaders = /* @__PURE__ */ new Map();
-      this.uploads = 0;
-      this.drawCalls = 0;
       this.error = "";
-      if (!this.gl?.createVertexArray) {
-        this.error = "\u8F6F\u4F53\u663E\u793A\u9700\u8981 WebGL2";
-        return;
-      }
-      this.bridge = getDrawBridge(this.renderer);
-      if (!this.bridge.interceptSupported) {
-        this.error = "\u5BBF\u4E3B\u672A\u63D0\u4F9B\u8F6F\u4F53\u7ED8\u5236\u5165\u53E3";
-        return;
-      }
-      this.before = this.bridge.before(() => this.sync());
-      this.context = watchContext(controller.runtime, {
-        priority: 26,
-        lost: () => {
-          this.lost = true;
-        },
-        restored: () => {
-          this.lost = false;
-          this.opticalShaders.clear();
-          this.styledShaders.clear();
-          this.normalShaders.clear();
-          for (const e3 of this.entries.values()) {
-            e3.buffer = e3.sampler = null;
-            e3.vaos.clear();
-            e3.revision = -1;
-            e3.normals?.contextRestored();
-          }
-          controller.requestDraw();
-        }
-      });
+      this.uploads = 0;
+      this.off = this.renderer?.beforeDraw?.(() => this.sync());
     }
     bind(world, record, target, sourceSkin, options2 = {}) {
-      if (this.error) throw Error(this.error);
-      const r = this.renderer, d2 = r._allDrawables[target?.drawableID];
-      const mesh = options2.geometry ? options2.geometry().mesh : record.mesh;
-      if (!d2 || !sourceSkin || !mesh.triangles.length || mesh.nodes.some((n2) => !n2.uv))
+      const { renderer } = this, drawable = renderer._allDrawables[target?.drawableID], mesh = options2.geometry ? options2.geometry().mesh : record.mesh;
+      if (!drawable || !sourceSkin || !mesh.triangles.length || mesh.nodes.some((n2) => !n2.uv))
         throw Error("\u8F6F\u4F53\u663E\u793A\u9700\u8981\u6709\u6548\u89D2\u8272\u3001\u7EB9\u7406\u548C\u5E26 UV \u7684\u4E09\u89D2\u5F62");
-      if (this.entries.has(d2.id)) throw Error("\u89D2\u8272\u5DF2\u7ECF\u7ED1\u5B9A\u8F6F\u4F53\u663E\u793A");
-      if (d2.enabledExtraEffect) throw Error("\u8F6F\u4F53\u6682\u4E0D\u652F\u6301\u89D2\u8272\u7684\u4E5D\u5BAB\u683C\u3001\u5E73\u94FA\u7B49\u989D\u5916\u6E32\u67D3\u6548\u679C");
-      for (const method of methods) if (!writable2(d2, method)) throw Error("\u5BBF\u4E3B\u4E0D\u5141\u8BB8\u63A5\u5165\u8F6F\u4F53\u547D\u4E2D\u68C0\u6D4B\uFF1A" + method);
-      const Rectangle = d2.getAABB().constructor;
+      if (this.entries.has(drawable.id)) throw Error("\u89D2\u8272\u5DF2\u7ECF\u7ED1\u5B9A\u8F6F\u4F53\u663E\u793A");
       const e3 = {
         owner: this,
-        renderer: r,
+        renderer,
         world,
         record,
         target,
-        drawable: d2,
-        drawableID: d2.id,
+        drawable,
+        drawableID: drawable.id,
         sourceSkin,
-        restoreSkin: d2.skin,
-        hooks: [],
-        vaos: /* @__PURE__ */ new Map(),
-        revision: -1,
-        samplePoint: new Float64Array(3),
-        sampleColor: new Uint8ClampedArray(4),
-        touchColor: new Uint8ClampedArray(4),
+        sourceRevision: 0,
+        own: drawable.skin,
+        // 角色本来穿着的，解绑时换回去
+        restoreSkin: null,
+        mesh: renderer.createMesh(),
+        revision: "",
+        shown: false,
+        rect: null,
         ...options2
       };
-      try {
-        e3.skinId = withGLState(this.gl, () => r.createBitmapSkin(new ImageData(1, 1), 1));
-        e3.proxy = r._allSkins[e3.skinId];
-        for (const key2 of ["size", "rotationCenter"])
-          Object.defineProperty(e3.proxy, key2, { configurable: true, get: () => e3.sourceSkin[key2] });
-        for (const method of ["getTexture", "getUniforms", "useNearest"])
-          e3.proxy[method] = (...args) => e3.sourceSkin[method](...args);
-        e3.proxy.updateSilhouette = () => {
-        };
-        e3.proxy._silhouette._colorData = null;
-        e3.sourceDrawable = new d2.constructor(-1, r);
-        e3.sourceDrawable.skin = sourceSkin;
-        e3.sourceDrawable.updateCPURenderAttributes();
-        e3.sampling = new SoftSampling(e3);
-        e3.normals = new SoftNormals(e3);
-        const hook = (method, custom) => {
-          const own = Object.hasOwn(d2, method), original = d2[method], wrapper = function(...args) {
-            return e3.foreignSuspended ? original.apply(this, args) : custom(...args);
-          };
-          d2[method] = wrapper;
-          e3.hooks.push({ method, own, original, wrapper });
-        };
-        const bounds = (result) => {
-          e3.sampling.prepare();
-          const b2 = e3.sampling.bounds;
-          result ||= new Rectangle();
-          result.initFromBounds(b2.left, b2.right, b2.bottom, b2.top);
-          return result;
-        };
-        hook("updateCPURenderAttributes", () => {
-          d2.updateMatrix();
-          e3.sampling.prepare();
-        });
-        hook("isTouching", (point2) => e3.sampling.sample(point2, e3.touchColor, ~64)[3] > 0);
-        for (const method of ["getFastBounds", "getBounds", "getAABB", "getBoundsForBubble"]) hook(method, bounds);
-        hook("needsConvexHullPoints", () => false);
-        this.activateSurface(e3);
-        e3.unregisterDraw = this.bridge.register(
-          d2.id,
-          (projection, pass, options3) => this.draw(e3, projection, pass, options3)
-        );
-        e3.unregisterNative = registerNativeMesh(
-          r,
-          this.bridge,
-          d2.id,
-          (projection, mode, options3) => this.draw(e3, projection, mode, options3, true)
-        );
-        e3.sourceRevision = 0;
-        e3.altered = () => {
-          e3.sourceRevision++;
-          e3.proxy.emit("WasAltered");
-          this.controller.requestDraw();
-        };
-        sourceSkin.addListener("WasAltered", e3.altered);
-        Object.defineProperty(e3.proxy, "_gandiVideoFrame", {
-          get: () => (e3.geometry ? e3.geometry().revision : e3.world.points.positionRevision) + ":" + (e3.record.topologyRevision || 0) + ":" + e3.sourceRevision
-        });
-        d2.skin = e3.proxy;
-        this.entries.set(d2.id, e3);
+      Object.defineProperty(e3, "proxy", { get: () => drawable.skin });
+      e3.altered = () => {
+        e3.sourceRevision++;
+        e3.revision = "";
         this.controller.requestDraw();
-        return e3;
-      } catch (error) {
-        this.release(e3);
-        throw error;
-      }
-    }
-    activateSurface(e3) {
-      e3.unregisterNormal ||= registerNormalSurface(e3.drawable, e3.normals);
-      e3.unregisterSample ||= registerMeshSampler(
-        e3.drawable,
-        (point2, color2, mask) => e3.sampling.sample(point2, color2, mask)
-      );
-    }
-    setForeignSuspended(e3, value) {
-      value = !!value;
-      if (e3.foreignSuspended === value) return;
-      e3.foreignSuspended = value;
-      if (value) {
-        e3.unregisterNormal?.();
-        e3.unregisterNormal = null;
-        e3.unregisterSample?.();
-        e3.unregisterSample = null;
-      } else this.activateSurface(e3);
-      e3.proxy.emit("WasAltered");
+      };
+      e3.sampling = new MeshSampling(e3);
+      e3.shape = {
+        free: true,
+        rect: () => e3.rect,
+        solidAt: (x2, y) => this._colorAt(e3, x2, y, [0, 0, 0]) > 0,
+        visibleAt: (x2, y) => this._colorAt(e3, x2, y, [0, 0, 0]) > 0,
+        colorAt: (x2, y, out) => this._colorAt(e3, x2, y, out)
+      };
+      this.entries.set(drawable.id, e3);
+      this._write(e3);
       this.controller.requestDraw();
+      return e3;
     }
-    drawSource(e3, projection, mode, options2) {
-      const d2 = e3.drawable, skin = d2.skin, native = this.bridge.physicsNativeDraw?.entries, callback = native?.get(d2.id);
-      if (callback) native.delete(d2.id);
-      d2.skin = e3.sourceSkin;
-      try {
-        return this.bridge.drawOriginal([d2.id], mode, projection, { ...options2, startIndex: 0, endIndex: 1 });
-      } finally {
-        d2.skin = skin;
-        if (callback && !native.has(d2.id)) native.set(d2.id, callback);
-      }
+    _colorAt(e3, x2, y, out) {
+      e3.sampling.prepare();
+      return e3.sampling.colorAt(x2, y, out);
+    }
+    /** 别的扩展接管了角色的位置：先按普通造型画。 */
+    setForeignSuspended(e3, value) {
+      if (Boolean(e3.foreignSuspended) === Boolean(value)) return;
+      e3.foreignSuspended = Boolean(value);
+      e3.revision = "";
+      this.controller.requestDraw();
     }
     sync() {
       if (this.controller.disposed) return;
       for (const [id, e3] of this.entries) {
-        if (this.controller.worlds.get(e3.world.id) !== e3.world || e3.world._softBodies?.entries.get(e3.record.id) !== e3.record || this.renderer._allDrawables[id] !== e3.drawable || e3.drawable.skin !== e3.proxy) {
+        if (this.controller.worlds.get(e3.world.id) !== e3.world || e3.world._softBodies?.entries.get(e3.record.id) !== e3.record || this.renderer._allDrawables[id] !== e3.drawable)
           this.remove(id);
-          continue;
-        }
-        const revision = (e3.geometry ? e3.geometry().revision : e3.world.points.positionRevision) + ":" + (e3.record.topologyRevision || 0);
-        if (e3.surfaceRevision !== revision) {
-          e3.surfaceRevision = revision;
-          e3.proxy.emit("WasAltered");
-        }
+        else this._write(e3);
       }
     }
-    prepare(e3) {
-      const system = e3.world.points, geometry2 = e3.geometry?.(), mesh = geometry2?.mesh || e3.record.mesh, p = geometry2?.pool || system.pool, ids = geometry2?.indices || e3.record.indices, key2 = (geometry2?.revision ?? system.positionRevision) + ":" + (e3.record.topologyRevision || 0), gl = this.gl;
-      if (e3.buffer && e3.revision === key2 && e3.mesh === mesh) return;
-      const count = mesh.triangles.length * 3;
-      if (!e3.data || e3.data.length < count * 4) e3.data = new Float32Array(count * 4);
-      let at2 = 0;
-      for (const face of mesh.triangles)
-        for (const n2 of face) {
-          const i = ids[n2], uv = mesh.nodes[n2].uv;
-          e3.data[at2++] = p.x[i];
-          e3.data[at2++] = p.y[i];
-          e3.data[at2++] = uv[0];
-          e3.data[at2++] = uv[1];
-        }
-      e3.buffer ||= gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, e3.buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, e3.data.subarray(0, at2), gl.DYNAMIC_DRAW);
-      e3.count = count;
-      e3.revision = key2;
-      e3.mesh = mesh;
+    _write(e3) {
+      const { renderer } = this, { drawable } = e3;
+      if (drawable.skin !== e3.sourceSkin) {
+        e3.own = drawable.skin;
+        drawable.wear(e3.sourceSkin);
+      }
+      if (e3.foreignSuspended || !this.controller.state.enabled || !e3.record.config.enabled) {
+        if (e3.shown !== "off") renderer.dressDrawable(e3.drawableID, e3.foreignSuspended ? null : []);
+        e3.shown = "off";
+        e3.revision = "";
+        return;
+      }
+      const system = e3.world.points, geometry2 = e3.geometry?.(), mesh = geometry2?.mesh || e3.record.mesh, pool = geometry2?.pool || system.pool, ids = geometry2?.indices || e3.record.indices, style = e3.style?.(), screen = e3.world.config.space === "screen", revision = [geometry2?.revision ?? system.positionRevision, e3.record.topologyRevision || 0, e3.sourceRevision, style?.alpha, style?.rgb].join();
+      if (e3.shown !== "on" || e3.source !== mesh || e3.repeat !== Boolean(style?.repeat)) {
+        e3.repeat = Boolean(style?.repeat);
+        renderer.dressDrawable(e3.drawableID, [{ mesh: e3.mesh }], { free: true, repeat: e3.repeat, shape: e3.shape });
+        renderer.pinDrawable(e3.drawableID, screen);
+        e3.shown = "on";
+        e3.indices = Uint32Array.from(mesh.triangles.flat());
+      } else if (e3.revision === revision) return;
+      e3.source = mesh;
+      e3.revision = revision;
+      const color2 = renderer.constructor.packColor(...style ? style.rgb : WHITE, style ? style.alpha : 1), rect = [Infinity, Infinity, -Infinity, -Infinity];
+      e3.mesh.reserve(mesh.nodes.length);
+      e3.mesh.begin();
+      mesh.nodes.forEach(({ uv }, n2) => {
+        const x2 = pool.x[ids[n2]], y = pool.y[ids[n2]];
+        e3.mesh.vertex(x2, y, uv[0], uv[1], color2);
+        rect[0] = Math.min(rect[0], x2);
+        rect[1] = Math.min(rect[1], y);
+        rect[2] = Math.max(rect[2], x2);
+        rect[3] = Math.max(rect[3], y);
+      });
+      e3.mesh.end(e3.indices);
+      e3.rect = rect;
       this.uploads++;
-    }
-    shaderVAO(e3, shader) {
-      let vao = e3.vaos.get(shader.program);
-      const gl = this.gl;
-      if (!vao) {
-        vao = gl.createVertexArray();
-        gl.bindVertexArray(vao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, e3.buffer);
-        for (const [name2, offset2] of [
-          ["a_position", 0],
-          ["a_texCoord", 8]
-        ]) {
-          const at2 = gl.getAttribLocation(shader.program, name2);
-          if (at2 < 0) continue;
-          gl.enableVertexAttribArray(at2);
-          gl.vertexAttribPointer(at2, 2, gl.FLOAT, false, 16, offset2);
-        }
-        const tangent2 = gl.getAttribLocation(shader.program, "a_meshTangents");
-        if (tangent2 >= 0) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, e3.normals.buffer);
-          gl.enableVertexAttribArray(tangent2);
-          gl.vertexAttribPointer(tangent2, 4, gl.FLOAT, false, 16, 0);
-        }
-        e3.vaos.set(shader.program, vao);
-      } else gl.bindVertexArray(vao);
-    }
-    draw(e3, projection, pass, options2 = {}, native = false) {
-      if (e3.foreignSuspended) return this.drawSource(e3, projection, native ? pass : "default", options2);
-      if (this.lost || this.context?.state?.blocked || !this.controller.state.enabled || !e3.record.config.enabled)
-        return;
-      const style = e3.style?.();
-      let mode = native ? pass : "default";
-      if (!native && !["color", "emissionSource", "coverage", "receiver", "normal", ...style ? ["emission"] : []].includes(
-        pass
-      ))
-        return;
-      if (pass === "emission" && !style?.glow) return;
-      if (e3.world.config.space === "screen") {
-        projection = screenPassProjection(this.renderer, projection, e3.screenProjection ||= new Float32Array(16));
-        if (!projection) return;
-      }
-      const gl = this.gl, d2 = e3.drawable, skin = d2.skin === e3.proxy ? e3.sourceSkin : d2.skin;
-      try {
-        withGLState(
-          gl,
-          () => {
-            if (d2.enabledExtraEffect) throw Error("\u8F6F\u4F53\u6682\u4E0D\u652F\u6301\u89D2\u8272\u7684\u4E5D\u5BAB\u683C\u3001\u5E73\u94FA\u7B49\u989D\u5916\u6E32\u67D3\u6548\u679C");
-            this.prepare(e3);
-            const scale = d2.scale;
-            if (options2.framebufferWidth && options2.framebufferHeight) {
-              scale[0] *= options2.framebufferWidth / this.renderer._nativeSize[0];
-              scale[1] *= options2.framebufferHeight / this.renderer._nativeSize[1];
-            }
-            const sourceUniforms = skin.getUniforms(scale);
-            if (!sourceUniforms.u_skin) return;
-            const normal3 = options2.fxNormalMap, lit = !!options2.lighting && pass === "color" && mode === "default" && this.renderer.lighting?.active, manager = this.renderer._shaderManager, litMask = lit ? manager.constructor.EXTRA_EFFECT_INFO?.lit?.mask || 0 : 0, bits = d2.enabledEffects & (options2.effectMask ?? d2.enabledEffects) | litMask;
-            let shader = manager.getShader(mode, bits) || manager.getShader(mode, bits & ~litMask);
-            if (style) {
-              if (!this.styledShaders.has(shader.program))
-                this.styledShaders.set(shader.program, styledMeshShader(gl, shader));
-              shader = this.styledShaders.get(shader.program);
-            }
-            if (normal3) {
-              e3.normals.prepareGPU();
-              if (!this.normalShaders.has(shader.program))
-                this.normalShaders.set(shader.program, normalMeshShader(gl, shader));
-              shader = this.normalShaders.get(shader.program);
-            } else if (!native && ["coverage", "receiver", "normal"].includes(pass)) {
-              if (!this.opticalShaders.has(shader.program))
-                this.opticalShaders.set(shader.program, opticalMeshShader(gl, shader));
-              shader = this.opticalShaders.get(shader.program);
-            }
-            gl.useProgram(shader.program);
-            this.shaderVAO(e3, shader);
-            gl.disable(gl.CULL_FACE);
-            gl.disable(gl.DEPTH_TEST);
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindSampler(0, null);
-            gl.bindTexture(gl.TEXTURE_2D, sourceUniforms.u_skin);
-            const filter = skin.useNearest(scale, d2) ? gl.NEAREST : gl.LINEAR;
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-            if (style) {
-              e3.sampler ||= gl.createSampler();
-              gl.samplerParameteri(e3.sampler, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-              gl.samplerParameteri(e3.sampler, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-              gl.samplerParameteri(e3.sampler, gl.TEXTURE_WRAP_S, style.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
-              gl.samplerParameteri(e3.sampler, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-              gl.bindSampler(0, e3.sampler);
-            }
-            let normalUniforms = {};
-            if (normal3) {
-              const image = normal3.skin.getUniforms(scale).u_skin;
-              if (!image) throw Error("\u8F6F\u4F53\u6CD5\u7EBF\u56FE\u7247\u5C1A\u672A\u5C31\u7EEA");
-              gl.activeTexture(gl.TEXTURE1);
-              gl.bindTexture(gl.TEXTURE_2D, image);
-              e3.normals.sampler ||= gl.createSampler();
-              const normalFilter = normal3.skin.useNearest(scale, d2) ? gl.NEAREST : gl.LINEAR;
-              gl.samplerParameteri(e3.normals.sampler, gl.TEXTURE_MIN_FILTER, normalFilter);
-              gl.samplerParameteri(e3.normals.sampler, gl.TEXTURE_MAG_FILTER, normalFilter);
-              gl.samplerParameteri(e3.normals.sampler, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-              gl.samplerParameteri(e3.normals.sampler, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-              gl.bindSampler(1, e3.normals.sampler);
-              normalUniforms = {
-                u_meshNormalSkin: image,
-                u_meshNormalProjection: normalProjection(projection, normal3.stageSize),
-                u_meshNormalOptions: [normal3.strength, normal3.strength * (normal3.flipY ? -1 : 1)],
-                u_meshNormalWeight: normal3.weight ? 1 : 0
-              };
-            }
-            const uniforms = {
-              ...d2.getUniforms(),
-              ...sourceUniforms,
-              ...litMask ? this.renderer.lighting.uniformsFor(d2) : null,
-              ...options2.extraUniforms,
-              u_modelMatrix: identity,
-              u_projectionMatrix: projection,
-              ...normalUniforms,
-              u_meshPass: pass === "normal" ? 2 : 1,
-              u_meshMaterial: options2.fxMaterial || [1, 0, 0, 1],
-              u_meshTint: style ? [
-                ...style.rgb.map((v3) => v3 * style.alpha * (pass === "emission" ? style.glow : 1)),
-                style.alpha
-              ] : [1, 1, 1, 1]
-            };
-            for (const [key2, value] of Object.entries(uniforms)) shader.uniformSetters[key2]?.(value);
-            gl.drawArrays(gl.TRIANGLES, 0, e3.count);
-            this.drawCalls++;
-            e3.error = "";
-          },
-          options2.fxGLState
-        );
-      } catch (error) {
-        if (e3.error !== error.message) this.controller.error(error);
-        e3.error = error.message;
-      }
-    }
-    release(e3) {
-      e3.unregisterNormal?.();
-      e3.normals?.dispose();
-      e3.unregisterNative?.();
-      e3.unregisterDraw?.();
-      e3.unregisterSample?.();
-      if (e3.altered) e3.sourceSkin.removeListener("WasAltered", e3.altered);
-      for (const { method, own, original, wrapper } of e3.hooks)
-        if (e3.drawable[method] === wrapper) {
-          if (own) e3.drawable[method] = original;
-          else delete e3.drawable[method];
-        }
-      if (e3.drawable.skin === e3.proxy) e3.drawable.skin = e3.restoreSkin;
-      e3.sourceDrawable?.dispose();
-      for (const vao of e3.vaos.values()) this.gl.deleteVertexArray(vao);
-      if (e3.buffer) this.gl.deleteBuffer(e3.buffer);
-      if (e3.sampler) this.gl.deleteSampler(e3.sampler);
-      if (e3.skinId !== void 0) this.renderer.destroySkin(e3.skinId);
-      if (this.renderer._allDrawables[e3.drawableID] === e3.drawable) e3.drawable.updateCPURenderAttributes();
+      renderer.drawableMoved(e3.drawableID);
     }
     remove(id) {
       const e3 = this.entries.get(id);
       if (!e3) return false;
       this.entries.delete(id);
-      this.release(e3);
+      if (this.renderer._allDrawables[id] === e3.drawable) {
+        this.renderer.dressDrawable(id, null);
+        if (e3.own && e3.own !== e3.sourceSkin && this.renderer._allSkins[e3.own.id] === e3.own) e3.drawable.wear(e3.own);
+      }
       this.controller.requestDraw();
       return true;
     }
     setSource(e3, skin) {
       if (e3.sourceSkin === skin) return;
-      e3.sourceSkin.removeListener("WasAltered", e3.altered);
       e3.sourceSkin = skin;
-      skin.addListener("WasAltered", e3.altered);
-      e3.sourceDrawable.skin = skin;
       e3.altered();
     }
     inspect() {
       return {
-        available: !!this.bridge && !this.error,
-        error: this.error,
-        drawCalls: this.drawCalls,
+        available: true,
+        error: "",
+        drawCalls: this.entries.size,
         uploads: this.uploads,
         objects: [...this.entries.values()].map((e3) => ({
           id: e3.record.id,
           drawable: e3.drawableID,
-          triangles: e3.count / 3 || 0,
-          error: e3.error || "",
+          triangles: (e3.indices?.length || 0) / 3,
+          error: "",
           samplingBuilds: e3.sampling.builds
         }))
       };
     }
     dispose() {
-      this.before?.();
-      for (const id of this.entries.keys()) this.remove(id);
-      this.context?.release();
-      for (const shader of [
-        ...this.opticalShaders.values(),
-        ...this.styledShaders.values(),
-        ...this.normalShaders.values()
-      ])
-        this.gl.deleteProgram(shader.program);
-      this.opticalShaders.clear();
-      this.styledShaders.clear();
-      this.normalShaders.clear();
+      this.off?.();
+      for (const id of [...this.entries.keys()]) this.remove(id);
     }
   };
 
@@ -22171,7 +20490,7 @@ void main(){
   };
 
   // physics/src/soft-targets.js
-  var writable3 = (object3, key2) => {
+  var writable = (object3, key2) => {
     for (let at2 = object3; at2; at2 = Object.getPrototypeOf(at2)) {
       const d2 = Object.getOwnPropertyDescriptor(at2, key2);
       if (d2) return "value" in d2 ? d2.writable !== false : Boolean(d2.set);
@@ -22199,9 +20518,9 @@ void main(){
       const shape = { ...source, source: source.followCostume ? "costume:current" : source.source }, descriptor2 = this.controller.cache.source(shape, target);
       const contours = await this.controller.cache.contours(shape, target), skin = descriptor2.skin;
       if (!skin) throw Error("\u8F6F\u4F53\u9020\u578B\u5C1A\u672A\u8F7D\u5165\u6E32\u67D3\u5668");
-      const [width, height] = skin.size, [cx, cy] = skin.rotationCenter, mesh = contourMesh(contours, {
+      const [width, height2] = skin.size, [cx, cy] = skin.rotationCenter, mesh = contourMesh(contours, {
         spacing: source.spacing,
-        uvBounds: { left: -cx, right: width - cx, bottom: cy - height, top: cy }
+        uvBounds: { left: -cx, right: width - cx, bottom: cy - height2, top: cy }
       });
       return {
         descriptor: descriptor2,
@@ -22338,7 +20657,7 @@ void main(){
       if (!target || target.isStage || this.entries.has(target.id) || c2.targets.has(target.id))
         throw Error("\u89D2\u8272\u4E0D\u80FD\u540C\u65F6\u7ED1\u5B9A\u591A\u4E2A\u7269\u7406\u5BF9\u8C61");
       for (const method of ["setXY", "setDirection", "setSize"])
-        if (typeof target[method] !== "function" || !writable3(target, method))
+        if (typeof target[method] !== "function" || !writable(target, method))
           throw Error("\u5BBF\u4E3B\u4E0D\u5141\u8BB8\u540C\u6B65\u8F6F\u4F53\u89D2\u8272\u53D8\u6362");
       const pose2 = softTargetPose(target), inverse2 = inverseMatrix(poseMatrix(record.binding?.referencePose || pose2));
       const e3 = {
@@ -22367,7 +20686,7 @@ void main(){
           "makeClone",
           "isTouchingPoint"
         ]) {
-          if (typeof target[method] !== "function" || !writable3(target, method)) continue;
+          if (typeof target[method] !== "function" || !writable(target, method)) continue;
           const original = target[method], own = Object.hasOwn(target, method), owner = this;
           const wrapper = function(...args) {
             const inherited2 = !own && Object.getPrototypeOf(target)?.[method], invoke = typeof inherited2 === "function" && inherited2 !== wrapper ? inherited2 : original;
@@ -22564,7 +20883,7 @@ void main(){
     write(e3, pose2, restoreScale = false) {
       if (!this.syncCamera(e3)) return;
       const t = e3.target, runtime = this.controller.runtime, options2 = runtime.runtimeOptions, oldFence = options2?.fencing;
-      const oldLimit = t.__limitedByBoundary, ownLimit = Object.hasOwn(t, "__limitedByBoundary"), camera = !!(runtime.ext_GandiKamera || Object.getPrototypeOf(t)?.GandiKamera_origFun?.setXY) && writable3(t, "__limitedByBoundary");
+      const oldLimit = t.__limitedByBoundary, ownLimit = Object.hasOwn(t, "__limitedByBoundary"), camera = !!(runtime.ext_GandiKamera || Object.getPrototypeOf(t)?.GandiKamera_origFun?.setXY) && writable(t, "__limitedByBoundary");
       this.writing++;
       try {
         if (options2) options2.fencing = false;
@@ -22723,7 +21042,7 @@ void main(){
     restoreTarget(target, state3) {
       const costume = target.getCostumes?.().find((c2) => costumeIs(c2, state3.costume)) || target.getCostumes?.().find((c2) => state3.costumeAssetId && c2.assetId === state3.costumeAssetId);
       if (!costume) throw Error("\u8F6F\u4F53\u89D2\u8272\u5FEB\u7167\u4E2D\u7684\u9020\u578B\u4E0D\u5B58\u5728\uFF1A" + state3.costume);
-      const runtime = this.controller.runtime, options2 = runtime.runtimeOptions, fence = options2?.fencing, limit = target.__limitedByBoundary, ownLimit = Object.hasOwn(target, "__limitedByBoundary"), canLimit = writable3(target, "__limitedByBoundary");
+      const runtime = this.controller.runtime, options2 = runtime.runtimeOptions, fence = options2?.fencing, limit = target.__limitedByBoundary, ownLimit = Object.hasOwn(target, "__limitedByBoundary"), canLimit = writable(target, "__limitedByBoundary");
       this.writing++;
       try {
         if (options2) options2.fencing = false;
@@ -22783,7 +21102,7 @@ void main(){
       if (!parent || !parent.record.binding || !parent.record.config.inheritClones || target.isOriginal !== false)
         return;
       const runtime = this.controller.runtime, method = target.initDrawable;
-      if (typeof method !== "function" || !writable3(target, "initDrawable") || !writable3(runtime, "startHats")) {
+      if (typeof method !== "function" || !writable(target, "initDrawable") || !writable(runtime, "startHats")) {
         this.controller.error(Error("\u5BBF\u4E3B\u65E0\u6CD5\u5728\u514B\u9686\u811A\u672C\u5F00\u59CB\u524D\u7ED1\u5B9A\u8F6F\u4F53"));
         return;
       }
@@ -22936,7 +21255,7 @@ void main(){
         r.restNodes[fallbackNode].y - r.restNodes[0].y
       ) / Math.abs(r.mesh.nodes[fallbackNode].uv[0] - r.mesh.nodes[0].uv[0]) : 1;
       const uAt = (n2) => (r.mesh.nodes[n2].uv?.[0] ?? 0) * (a2.textureMode === "repeat" ? uvLength / a2.textureScale : 1), uScale = a2.textureMode === "repeat" ? 1 / a2.textureScale : 1 / Math.max(uvLength, 1e-10);
-      const vertex2 = (x2, y, u, v3) => {
+      const vertex = (x2, y, u, v3) => {
         const id = nodes.length;
         nodes.push({ uv: [u, v3] });
         positions.push([x2, y]);
@@ -22965,7 +21284,7 @@ void main(){
             y = uy * miter;
           }
           const q = points[k], u = uAt(path[k]);
-          pairs.push([vertex2(q.x + x2, q.y + y, u, 0), vertex2(q.x - x2, q.y - y, u, 1)]);
+          pairs.push([vertex(q.x + x2, q.y + y, u, 0), vertex(q.x - x2, q.y - y, u, 1)]);
         }
         for (let k = 0; k < (closed ? count : count - 1); k++) {
           const [al, ar] = pairs[k], [bl, br] = pairs[(k + 1) % count];
@@ -22977,7 +21296,7 @@ void main(){
             for (let k = 1; k < 8; k++) {
               const angle = -Math.PI / 2 + k * Math.PI / 8, along = Math.cos(angle) * radius * sign, across = Math.sin(angle) * radius;
               ring.push(
-                vertex2(
+                vertex(
                   q.x + d2[0] * along + nx * across,
                   q.y + d2[1] * along + ny * across,
                   u + along * uScale,
@@ -22991,10 +21310,10 @@ void main(){
       }
       for (let n2 = 0; n2 < neighbors.length; n2++)
         if (!neighbors[n2].length) {
-          const q = at2(n2), u = uAt(n2), center2 = vertex2(q.x, q.y, u, 0.5), ring = [];
+          const q = at2(n2), u = uAt(n2), center2 = vertex(q.x, q.y, u, 0.5), ring = [];
           for (let k = 0; k < 16; k++) {
             const angle = k * Math.PI / 8, x2 = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
-            ring.push(vertex2(q.x + x2, q.y + y, u + x2 * uScale, 0.5 - y / (2 * radius)));
+            ring.push(vertex(q.x + x2, q.y + y, u + x2 * uScale, 0.5 - y / (2 * radius)));
           }
           for (let k = 0; k < 16; k++) triangles.push([center2, ring[k], ring[(k + 1) % 16]]);
         }
@@ -23012,41 +21331,16 @@ void main(){
     constructor(controller) {
       this.controller = controller;
       this.renderer = controller.runtime.renderer;
-      this.gl = this.renderer?._gl;
       this.entries = /* @__PURE__ */ new Map();
-      this.error = controller.softRenderer.error;
-      if (this.error) return;
+      this.error = "";
       this.images = getImageResources(controller.runtime);
-      this.bridge = controller.softRenderer.bridge;
-      this.before = this.bridge.before(() => this.sync());
-      this.context = watchContext(controller.runtime, {
-        priority: 27,
-        lost: () => {
-          this.lost = true;
-        },
-        restored: () => {
-          this.lost = false;
-          for (const e3 of this.entries.values()) {
-            const old = e3.white;
-            this.makeWhite(e3);
-            e3.render.restoreSkin = this.renderer._allSkins[e3.white];
-            if (e3.wrapper.texture?.ready) this.setSource(e3.wrapper);
-            else controller.softRenderer.setSource(e3.render, this.renderer._allSkins[e3.white]);
-            this.renderer.destroySkin(old);
-          }
-          controller.requestDraw();
-        }
-      });
+      this.off = this.renderer?.beforeDraw?.(() => this.sync());
     }
     makeWhite(e3) {
-      e3.white = withGLState(
-        this.gl,
-        () => this.renderer.createBitmapSkin(new ImageData(new Uint8ClampedArray([255, 255, 255, 255]), 1, 1), 1)
-      );
+      e3.white = this.renderer.createBitmapSkin(new ImageData(new Uint8ClampedArray([255, 255, 255, 255]), 1, 1), 1);
     }
     async load(source, target) {
       if (!source) return null;
-      if (this.error) throw Error(this.error);
       const resource = this.images.acquire(source, target);
       try {
         const result = await resource.promise;
@@ -23101,7 +21395,7 @@ void main(){
       return out;
     }
     sync() {
-      if (this.error || this.lost || this.controller.disposed) return;
+      if (this.controller.disposed) return;
       this.controller.ropes.sync();
       const expected = /* @__PURE__ */ new Set();
       for (const wrapper of this.controller.ropes.entries.values()) {
@@ -23160,50 +21454,6 @@ void main(){
       }
       for (const key2 of this.entries.keys()) if (!expected.has(key2)) this.remove(key2);
     }
-    surfaces() {
-      if (this.error || this.lost || this.context?.state?.blocked) return [];
-      this.sync();
-      return [...this.entries.values()].flatMap((e3) => {
-        const { world, record } = e3.wrapper, c2 = record.config;
-        if (!c2.enabled || !c2.appearance.visible || !c2.appearance.alpha || !this.controller.state.enabled) return [];
-        if (world.config.space === "screen" && this.controller.registry.getCapability("lighting")?.fxScreenSurfacesVersion !== 1)
-          return [];
-        const target = e3.surfaceTarget ||= {
-          id: "physics-rope:" + e3.key,
-          isStage: false,
-          isOriginal: true,
-          visible: true,
-          drawableID: e3.drawableID,
-          effects: {},
-          sprite: { name: c2.name },
-          getName: () => e3.wrapper.record.config.name
-        };
-        target.currentCostume = [
-          e3.geometry.prepare().revision,
-          e3.render.sourceRevision,
-          ...world.config.space === "screen" ? this.renderer._projection : []
-        ].join(":");
-        target.fxSurface = {
-          revision: target.currentCostume,
-          material: {
-            enabled: c2.lighting.occlude,
-            participatesInLighting: c2.lighting.receive,
-            affectsLayers: c2.lighting.affectsLayers,
-            transmission: c2.lighting.transmission / 100,
-            staticOccluder: false
-          },
-          textureLight: {
-            enabled: c2.lighting.glow > 0,
-            intensity: c2.lighting.glow,
-            coreVisibility: 1,
-            layer: c2.lighting.layer
-          },
-          prepareFallback: () => e3.render.sampling.prepare(),
-          normal: false
-        };
-        return [target];
-      });
-    }
     remove(key2) {
       const e3 = this.entries.get(key2);
       if (!e3) return;
@@ -23226,8 +21476,7 @@ void main(){
       };
     }
     dispose() {
-      this.before?.();
-      this.context?.release();
+      this.off?.();
       for (const key2 of this.entries.keys()) this.remove(key2);
     }
   };
@@ -24814,7 +23063,11 @@ void main(){
     fallGravity: [0, 10],
     apexGravity: [0, 10],
     apexSpeed: [0, 5e3],
-    maxFallSpeed: [0, 1e5]
+    maxFallSpeed: [0, 1e5],
+    runResponse: [0, 100],
+    groundBrake: [0, 100],
+    airBrake: [0, 100],
+    stopSpeed: [0, 5e3]
   };
   var IDLE = 0.25;
   var approach = (value, target, step) => value < target ? Math.min(value + step, target) : Math.max(value - step, target);
@@ -24842,11 +23095,14 @@ void main(){
       return s2;
     }
     /** 积木每帧调一次：dir 在 -1 到 1 之间，jump 是跳键这一帧按着没有。 */
-    input(id, dir, jump) {
+    input(id, dir, jump, control = null) {
       const s2 = this.state(id);
       s2.dir = Math.max(-1, Math.min(1, Number(dir) || 0));
       s2.jump = !!jump;
-      if (s2.jump && !s2.lastJump) s2.buffer = s2.config.jumpBuffer;
+      s2.control = control;
+      if (control ? control.pressed : s2.jump && !s2.lastJump) {
+        s2.buffer = control ? s2.config.jumpBuffer || Number.EPSILON : s2.config.jumpBuffer;
+      }
       s2.lastJump = s2.jump;
       s2.idle = 0;
     }
@@ -24891,22 +23147,39 @@ void main(){
         const b2 = record.native;
         if (!b2.isActive()) continue;
         s2.idle += dt;
+        const control = s2.control;
+        if (control && control.frame !== this.controller.runtime.input.frame) {
+          s2.buffer = s2.coyote = 0;
+          s2.rising = false;
+          s2.lastJump = false;
+          this.grip(record, s2, false);
+          continue;
+        }
         if (s2.idle > IDLE || b2.getType() !== "dynamic") {
           this.grip(record, s2, false);
           continue;
         }
         this.grip(record, s2, true);
-        const c2 = s2.config, grounded = world.onGround(id), gravity = g2 * record.config.gravityScale, v3 = b2.getLinearVelocity();
+        const c2 = s2.config, grounded = world.onGround(id), gravity2 = g2 * record.config.gravityScale, v3 = b2.getLinearVelocity();
         let vx = v3.x * UNIT_SCALE, vy = v3.y * UNIT_SCALE;
+        if (control && Math.abs(vx) > 1e-6) s2.facing = Math.sign(vx);
         if (grounded && !s2.rising) {
           s2.coyote = c2.coyoteTime;
           s2.rising = false;
         } else s2.coyote = Math.max(0, s2.coyote - dt);
-        const target = s2.dir * c2.maxSpeed, braking = !s2.dir || vx * target < 0 || Math.abs(vx) > Math.abs(target);
+        const target = s2.dir * (control?.speed ?? c2.maxSpeed), braking = !s2.dir || vx * target < 0 || Math.abs(vx) > Math.abs(target);
         const rate = grounded ? braking ? c2.deceleration : c2.acceleration : braking && !s2.dir ? c2.airDeceleration : c2.airAcceleration;
-        vx = approach(vx, target, rate * dt);
-        if (s2.buffer > 0 && s2.coyote > 0 && gravity < 0) {
-          vy = Math.sqrt(2 * -gravity * c2.jumpHeight);
+        const response = s2.dir ? c2.runResponse : grounded ? c2.groundBrake : c2.airBrake;
+        if (response === void 0) vx = approach(vx, target, rate * dt);
+        else {
+          const blend = 1 - (1 - response / 100) ** (60 * dt);
+          vx += (target - vx) * blend;
+        }
+        if (!s2.dir && Math.abs(vx) < (c2.stopSpeed ?? 0)) vx = 0;
+        if (control && world.drives.get(id)?.vy != null) s2.buffer = 0;
+        if (s2.buffer > 0 && (s2.coyote > 0 || control && grounded && !s2.rising) && gravity2 < 0) {
+          if (control) s2.jumpFrame = control.frame;
+          vy = Math.sqrt(2 * -gravity2 * c2.jumpHeight);
           s2.buffer = s2.coyote = 0;
           s2.rising = true;
         }
@@ -24916,9 +23189,9 @@ void main(){
           s2.rising = false;
         }
         if (vy <= 0) s2.rising = false;
-        if (!grounded && gravity < 0) {
+        if (!grounded && gravity2 < 0) {
           const scale = vy < 0 ? c2.fallGravity : s2.jump && Math.abs(vy) < c2.apexSpeed ? c2.apexGravity : 1;
-          vy += gravity * (scale - 1) * dt;
+          vy += gravity2 * (scale - 1) * dt;
         }
         if (vy < -c2.maxFallSpeed) vy = -c2.maxFallSpeed;
         b2.setLinearVelocity({ x: vx / UNIT_SCALE, y: vy / UNIT_SCALE });
@@ -24932,6 +23205,233 @@ void main(){
       }
       this.states.clear();
     }
+  };
+
+  // physics/src/elevation.js
+  var EPS = 1e-5;
+  var height = (n2) => number(n2, 0, 0, 1e5);
+  var gravity = (world, record) => Math.abs(world.config.gravityY * record.config.gravityScale) || 980;
+  var configureSurface = (world, record, direction2, from, to, thickness) => {
+    world.contactsDirty = true;
+    if (direction2 === "off") {
+      record.elevation = null;
+      return;
+    }
+    if (!["static", "kinematic"].includes(record.config.type)) throw Error("\u8BF7\u628A\u5730\u9762\u8BBE\u4E3A\u9759\u6001\u6216\u8FD0\u52A8\u5B66\u7269\u4F53");
+    const axis = ["left", "right"].includes(direction2) ? "x" : ["up", "down"].includes(direction2) ? "y" : "";
+    const flip = direction2 === "left" || direction2 === "down";
+    record.elevation = {
+      kind: direction2 === "water" ? "water" : "surface",
+      axis,
+      lo: height(flip ? to : from),
+      hi: height(axis ? flip ? from : to : from),
+      thickness: height(thickness)
+    };
+  };
+  var surfaceZ = (r, x2, y) => {
+    const e3 = r.elevation;
+    if (!e3.axis) return e3.lo;
+    let a2 = Infinity, b2 = -Infinity;
+    const box = new AABB(), xf2 = r.native.getTransform();
+    for (const f of r.fixtures) {
+      const shape = f.getShape();
+      if (f.isSensor() || !shape.getChildCount()) continue;
+      shape.computeAABB(box, xf2, 0);
+      const pad = shape.getType() === "polygon" ? shape.getRadius() : 0;
+      a2 = Math.min(a2, box.lowerBound[e3.axis] + pad);
+      b2 = Math.max(b2, box.upperBound[e3.axis] - pad);
+    }
+    const t = b2 > a2 ? ((e3.axis === "x" ? x2 : y) - a2) / (b2 - a2) : 0;
+    return e3.lo + (e3.hi - e3.lo) * Math.max(0, Math.min(1, t));
+  };
+  var overlapZ = (a2, b2) => {
+    const A = a2?.elevation, B = b2?.elevation;
+    if (!A || !B) return true;
+    if (A.kind === "water" || B.kind === "water") return false;
+    if (A.kind === "actor" && B.kind === "actor") return A.z < B.z + B.height - EPS && B.z < A.z + A.height - EPS;
+    if (A.kind !== "actor" && B.kind !== "actor") return true;
+    const actor = A.kind === "actor" ? a2 : b2, p = actor.native.getPosition();
+    return blocksAt(actor.elevation, actor === a2 ? b2 : a2, p.x, p.y, 0);
+  };
+  var blocksAt = (actor, r, x2, y, step = actor.grounded ? actor.step : 0) => {
+    const e3 = r?.elevation;
+    if (!e3) return true;
+    if (e3.kind === "water") return false;
+    if (e3.kind === "actor") return actor.z < e3.z + e3.height - EPS && e3.z < actor.z + actor.height - EPS;
+    if (e3.thickness === 0 || r.config.oneWay || r.id === actor.support) return false;
+    const top = surfaceZ(r, x2, y);
+    if (actor.grounded && actor.rampEnd && Math.abs(actor.rampEnd - top) <= EPS) return false;
+    return actor.z + step < top - EPS && actor.z + actor.height > top - e3.thickness + EPS;
+  };
+  var column = (world, record, actor, x2, y) => {
+    const p = { x: x2, y }, box = new AABB(p, p);
+    let floor = 0, id = null, ceiling = Infinity, water = 0;
+    const foot = actor.z, step = actor.grounded ? actor.step : 0;
+    world.engine.queryAABB(box, (f) => {
+      const r = world.bodies.get(f.getUserData()?.bodyId), e3 = r?.elevation;
+      if (!e3 || e3.kind === "actor" || f.isSensor() || !f.testPoint(p) || !record.fixtures.some((own) => !own.isSensor() && own.shouldCollide(f) && f.shouldCollide(own))) return true;
+      const z = surfaceZ(r, x2, y);
+      if (e3.kind === "water") water = Math.max(water, z);
+      else if (z <= foot + step + EPS || actor.grounded && r.id === actor.support && e3.axis) {
+        if (z > floor || z === floor && (id === null || r.id === actor.support)) {
+          floor = z;
+          id = r.id;
+        }
+      } else if (e3.thickness && !r.config.oneWay) ceiling = Math.min(ceiling, z - e3.thickness);
+      return true;
+    });
+    const depth = Math.max(0, water - floor);
+    const swimming = actor.swim > 0 && depth >= (actor.swimming ? actor.swim * 0.8 : actor.swim);
+    if (swimming) floor = Math.max(floor, water - actor.swim);
+    const slope = id && world.bodies.get(id)?.elevation;
+    const rampEnd = slope?.axis ? Math.max(slope.lo, slope.hi) : 0;
+    return { floor, id, ceiling, water, depth, swimming, rampEnd };
+  };
+  var configureElevation = (world, record, z, size) => {
+    world.contactsDirty = true;
+    if (!(height(size) > 0)) {
+      record.elevation = null;
+      return;
+    }
+    const a2 = record.elevation = {
+      kind: "actor",
+      z: height(z),
+      height: height(size),
+      step: 8,
+      vz: 0,
+      projection: 1,
+      grounded: false,
+      support: null,
+      floor: 0,
+      clearance: -1,
+      swim: 0,
+      swimming: false,
+      depth: 0,
+      immersed: 0
+    };
+    const p = record.native.getPosition();
+    if (record.config.type === "character") advanceElevation(world, record, p, p.x, p.y, 0);
+    return a2;
+  };
+  var changeElevation = (world, record, prop, value) => {
+    const a2 = record.elevation;
+    if (a2?.kind !== "actor") return;
+    if (prop === "jump") {
+      if (a2.grounded && height(value) > 0) {
+        a2.vz = Math.sqrt(2 * gravity(world, record) * height(value));
+        a2.grounded = false;
+        a2.support = null;
+      }
+    } else if (prop === "z") {
+      a2.z = height(value);
+      a2.vz = 0;
+      a2.grounded = false;
+      a2.support = null;
+      world.contactsDirty = true;
+      const p = record.native.getPosition();
+      if (record.config.type === "character") advanceElevation(world, record, p, p.x, p.y, 0);
+    } else if (prop === "height") {
+      a2.height = Math.max(EPS, height(value));
+      world.contactsDirty = true;
+    } else if (prop === "step" || prop === "swim") a2[prop] = height(value);
+    else if (prop === "projection") a2.projection = number(value, 1, -10, 10);
+    else if (prop === "painted") a2.painted = Number(value) !== 0;
+  };
+  var projection = (a2) => a2?.kind === "actor" ? (a2.z - (a2.painted ? a2.floor : 0)) * a2.projection : 0;
+  var advanceElevation = (world, record, start, x2, y, dt) => {
+    const a2 = record.elevation, initial = a2.z, g2 = gravity(world, record);
+    const n2 = Math.min(64, Math.max(1, Math.ceil(Math.hypot(x2 - start.x, y - start.y) * UNIT_SCALE / 3)));
+    let px = start.x, py = start.y, bumped = false, stopped = false;
+    for (let i = 1; i <= n2; i++) {
+      const nx = stopped ? px : start.x + (x2 - start.x) * i / n2;
+      const ny = stopped ? py : start.y + (y - start.y) * i / n2;
+      let c2 = column(world, record, a2, nx, ny);
+      if (Math.max(c2.floor, a2.z) + a2.height > c2.ceiling + EPS && (nx !== px || ny !== py)) {
+        stopped = true;
+        c2 = column(world, record, a2, px, py);
+      } else {
+        px = nx;
+        py = ny;
+      }
+      const h = dt / n2;
+      const follow = a2.grounded && (c2.floor >= a2.z - a2.step - EPS || a2.support && c2.id === a2.support);
+      let next = follow ? c2.floor : a2.z + (a2.vz - g2 * h / 2) * h;
+      a2.vz = follow ? 0 : a2.vz - g2 * h;
+      if (next + a2.height > c2.ceiling + EPS) {
+        next = Math.max(c2.floor, c2.ceiling - a2.height);
+        a2.vz = Math.min(0, a2.vz);
+        bumped = true;
+      }
+      a2.grounded = next <= c2.floor + EPS && a2.vz <= 0;
+      if (a2.grounded) a2.vz = 0;
+      a2.z = Math.max(c2.floor, next);
+      a2.support = a2.grounded ? c2.id : null;
+      a2.rampEnd = c2.rampEnd;
+      a2.floor = c2.floor;
+      a2.clearance = Number.isFinite(c2.ceiling) ? c2.ceiling - c2.floor : -1;
+      a2.depth = c2.depth;
+      a2.immersed = Math.max(0, Math.min(c2.water - a2.z, a2.height));
+      a2.swimming = c2.swimming && a2.grounded;
+    }
+    if (a2.z !== initial) world.contactsDirty = true;
+    return { x: px, y: py, bumped };
+  };
+  var walkEdge = (world, record, node, x2, y) => {
+    const dx = x2 - node.x, dy = y - node.y, a2 = { ...node.a };
+    const count = Math.max(1, Math.ceil(Math.hypot(dx, dy) * UNIT_SCALE / 3));
+    for (let i = 0; i < count; i++) {
+      const px = node.x + dx * i / count, py = node.y + dy * i / count;
+      const hit = world.castBody(record, px, py, record.native.getAngle(), dx / count, dy / count, (f) => {
+        const r = world.bodies.get(f.getUserData()?.bodyId);
+        return r?.config.type !== "character" && blocksAt(a2, r, px, py);
+      }, { grazing: false, grazingCos: 1e-5 });
+      if (hit) return null;
+      const c2 = column(world, record, a2, px + dx / count, py + dy / count);
+      if (c2.floor + a2.height > c2.ceiling + EPS || c2.floor < a2.z - a2.step - EPS && !(a2.support && a2.support === c2.id)) return null;
+      a2.z = c2.floor;
+      a2.support = c2.id;
+      a2.rampEnd = c2.rampEnd;
+      a2.swimming = c2.swimming;
+    }
+    return a2;
+  };
+  var nextElevationStep = (world, record, x2, y, z, spacing = 16) => {
+    const start = record.native.getPosition(), actor = record.elevation;
+    if (actor?.kind !== "actor" || !actor.grounded) return null;
+    const cell = number(spacing, 16, 4, 64) / UNIT_SCALE;
+    const goalX = number(x2, 0) / UNIT_SCALE, goalY = number(y, 0) / UNIT_SCALE, goalZ = height(z);
+    const goal = column(world, record, { ...actor, z: goalZ, support: null, step: 0 }, goalX, goalY);
+    if (Math.abs(goal.floor - goalZ) > EPS || goal.ceiling < goalZ + actor.height - EPS) return null;
+    const todo = [{ x: start.x, y: start.y, a: actor, i: 0, j: 0, g: 0, f: 0, first: null }];
+    const seen = /* @__PURE__ */ new Set();
+    for (let n2 = 0; todo.length && n2 < 768; n2++) {
+      let k = 0;
+      for (let i = 1; i < todo.length; i++) if (todo[i].f < todo[k].f) k = i;
+      const node = todo[k];
+      todo[k] = todo[todo.length - 1];
+      todo.pop();
+      const key2 = node.i + "," + node.j + "," + (node.a.support ?? "");
+      if (seen.has(key2)) continue;
+      seen.add(key2);
+      const vx = goalX - node.x, vy = goalY - node.y;
+      if (Math.hypot(vx, vy) <= cell * 1.001) {
+        const a2 = walkEdge(world, record, node, goalX, goalY);
+        if (a2 && Math.abs(a2.z - goalZ) <= EPS) {
+          const length = Math.hypot(vx, vy) || 1;
+          return node.first || { x: vx / length, y: vy / length, distance: Math.hypot(vx, vy) * UNIT_SCALE };
+        }
+      }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const i = node.i + dx, j = node.j + dy;
+        const px = start.x + i * cell, py = start.y + j * cell;
+        const a2 = walkEdge(world, record, node, px, py);
+        if (!a2 || seen.has(i + "," + j + "," + (a2.support ?? ""))) continue;
+        const g2 = node.g + 1;
+        const f = g2 + (Math.abs(goalX - px) + Math.abs(goalY - py)) / cell;
+        todo.push({ i, j, x: px, y: py, a: a2, g: g2, f, first: node.first || { x: dx, y: dy } });
+      }
+    }
+    return null;
   };
 
   // physics/src/soft-contact-geometry.js
@@ -25196,10 +23696,10 @@ void main(){
     if (ra < 0 || rb < 0 || !Number.isFinite(scale)) throw Error("\u8FDE\u7EED\u78B0\u649E\u51E0\u4F55\u65E0\u6548");
     const contactAt = (time) => {
       visit();
-      const ex = e3[0] + e3[2] * time, ey = e3[1] + e3[3] * time, qx = q[0] + q[2] * time, qy = q[1] + q[3] * time, length = ex * ex + ey * ey, projection = length ? (qx * ex + qy * ey) / length : 0, t = Math.max(0, Math.min(1, projection)), dx = qx - t * ex, dy = qy - t * ey, distance = Math.hypot(dx, dy), radius = ra + dr * t;
+      const ex = e3[0] + e3[2] * time, ey = e3[1] + e3[3] * time, qx = q[0] + q[2] * time, qy = q[1] + q[3] * time, length = ex * ex + ey * ey, projection2 = length ? (qx * ex + qy * ey) / length : 0, t = Math.max(0, Math.min(1, projection2)), dx = qx - t * ex, dy = qy - t * ey, distance = Math.hypot(dx, dy), radius = ra + dr * t;
       const tolerance = Math.max(1e-13, Math.abs(radius) * 1e-8);
       if (distance > radius + tolerance || distance < 1e-14) return null;
-      const nx = dx / distance, ny = dy / distance, ld = 2 * (ex * e3[2] + ey * e3[3]), dd = q[2] * ex + q[3] * ey + qx * e3[2] + qy * e3[3], td = projection > 0 && projection < 1 ? (dd - projection * ld) / length : 0;
+      const nx = dx / distance, ny = dy / distance, ld = 2 * (ex * e3[2] + ey * e3[3]), dd = q[2] * ex + q[3] * ey + qx * e3[2] + qy * e3[3], td = projection2 > 0 && projection2 < 1 ? (dd - projection2 * ld) / length : 0;
       const separating = nx * (q[2] - t * e3[2]) + ny * (q[3] - t * e3[3]) - dr * td;
       if (separating > 1e-11 || time === 0 && separating >= -1e-13) return null;
       return { time, t, nx, ny };
@@ -27102,6 +25602,8 @@ void main(){
       this.joints = /* @__PURE__ */ new Map();
       this.forces = /* @__PURE__ */ new Map();
       this.frameImpulses = /* @__PURE__ */ new Map();
+      this.drives = /* @__PURE__ */ new Map();
+      this.contactModes = /* @__PURE__ */ new Map();
       this.excludedPairs = /* @__PURE__ */ new Set();
       this.retired = { joints: [], fields: [], pointGroups: [], softBodies: [] };
       this.contacts = /* @__PURE__ */ new Map();
@@ -27179,10 +25681,10 @@ void main(){
       if (!s2 || b2.left !== -240 || b2.right !== 240 || b2.bottom !== -180 || b2.top !== 180) return b2;
       return { left: -s2.width / 2, right: s2.width / 2, bottom: -s2.height / 2, top: s2.height / 2 };
     }
-    setStageSize(width, height) {
-      if (!(width > 0 && height > 0)) return;
-      if (this.stageSize?.width === width && this.stageSize?.height === height) return;
-      this.stageSize = { width, height };
+    setStageSize(width, height2) {
+      if (!(width > 0 && height2 > 0)) return;
+      if (this.stageSize?.width === width && this.stageSize?.height === height2) return;
+      this.stageSize = { width, height: height2 };
       this.setBoundary();
     }
     setBoundary() {
@@ -27336,11 +25838,11 @@ void main(){
     /** 物体外接圆半径（舞台单位）：脚本一次挪得比它还远，就当作瞬移。 */
     extentOf(record) {
       let radius = 0;
-      const box = new AABB(), identity2 = Transform.identity();
+      const box = new AABB(), identity = Transform.identity();
       for (const f of record.fixtures) {
         const shape = f.getShape();
         for (let i = 0; i < shape.getChildCount(); i++) {
-          shape.computeAABB(box, identity2, i);
+          shape.computeAABB(box, identity, i);
           radius = Math.max(
             radius,
             Math.hypot(
@@ -27424,6 +25926,7 @@ void main(){
         this.updateMass(record);
       }
       if (rebase) record.initial = copy(c2);
+      if (typeFamilyChanged || !c2.active) this.drives.delete(id);
       return record;
     }
     requireBody(id) {
@@ -27477,6 +25980,7 @@ void main(){
       const record = this.requireBody(id), body = record.native;
       body.setTransform(vector(x2, y), angle === void 0 ? body.getAngle() : radians(angle));
       if (clearVelocity) {
+        this.drives.delete(record.id);
         body.setLinearVelocity(Vec2());
         body.setAngularVelocity(0);
       }
@@ -27491,8 +25995,10 @@ void main(){
       const record = this.requireBody(id), body = record.native, start = body.getPosition(), angle = body.getAngle();
       let x2 = start.x, y = start.y, rx = dx / UNIT_SCALE, ry = dy / UNIT_SCALE, normal3 = null;
       const skin = 5e-3, normals = [];
+      const elevated = record.elevation?.kind === "actor";
+      const accept = elevated ? (f, b2) => b2.getType() !== "dynamic" && blocksAt(record.elevation, this.bodies.get(f.getUserData()?.bodyId), x2, y) : null;
       for (let turn = 0; turn < 4 && rx * rx + ry * ry > 1e-12; turn++) {
-        const hit = this.castBody(record, x2, y, angle, rx, ry);
+        const hit = this.castBody(record, x2, y, angle, rx, ry, accept);
         if (!hit) {
           x2 += rx;
           y += ry;
@@ -27513,6 +26019,9 @@ void main(){
         }
         rx = lx;
         ry = ly;
+      }
+      if (elevated && record.config.type === "character") {
+        ({ x: x2, y } = advanceElevation(this, record, start, x2, y, 0));
       }
       body.setTransform(Vec2(x2, y), angle);
       if (normals.length) {
@@ -27577,7 +26086,7 @@ void main(){
      * 物体从 (x, y) 平移 (rx, ry) 米，最先碰到的挡路 fixture。accept(fixture, body) 决定别的物体算不算
      * 挡路，默认动态物体不算（脚本挪动态物体时撞开它们）；单向平台、传感器、体积块照旧跳过。
      */
-    castBody(record, x2, y, angle, rx, ry, accept = null, { oneWay: respectOneWay = true, grazing = true, floor = 0.6 } = {}) {
+    castBody(record, x2, y, angle, rx, ry, accept = null, { oneWay: respectOneWay = true, grazing = true, floor = 0.6, grazingCos = 0.2 } = {}) {
       const skipGrazing = !grazing;
       const body = record.native, transform3 = Transform(Vec2(x2, y), angle), moving = record.fixtures.filter((f) => !f.isSensor() && !f.getUserData()?.volume), input2 = this.castInput || (this.castInput = new ShapeCastInput()), output2 = this.castOutput || (this.castOutput = new ShapeCastOutput()), box = new AABB(), sweep = new AABB();
       let best = null;
@@ -27599,6 +26108,7 @@ void main(){
             if (accept ? !accept(other, otherBody) : otherBody.getType() === "dynamic") return true;
             const data2 = other.getUserData();
             if (data2?.volume || !f.shouldCollide(other) || !other.shouldCollide(f)) return true;
+            if (this.passes(record.id, data2?.bodyId)) return true;
             if (!otherBody.isActive()) return true;
             const oneWay = this.bodies.get(data2?.bodyId)?.config.oneWay;
             if (oneWay && !respectOneWay) return true;
@@ -27639,7 +26149,7 @@ void main(){
                 if (nx * upX + ny * upY < ONE_WAY_COS || rx * upX + ry * upY > 0) continue;
                 if (box.lowerBound.y < otherBox.upperBound.y - 0.02) continue;
               }
-              if (skipGrazing && -(nx * rx + ny * ry) < 0.2 * Math.hypot(rx, ry)) continue;
+              if (skipGrazing && -(nx * rx + ny * ry) < grazingCos * Math.hypot(rx, ry)) continue;
               const cx = (box.lowerBound.x + box.upperBound.x) / 2, cy = (box.lowerBound.y + box.upperBound.y) / 2;
               if (skipGrazing && (px - cx) * rx + (py - cy) * ry < 0) continue;
               if (!best || lambda < best.lambda)
@@ -27663,7 +26173,10 @@ void main(){
         record.native.getAngle(),
         rx,
         ry,
-        (fixture) => this.bodies.get(fixture.getUserData()?.bodyId)?.config.type !== "character",
+        (fixture) => {
+          const other = this.bodies.get(fixture.getUserData()?.bodyId);
+          return other?.config.type !== "character" && (record.elevation?.kind !== "actor" || blocksAt(record.elevation, other, p.x, p.y));
+        },
         { grazing: false }
       ) : null, t = hit ? hit.lambda : 1;
       return {
@@ -27731,6 +26244,97 @@ void main(){
     removeForce(id, name2) {
       this.forces.delete(JSON.stringify([id, name2]));
     }
+    /** 限时速度只属于这次运行，不写进物体、造型或世界的配置。 */
+    driveVelocity(id, mode, vx, vy, seconds) {
+      id = String(id);
+      if (seconds <= 0) return this.drives.delete(id);
+      const record = this.bodies.get(id);
+      if (!record?.native.isActive() || record.config.type !== "dynamic" && record.config.type !== "character")
+        return false;
+      if (mode !== "straight" && mode !== "horizontal" && mode !== "vertical") return false;
+      if (!Number.isFinite(+seconds) || mode !== "vertical" && !Number.isFinite(+vx) || mode !== "horizontal" && !Number.isFinite(+vy)) return false;
+      this.drives.set(id, {
+        record,
+        vx: mode === "vertical" ? null : number(vx, 0),
+        vy: mode === "horizontal" ? null : number(vy, 0),
+        remaining: +seconds
+      });
+      return true;
+    }
+    driveRemaining(id) {
+      return this.drives.get(String(id))?.remaining ?? 0;
+    }
+    clearDrives(predicate = null) {
+      if (!predicate) this.drives.clear();
+      else for (const id of this.drives.keys()) if (predicate(id)) this.drives.delete(id);
+    }
+    characterDrive(id, state3) {
+      const drive = this.drives.get(id);
+      if (!drive) return null;
+      if (state3.config.mode === "grid") {
+        this.drives.delete(id);
+        return null;
+      }
+      if (this.integrating) (this.drivenCharacters ||= /* @__PURE__ */ new Map()).set(state3, {
+        ...state3,
+        input: { ...state3.input },
+        overlaps: new Set(state3.overlaps),
+        climb: state3.climb && { ...state3.climb }
+      });
+      return drive;
+    }
+    stepDrivenBodies(h) {
+      const gravity2 = this.engine.getGravity();
+      let bullets;
+      try {
+        for (const [id, drive] of this.drives) {
+          const body = drive.record.native;
+          if (!body.isActive()) continue;
+          if (drive.record.config.type !== "dynamic") continue;
+          body.setAwake(true);
+          const v3 = body.getLinearVelocity(), scale = body.getGravityScale(), damping = body.getLinearDamping(), mass = body.getMass();
+          if (drive.vx !== null) {
+            v3.x = drive.vx / UNIT_SCALE;
+            body.m_force.x = (v3.x * damping - gravity2.x * scale) * mass;
+          }
+          if (drive.vy !== null) {
+            v3.y = drive.vy / UNIT_SCALE;
+            body.m_force.y = (v3.y * damping - gravity2.y * scale) * mass;
+          }
+          if (!body.isBullet()) {
+            (bullets ||= []).push(body);
+            body.setBullet(true);
+          }
+        }
+        this.engine.step(h, this.config.velocityIterations, this.config.positionIterations);
+      } finally {
+        if (bullets) for (const body of bullets) body.setBullet(false);
+      }
+    }
+    // 每对物体一条临时规则。只取消求解，接触仍由原碰撞体检测，碰撞层和传感器配置不变。
+    setContactMode(owner, other, mode) {
+      if (owner === other || !["dash", "pass", "normal"].includes(mode)) return;
+      const a2 = this.requireBody(owner), b2 = this.requireBody(other);
+      const key2 = contactKey2(owner, other);
+      if (mode === "normal") this.contactModes.delete(key2);
+      else this.contactModes.set(key2, { owner, other, mode });
+      this.contactsDirty = true;
+      for (const r of [a2, b2]) if (r.native.isDynamic()) r.native.setAwake(true);
+    }
+    clearContactModes(predicate = null) {
+      if (this.contactModes.size) this.contactsDirty = true;
+      if (!predicate) return this.contactModes.clear();
+      for (const [key2, { owner, other }] of this.contactModes)
+        if (predicate(owner) || predicate(other)) this.contactModes.delete(key2);
+    }
+    passes(a2, b2) {
+      if (!this.contactModes.size) return false;
+      const rule = this.contactModes.get(contactKey2(a2, b2));
+      if (!rule) return false;
+      if (rule.mode === "pass") return true;
+      const drive = this.drives.get(rule.owner);
+      return !!drive && drive.vx !== null && drive.vy !== null && (drive.vx !== 0 || drive.vy !== 0);
+    }
     setPairCollision(a2, b2, enabled) {
       this.requireBody(a2);
       this.requireBody(b2);
@@ -27755,8 +26359,14 @@ void main(){
         if (joint.config.a === id || joint.config.b === id) this.removeJoint(key2);
       for (const [key2, force] of this.forces) if (force.id === id) this.forces.delete(key2);
       this.frameImpulses.delete(id);
+      this.drives.delete(id);
       for (const key2 of this.excludedPairs) if (JSON.parse(key2).includes(id)) this.excludedPairs.delete(key2);
       const ended = /* @__PURE__ */ new Set();
+      for (const [key2, rule] of this.contactModes) {
+        if (rule.owner !== id && rule.other !== id) continue;
+        this.contactModes.delete(key2);
+        ended.add(key2);
+      }
       for (let edge = record.native.getContactList(); edge; edge = edge.next)
         ended.add(contactKey2(id, edge.other.getUserData()?.id));
       this._points?.movingFixtures.forget(record.native);
@@ -27786,7 +26396,7 @@ void main(){
         y: (point2?.y ?? (centerA.y + centerB.y) / 2) * UNIT_SCALE,
         nx: manifold?.normal?.x || 0,
         ny: manifold?.normal?.y || 0,
-        sensor: fa.isSensor() || fb.isSensor(),
+        sensor: fa.isSensor() || fb.isSensor() || this.passes(a2.bodyId, b2.bodyId),
         impulse: 0,
         time: this.time
       };
@@ -27836,7 +26446,12 @@ void main(){
       }
       const fa = contact.getFixtureA(), fb = contact.getFixtureB();
       if (!fa.getUserData() || !fb.getUserData()) return;
-      const belt = (this.bodies.get(fa.getUserData().bodyId)?.config.surfaceSpeed || 0) + (this.bodies.get(fb.getUserData().bodyId)?.config.surfaceSpeed || 0);
+      const ra = this.bodies.get(fa.getUserData().bodyId), rb = this.bodies.get(fb.getUserData().bodyId);
+      if (this.passes(ra?.id, rb?.id) || ra?.elevation && !overlapZ(ra, rb)) {
+        contact.setEnabled(false);
+        return;
+      }
+      const belt = (ra?.config.surfaceSpeed || 0) + (rb?.config.surfaceSpeed || 0);
       if (belt) contact.setTangentSpeed(belt / UNIT_SCALE);
       const threshold = this.config.impactSpeed / UNIT_SCALE, manifold = contact.getWorldManifold(this.worldManifold);
       if (!manifold?.points.length) return;
@@ -27863,14 +26478,53 @@ void main(){
           impulse: value
         });
     }
+    // Planck 不为运动学角色与静态墙创建接触。放行时扫掠也会跳过墙，
+    // 因此只对这类指定配对做精确形状重叠测试，沿用同一套读数和进出事件。
+    characterOverlap(a2, b2) {
+      if (!a2.native.isActive() || !b2.native.isActive() || !overlapZ(a2, b2)) return null;
+      for (const fa of a2.fixtures) for (const fb of b2.fixtures) {
+        if (!fa.shouldCollide(fb) || !fb.shouldCollide(fa)) continue;
+        const sa = fa.getShape(), sb = fb.getShape();
+        const ta = a2.native.getTransform(), tb = b2.native.getTransform();
+        for (let i = 0; i < sa.getChildCount(); i++) for (let j = 0; j < sb.getChildCount(); j++) {
+          if (!testOverlap(sa, i, sb, j, ta, tb)) continue;
+          const p = (a2.config.type === "character" ? a2 : b2).native.getWorldCenter();
+          return {
+            world: this.id,
+            a: a2.id,
+            b: b2.id,
+            shapeA: fa.getUserData().shapeId,
+            shapeB: fb.getUserData().shapeId,
+            x: p.x * UNIT_SCALE,
+            y: p.y * UNIT_SCALE,
+            nx: 0,
+            ny: 0,
+            sensor: true,
+            impulse: 0,
+            time: this.time
+          };
+        }
+      }
+      return null;
+    }
     syncContacts() {
+      let overlaps2;
+      for (const [key2, { owner, other }] of this.contactModes) {
+        const a2 = this.bodies.get(owner), b2 = this.bodies.get(other);
+        if (a2.native.isDynamic() || b2.native.isDynamic() || a2.config.type !== "character" && b2.config.type !== "character") continue;
+        const event = this.passes(owner, other) && this.characterOverlap(a2, b2);
+        if (!!event !== this.contacts.has(key2)) this.contactsDirty = true;
+        if (event) (overlaps2 ||= /* @__PURE__ */ new Map()).set(key2, { contacts: /* @__PURE__ */ new Set(), event });
+      }
       if (!this.contactsDirty) return;
       this.contactsDirty = false;
-      const next = /* @__PURE__ */ new Map();
+      const next = overlaps2 || /* @__PURE__ */ new Map();
       for (let contact = this.engine.getContactList(); contact; contact = contact.getNext()) {
         if (!contact.isTouching() || this.oneWayPassing.has(contact)) continue;
         const a2 = contact.getFixtureA().getUserData(), b2 = contact.getFixtureB().getUserData();
         if (!a2 || !b2) continue;
+        const ra = this.bodies.get(a2.bodyId);
+        if (ra?.elevation && !overlapZ(ra, this.bodies.get(b2.bodyId))) continue;
         const key2 = contactKey2(a2.bodyId, b2.bodyId);
         let entry = next.get(key2);
         if (!entry) {
@@ -27924,14 +26578,14 @@ void main(){
       x: x2 = 0,
       y = 0,
       width = 100,
-      height = 100,
+      height: height2 = 100,
       radius = 50,
       layers = "all",
       sensors = true
     } = {}) {
-      const w = type === "circle" ? radius : width / 2, h = type === "circle" ? radius : height / 2, mask = maskBits(layers);
+      const w = type === "circle" ? radius : width / 2, h = type === "circle" ? radius : height2 / 2, mask = maskBits(layers);
       const query = type === "circle" ? CircleShape(vector(x2, y), radius / UNIT_SCALE) : BoxShape(w / UNIT_SCALE, h / UNIT_SCALE, vector(x2, y));
-      const result = /* @__PURE__ */ new Set(), identity2 = Transform.identity();
+      const result = /* @__PURE__ */ new Set(), identity = Transform.identity();
       this.engine.queryAABB(new AABB(vector(x2 - w, y - h), vector(x2 + w, y + h)), (fixture) => {
         const data2 = fixture.getUserData();
         if (!data2 || data2.chain || !sensors && fixture.isSensor() || !(fixture.getFilterCategoryBits() & mask))
@@ -27939,7 +26593,7 @@ void main(){
         if (result.has(data2.bodyId)) return true;
         const shape = fixture.getShape();
         for (let index = 0; index < shape.getChildCount(); index++)
-          if (testOverlap(query, 0, shape, index, identity2, fixture.getBody().getTransform())) {
+          if (testOverlap(query, 0, shape, index, identity, fixture.getBody().getTransform())) {
             result.add(data2.bodyId);
             break;
           }
@@ -28182,6 +26836,7 @@ void main(){
         bodies,
         forces,
         frameImpulses,
+        drives: this.drives.size ? Array.from(this.drives.values(), (d2) => ({ ...d2 })) : null,
         pointContacts
       };
     }
@@ -28208,6 +26863,17 @@ void main(){
       this.forces.clear();
       for (const [key2, value] of snapshot.forces) this.forces.set(key2, copy(value));
       this.frameImpulses = snapshot.frameImpulses;
+      this.drives.clear();
+      if (snapshot.drives) {
+        for (const d2 of snapshot.drives)
+          if (this.bodies.get(d2.record.id) === d2.record) this.drives.set(d2.record.id, d2);
+      }
+      if (this.drivenCharacters) {
+        for (const [state3, previous] of this.drivenCharacters) {
+          for (const key2 of Object.keys(state3)) if (!Object.hasOwn(previous, key2)) delete state3[key2];
+          Object.assign(state3, previous);
+        }
+      }
       this.contacts = snapshot.previousContacts;
       this.contactsDirty = true;
       this.impacts = new Map(snapshot.impacts);
@@ -28226,6 +26892,7 @@ void main(){
         return this._transactionStep(dt);
       } finally {
         this.integrating = false;
+        this.drivenCharacters = null;
       }
     }
     _transactionStep(dt) {
@@ -28288,8 +26955,14 @@ void main(){
           pointsReady = false;
           this.report(error);
         }
-        this.engine.step(h, this.config.velocityIterations, this.config.positionIterations);
+        if (this.drives.size) this.stepDrivenBodies(h);
+        else this.engine.step(h, this.config.velocityIterations, this.config.positionIterations);
         this.syncContacts();
+        for (const [id, drive] of this.drives) {
+          if (!drive.record.native.isActive()) continue;
+          drive.remaining -= h;
+          if (drive.remaining <= 1e-10) this.drives.delete(id);
+        }
         if (points)
           try {
             if (!pointsReady) points.emptyStep(h);
@@ -28640,12 +27313,15 @@ void main(){
       return s2;
     }
     /** 积木每帧调一次：x、y 在 -1 到 1 之间（平台跳跃只看 x），jump 是跳键按着没有。 */
-    input(id, x2, y, jump) {
+    input(id, x2, y, jump, control = null) {
       const s2 = this.state(id);
       s2.input.x = Math.max(-1, Math.min(1, Number(x2) || 0));
       s2.input.y = Math.max(-1, Math.min(1, Number(y) || 0));
       s2.input.jump = !!jump;
-      if (s2.input.jump && !s2.lastJump) s2.buffer = s2.config.jumpBuffer;
+      s2.control = control;
+      if (control ? control.pressed : s2.input.jump && !s2.lastJump) {
+        s2.buffer = control ? s2.config.jumpBuffer || Number.EPSILON : s2.config.jumpBuffer;
+      }
       s2.lastJump = s2.input.jump;
       s2.patrol = null;
       s2.idle = 0;
@@ -28659,6 +27335,7 @@ void main(){
     /** 巡逻：一直朝着一个方向走，碰墙掉头；ledge 为真时走到平台边缘也掉头。 */
     patrol(id, speed, ledge) {
       const s2 = this.state(id);
+      s2.control = null;
       s2.patrol = { speed: Math.abs(Number(speed) || 0), ledge: !!ledge };
       if (!s2.facing) s2.facing = speed < 0 ? -1 : 1;
       s2.idle = 0;
@@ -28678,6 +27355,7 @@ void main(){
     }
     /** 这个角色实际按哪种模式走。 */
     modeOf(world, s2) {
+      if (s2.control) return s2.control.mode;
       const m = s2.config.mode;
       if (m !== "auto") return m;
       return world.config.view === "side" ? "platformer" : "topdown";
@@ -28776,6 +27454,13 @@ void main(){
     move(world, record, dt) {
       const s2 = this.state(record.id), b2 = record.native, c2 = s2.config;
       if (!b2.isActive()) return;
+      if (s2.control && s2.control.frame !== this.controller.runtime.input.frame) {
+        s2.control = null;
+        s2.input.x = s2.input.y = s2.buffer = 0;
+        s2.input.jump = false;
+      }
+      const drive = world.characterDrive(record.id, s2);
+      if (s2.control && drive?.vy != null) s2.buffer = 0;
       this.adoptExternal(s2, b2);
       s2.idle += dt;
       if (s2.idle > 0.25 && !s2.patrol) {
@@ -28785,6 +27470,7 @@ void main(){
       const g2 = world.gravity().y * (record.config.gravityScale ?? 1), mode = this.modeOf(world, s2);
       if (mode === "grid") return this.moveGrid(world, record, s2, dt);
       const topdown = mode === "topdown";
+      const elevated = topdown && record.elevation?.kind === "actor";
       const wasInWater = s2.inWater;
       s2.inWater = !topdown && this.inFluid(world, record, s2.inWater);
       if (wasInWater && !s2.inWater && s2.vy > 0) {
@@ -28796,7 +27482,7 @@ void main(){
       if (s2.patrol) dir = s2.facing;
       if (dir) s2.facing = dir < 0 ? -1 : 1;
       if (topdown && !s2.patrol) this.face(s2, s2.input.x, s2.input.y);
-      const speedScale = s2.inWater ? c2.swimSpeed : 1, maxSpeed = (s2.patrol ? s2.patrol.speed : c2.maxSpeed) * speedScale;
+      const speedScale = s2.inWater ? c2.swimSpeed : 1, maxSpeed = (s2.patrol ? s2.patrol.speed : s2.control?.speed ?? c2.maxSpeed) * speedScale;
       const rate = (value, target, grounded) => {
         const ground = grounded || topdown, accel = ground ? c2.acceleration : c2.airAcceleration, decel = ground ? c2.deceleration : c2.airDeceleration;
         if (value * target < 0) return Math.max(accel, decel);
@@ -28853,7 +27539,7 @@ void main(){
             s2.dropTime = 0.25;
             s2.grounded = false;
           }
-          if (s2.buffer > 0 && s2.coyote > 0 && g2 < 0) {
+          if (s2.buffer > 0 && (s2.coyote > 0 || s2.control && s2.grounded) && g2 < 0) {
             s2.vy = Math.sqrt(2 * -g2 * c2.jumpHeight);
             s2.buffer = s2.coyote = 0;
             s2.rising = true;
@@ -28886,6 +27572,17 @@ void main(){
         }
         s2.buffer = Math.max(0, s2.buffer - dt);
       }
+      if (drive) {
+        if (drive.vx !== null) s2.vx = drive.vx;
+        if (drive.vy !== null) {
+          s2.vy = drive.vy;
+          s2.rising = false;
+          if (s2.vy > 0) {
+            s2.grounded = false;
+            s2.coyote = 0;
+          }
+        }
+      }
       const start = b2.getPosition(), angle = b2.getAngle();
       let x2 = start.x, y = start.y;
       const walkable = this.walkable = Math.cos(c2.maxSlope * Math.PI / 180);
@@ -28904,9 +27601,17 @@ void main(){
       const blocks = (fixture, body) => {
         const r = world.bodies.get(fixture.getUserData()?.bodyId);
         if (r?.config.type === "character") return false;
+        if (elevated && r?.elevation) return blocksAt(record.elevation, r, x2, y);
         return true;
       };
-      const cast = (px, py, rx, ry, oneWay = true) => world.castBody(record, px, py, angle, rx, ry, blocks, { oneWay, grazing: false, floor: walkable });
+      const manualTopdown = topdown && !s2.patrol;
+      const cast = (px, py, rx, ry, oneWay = true) => world.castBody(record, px, py, angle, rx, ry, blocks, {
+        oneWay,
+        grazing: false,
+        floor: walkable,
+        // 切向滑行只跳过近乎平行的接触，浅角斜墙也要挡住。
+        grazingCos: manualTopdown ? 1e-5 : void 0
+      });
       const drop = s2.dropTime > 0 || !!s2.climb;
       s2.dropTime = Math.max(0, (s2.dropTime || 0) - dt);
       s2.wall = 0;
@@ -28914,7 +27619,10 @@ void main(){
       const slopeRate = !topdown && s2.grounded && s2.groundNormal?.x ? (s2.groundNormal.x * s2.vx < 0 ? c2.uphillSpeed : c2.downhillSpeed) / 100 : 1, belt = !topdown && s2.grounded ? world.bodies.get(s2.ground)?.config.surfaceSpeed || 0 : 0, dx = (s2.vx * slopeRate + belt) * dt / UNIT_SCALE + (s2.carry?.x || 0);
       this.castingVertical = false;
       const startX = x2;
-      if (dx) {
+      const dy = s2.vy * dt / UNIT_SCALE + (s2.carry?.y || 0);
+      if (manualTopdown) {
+        ({ x: x2, y } = this.slideTopdown(cast, s2, x2, y, dx, dy, hits));
+      } else if (dx) {
         const stepUp = topdown ? 0 : s2.grounded ? c2.stepHeight : s2.vy <= 0 ? c2.cornerCorrection : 0;
         let restX = dx, slope = 0;
         for (let turn = 0; turn < 4 && restX; turn++) {
@@ -28948,16 +27656,12 @@ void main(){
               }
             }
           }
-          const around = topdown && !s2.patrol && Math.abs(s2.input.y) < 0.3 ? this.slideAround(cast, x2, y, restX, 0, c2.cornerCorrection) : 0;
-          if (around) y += around;
-          else {
-            s2.wall = dx > 0 ? 1 : -1;
-            if (s2.vx * dx > 0) s2.vx = 0;
-            hits.push({ fixture: hit.fixture, kind: "side" });
-            if (s2.patrol) {
-              s2.facing = -s2.facing;
-              if (topdown) this.face(s2, -s2.faceX, s2.faceY);
-            }
+          s2.wall = dx > 0 ? 1 : -1;
+          if (s2.vx * dx > 0) s2.vx = 0;
+          hits.push({ fixture: hit.fixture, kind: "side" });
+          if (s2.patrol) {
+            s2.facing = -s2.facing;
+            if (topdown) this.face(s2, -s2.faceX, s2.faceY);
           }
           break;
         }
@@ -28969,9 +27673,8 @@ void main(){
       const wasGrounded = s2.grounded;
       s2.grounded = false;
       s2.groundHit = null;
-      const dy = s2.vy * dt / UNIT_SCALE + (s2.carry?.y || 0);
       this.castingVertical = true;
-      if (dy) {
+      if (!manualTopdown && dy) {
         let hit = cast(x2, y, 0, dy, !drop);
         if (hit && dy > 0 && !topdown && c2.cornerCorrection > 0) {
           const reach = c2.cornerCorrection / UNIT_SCALE;
@@ -28988,13 +27691,9 @@ void main(){
           const t = Math.max(0, hit.lambda - SKIN / Math.abs(dy));
           y += dy * t;
           if (topdown) {
-            const around = !s2.patrol && Math.abs(s2.input.x) < 0.3 ? this.slideAround(cast, x2, y, 0, dy, c2.cornerCorrection) : 0;
-            if (around) x2 += around;
-            else {
-              if (s2.vy * dy > 0) s2.vy = 0;
-              hits.push({ fixture: hit.fixture, kind: "side" });
-              if (s2.patrol && s2.faceY) this.face(s2, s2.faceX, -s2.faceY);
-            }
+            if (s2.vy * dy > 0) s2.vy = 0;
+            hits.push({ fixture: hit.fixture, kind: "side" });
+            if (s2.patrol && s2.faceY) this.face(s2, s2.faceX, -s2.faceY);
           } else if (dy < 0 && hit.normal.y > walkable) {
             this.land(world, s2, hit, hits, c2);
           } else if (dy > 0) {
@@ -29026,16 +27725,76 @@ void main(){
       }
       if (s2.grounded) s2.snapGrace = 0;
       if (!topdown && s2.grounded && s2.groundHit) y += this.settle(record, x2, y, b2.getAngle(), s2.groundHit);
+      if (s2.control && s2.jumped) s2.jumpFrame = s2.control.frame;
       s2.jumped = false;
       if (!topdown && !s2.grounded && s2.vy <= 0 && !s2.climb)
         y += this.pointSupport(world, record, s2, x2, y, dt, start.y, wasGrounded ? c2.stepHeight : 2);
       else s2.pointRide = false;
+      if (elevated) {
+        const result = advanceElevation(world, record, start, x2, y, dt);
+        x2 = result.x;
+        y = result.y;
+        s2.ceiling = result.bumped;
+        s2.grounded = record.elevation.grounded;
+        s2.ground = record.elevation.support;
+        s2.inWater = record.elevation.immersed > 0;
+      }
       const vx = (x2 - start.x) / dt, vy = (y - start.y) / dt;
       b2.setLinearVelocity({ x: vx, y: vy });
       b2.setAngularVelocity(0);
       b2.setAwake(true);
       s2.written = { x: vx, y: vy };
       this.touchEvents(world, record, s2, hits);
+    }
+    // 俯视手动移动按完整向量扫掠。分轴时，斜墙可能同时挡住两个轴，丢掉了本可沿墙走的位移。
+    slideTopdown(cast, s2, x2, y, dx, dy, hits) {
+      const c2 = s2.config;
+      for (let turn = 0; turn < 4; turn++) {
+        const len = Math.hypot(dx, dy);
+        if (len < 1e-7) break;
+        const hit = cast(x2, y, dx, dy);
+        if (!hit) {
+          x2 += dx;
+          y += dy;
+          break;
+        }
+        const { x: nx, y: ny } = hit.normal;
+        const t = Math.max(0, hit.lambda - SKIN / len);
+        x2 += dx * t;
+        y += dy * t;
+        dx *= 1 - t;
+        dy *= 1 - t;
+        const body = hit.fixture.getBody();
+        const side = Math.abs(nx) > Math.abs(ny);
+        if (side && body.getType() === "dynamic" && dx * nx < 0) {
+          this.pushBody(s2, c2, body, Math.sign(dx), c2.maxSpeed * Math.abs(s2.input.x));
+          s2.pushing = true;
+          dx = 0;
+          continue;
+        }
+        if (!turn && Math.abs(nx) > 0.999 && !dy && dx) {
+          const off = this.slideAround(cast, x2, y, dx, 0, c2.cornerCorrection);
+          if (off) {
+            y += off;
+            break;
+          }
+        } else if (!turn && Math.abs(ny) > 0.999 && !dx && dy) {
+          const off = this.slideAround(cast, x2, y, 0, dy, c2.cornerCorrection);
+          if (off) {
+            x2 += off;
+            break;
+          }
+        }
+        hits.push({ fixture: hit.fixture, kind: "side" });
+        if (side) s2.wall = -Math.sign(nx);
+        const into = Math.min(0, dx * nx + dy * ny);
+        dx -= into * nx;
+        dy -= into * ny;
+        const speed = Math.min(0, s2.vx * nx + s2.vy * ny);
+        s2.vx -= speed * nx;
+        s2.vy -= speed * ny;
+      }
+      return { x: x2, y };
     }
     /** 推一个动态物体：质量越大推得越慢。只把它加速到该有的速度，已经更快了不管（别刹住滑着的箱子）。 */
     pushBody(s2, c2, body, side, walk) {
@@ -29066,7 +27825,10 @@ void main(){
             const type = other.getShape().getType();
             if (type === "chain" || type === "edge") return true;
             const r = world.bodies.get(other.getUserData()?.bodyId);
+            if (r && world.passes(record.id, r.id)) return true;
             if (!r || r.config.type === "character" || r.config.oneWay || body.getType() === "dynamic")
+              return true;
+            if (record.elevation?.kind === "actor" && r.elevation && !blocksAt(record.elevation, r, px, py))
               return true;
             const input2 = this.distanceInput || (this.distanceInput = new DistanceInput()), output2 = this.distanceOutput || (this.distanceOutput = new DistanceOutput());
             input2.proxyA.set(shape, 0);
@@ -29351,6 +28113,7 @@ void main(){
       world.engine.queryAABB(query, (fixture) => {
         const body = fixture.getBody(), id = body.getUserData()?.id;
         if (!id || id === record.id || !world.bodies.has(id)) return true;
+        if (record.elevation && !overlapZ(record, world.bodies.get(id))) return true;
         const shape = fixture.getShape();
         for (let k = 0; k < shape.getChildCount(); k++) {
           shape.computeAABB(area2, body.getTransform(), k);
@@ -29400,6 +28163,7 @@ void main(){
         for (let j = i + 1; j < boxes.length && boxes[j].now.left < A.now.right; j++) {
           const B = boxes[j];
           if (!(A.now.bottom < B.now.top && A.now.top > B.now.bottom)) continue;
+          if (A.r.elevation && !overlapZ(A.r, B.r)) continue;
           const key2 = A.r.id < B.r.id ? A.r.id + "|" + B.r.id : B.r.id + "|" + A.r.id, sa = this.state(A.r.id);
           seen.add(key2);
           if (sa.overlaps.has(key2)) continue;
@@ -29755,10 +28519,10 @@ void main(){
   };
   var MAX_DROPLETS = 400;
   var FLOW_PASSES = 8;
-  var waterSwell = (x2, time, height, speed) => {
-    if (!height) return 0;
+  var waterSwell = (x2, time, height2, speed) => {
+    if (!height2) return 0;
     const t = time * speed;
-    return height * (0.5 * Math.sin(x2 * 0.021 + t * 1.1) + 0.3 * Math.sin(x2 * 0.047 - t * 1.7 + 1.3) + 0.2 * Math.sin(x2 * 0.093 + t * 2.3 + 4.1));
+    return height2 * (0.5 * Math.sin(x2 * 0.021 + t * 1.1) + 0.3 * Math.sin(x2 * 0.047 - t * 1.7 + 1.3) + 0.2 * Math.sin(x2 * 0.093 + t * 2.3 + 4.1));
   };
   var columnOf = (x2) => (Math.floor(x2 / WATER_CELL) % WATER_COLUMNS + WATER_COLUMNS) % WATER_COLUMNS;
   var MAX_FLOAT_G = 2.5;
@@ -29771,7 +28535,7 @@ void main(){
       this.massData = { mass: 0, center: { x: 0, y: 0 }, I: 0 };
     }
     /** 这个角色变成水面。同一个角色再变一次只是改名字和大小，涟漪留着。 */
-    make(target, name2, width, height) {
+    make(target, name2, width, height2) {
       if (!target || target.isStage) throw Error("\u8BF7\u5728\u89D2\u8272\u4E0A\u4F7F\u7528\u300C\u628A\u6211\u53D8\u6210\u6C34\u9762\u300D");
       let water = this.bodies.get(target.id);
       if (!water) {
@@ -29794,14 +28558,14 @@ void main(){
       }
       water.name = String(name2);
       water.width = Math.max(1, Number(width) || 1);
-      water.depth = Math.max(1, Number(height) || 1);
+      water.depth = Math.max(1, Number(height2) || 1);
       this.revision++;
       this.controller.requestDraw();
       return water;
     }
     /** 会流动的水：这块地方切成格子，水按地形流。 */
-    makeFlow(world, target, name2, width, height, cell) {
-      const water = this.make(target, name2, width, height), size = Math.max(2, Number(cell) || 8), cols = Math.max(2, Math.ceil(water.width / size)), rows = Math.max(2, Math.ceil(water.depth / size));
+    makeFlow(world, target, name2, width, height2, cell) {
+      const water = this.make(target, name2, width, height2), size = Math.max(2, Number(cell) || 8), cols = Math.max(2, Math.ceil(water.width / size)), rows = Math.max(2, Math.ceil(water.depth / size));
       if (cols * rows > FLOW_MAX_CELLS) throw Error(`\u6D41\u52A8\u7684\u6C34\u6700\u591A ${FLOW_MAX_CELLS} \u683C\uFF0C\u8BF7\u628A\u683C\u5B50\u8C03\u5927\u6216\u628A\u533A\u57DF\u8C03\u5C0F`);
       const grid = water.grid;
       if (!grid || grid.cols !== cols || grid.rows !== rows || grid.cell !== size) {
@@ -30104,10 +28868,6 @@ void main(){
     if (!entry.test(bare)) return { line: lines.length, message: `\u8981\u6709\u4E00\u4E2A ${entryText} \u51FD\u6570` };
     return null;
   };
-  var parseShaderLog = (log) => String(log || "").split("\n").map((l) => {
-    const m = /ERROR:\s*\d+:(\d+):\s*(.*)$/.exec(l.trim());
-    return m ? { line: Number(m[1]), message: m[2].trim() } : null;
-  }).filter(Boolean);
   var shaderProblemText = (problems) => (problems || []).map((p) => `\u7B2C ${p.line} \u884C\uFF1A${p.message}`).join("\uFF1B");
   var isShaderCode = (text) => /[\n;{]/.test(text);
   var fileOf = (runtime, name2) => {
@@ -30172,274 +28932,189 @@ void main(){
     }
   };
 
-  // physics/src/water-renderer.js
-  var VS2 = `#version 300 es
-precision highp float;
-layout(location=0) in vec2 quad;
-uniform mat4 projection;uniform vec4 rect;out vec2 world;
-void main(){world=mix(rect.xy,rect.zw,quad*.5+.5);gl_Position=projection*vec4(world,0,1);}`;
-  var WATER_ENTRY = "vec4 water(Water w)";
-  var SHELL_API = `
-struct Water {
-    vec2 position;  // \u821E\u53F0\u5750\u6807\uFF08\u50CF\u7D20\u98CE\u65F6\u5DF2\u7ECF\u5BF9\u9F50\u5230\u683C\u5B50\uFF09
-    vec2 screen;    // \u5C4F\u5E55\u4E0A\u7684\u4F4D\u7F6E 0..1
-    float depth;    // \u79BB\u6C34\u9762\u591A\u6DF1\uFF08\u821E\u53F0\u5355\u4F4D\uFF09
-    float fade;     // \u6DF1\u5EA6\u6298\u7B97\u6210 0..1\uFF1A\u6C34\u9762 0\uFF0C\u8D8A\u6DF1\u8D8A\u63A5\u8FD1 1
-    vec3 behind;    // \u6C34\u540E\u9762\u7684\u573A\u666F\uFF08\u6298\u5C04\u8FC7\u7684\uFF09
-    vec3 light;     // \u8FD9\u91CC\u6536\u5230\u7684\u5149\uFF0C\u6CA1\u5F00\u5149\u7167\u662F 1
-    vec4 result;    // \u9ED8\u8BA4\u7B97\u51FA\u6765\u7684\u6837\u5B50\uFF1Argb \u989C\u8272\uFF0Ca \u6052\u4E3A 1\u3002\u76F4\u63A5 return w.result \u5C31\u662F\u539F\u6837
-    float ripple;   // \u8FD9\u91CC\u7684\u6D9F\u6F2A\u9AD8\u5EA6\uFF08\u821E\u53F0\u5355\u4F4D\uFF09
-};
-#define time u_time
-float param(int i){return u_params[i<0?0:i>3?3:i];}
-vec3 scene(vec2 p){return texture(u_backdrop,toUv(p)).rgb;}
-vec4 picture(vec2 p){return texture(u_picture,fract(vec2(p.x,-p.y)/u_textureScale));}
-`;
-  var fragment = (user) => `#version 300 es
-precision highp float;
-in vec2 world;out vec4 result;
-uniform sampler2D u_backdrop;uniform sampler2D u_ripples;uniform sampler2D u_litShadowed;uniform sampler2D u_litSunMask;
-uniform sampler2D u_picture;uniform sampler2D u_causticMap;uniform sampler2D u_flow;
-uniform mat4 projection;uniform vec4 u_viewport;
-uniform vec3 u_color;uniform vec3 u_deep;uniform vec3 u_ambient;uniform vec3 u_sun;uniform vec3 u_sunDir;
-uniform vec4 u_params;
-uniform vec4 u_flowRect;
-uniform vec2 u_scroll;
-uniform float u_level,u_time,u_wave,u_waveSpeed,u_alpha,u_reach,u_refraction,u_caustics,u_rays,u_reflection,u_span,u_lit,u_sunShadow;
-uniform float u_pixel,u_steps,u_textureScale,u_textureStrength,u_hasPicture,u_hasCaustic,u_hasFlow,u_flowCell;
-vec2 toUv(vec2 p){vec4 c=projection*vec4(p,0,1);return c.xy/c.w*.5+.5;}
-float swell(float x){
-    float t=u_time*u_waveSpeed;
-    return u_wave*(.5*sin(x*.021+t*1.1)+.3*sin(x*.047-t*1.7+1.3)+.2*sin(x*.093+t*2.3+4.1));
+  // physics/src/water-surface.js
+  var ENTRY = "vec4 water(Water w)";
+  var CIRCLE = 1;
+  var RIPPLE_RANGE = 40;
+  var SPEED_RANGE = 80;
+  var PARAMS2 = {
+    time: "float",
+    world: "vec4",
+    color: "vec3",
+    deep: "vec3",
+    params: "vec4",
+    scroll: "vec2",
+    level: "float",
+    wave: "float",
+    waveSpeed: "float",
+    alpha: "float",
+    reach: "float",
+    refraction: "float",
+    caustics: "float",
+    rays: "float",
+    reflection: "float",
+    pixel: "float",
+    steps: "float",
+    scale: "float",
+    strength: "float",
+    sun: "vec3",
+    flowing: "float",
+    flowRect: "vec4",
+    cell: "float",
+    hasPicture: "float",
+    hasCaustic: "float",
+    ripples: "sampler2D",
+    flow: "sampler2D",
+    picture: "sampler2D",
+    causticMap: "sampler2D"
+  };
+  var SHELL2 = `
+struct Water { vec2 position; vec2 screen; float depth; float fade; vec3 behind; vec3 light; vec4 result; float ripple; };
+vec2 uvAt (vec2 p) { return vec2(p.x - p_world.x, p_world.w - p.y) / (p_world.zw - p_world.xy); }
+vec3 scene (vec2 p) { return behindAt(uvAt(p)).rgb; }
+vec4 picture (vec2 p) { return texture(p_picture, fract(vec2(p.x, -p.y) / p_scale)); }
+float param (int i) { return p_params[clamp(i, 0, 3)]; }
+float swell (float x) {
+    float t = p_time * p_waveSpeed;
+    return p_wave * (.5*sin(x*.021+t*1.1) + .3*sin(x*.047-t*1.7+1.3) + .2*sin(x*.093+t*2.3+4.1));
 }
-// \u6C34\u5E95\u6643\u52A8\u7684\u5149\u6591\uFF1A\u51E0\u5C42\u6B63\u5F26\u53E0\u8D77\u6765\uFF0C\u4EAE\u7EBF\u5C31\u5728\u5B83\u4EEC\u4E00\u8D77\u8FC7\u96F6\u7684\u5730\u65B9\uFF0C\u518D\u626D\u4E00\u4E0B\u624D\u4E0D\u50CF\u683C\u5B50
-float caustic(vec2 p){
-    float t=u_time*.9;
-    vec2 q=p+.7*vec2(sin(p.y*1.7+t),cos(p.x*1.3-t*.8));
-    float n=abs(sin(q.x*2.1+t*.6)+sin(q.y*2.3-t*.5)+sin((q.x+q.y)*1.4+t*.4))/3.;
-    return pow(max(1.-n,0.),10.);
+vec2 rippleAt (float x) {
+    float column = x / ${WATER_CELL.toFixed(1)} - .5;
+    float i = floor(column);
+    vec4 a = texture(p_ripples, vec2((mod(i, ${WATER_COLUMNS}.) + .5) / ${WATER_COLUMNS}., .5));
+    vec4 b = texture(p_ripples, vec2((mod(i + 1., ${WATER_COLUMNS}.) + .5) / ${WATER_COLUMNS}., .5));
+    vec4 c = mix(a, b, column - i) * 255.;
+    return (vec2(c.r * 256. + c.g, c.b * 256.) / 65535. * 2. - 1.) * vec2(${RIPPLE_RANGE}., ${SPEED_RANGE}.);
 }
-float steps(float v){return u_steps>.5?floor(v*u_steps+.5)/u_steps:v;}
-${SHELL_API}
-${user ? "#line 1\n" + user + "\n" : ""}
-void main(){
-    vec2 at=world;
-    bool pixelated=u_pixel>.5;
-    if(pixelated)at=(floor(at/u_pixel)+.5)*u_pixel;
-    float x=at.x,d,cover;
-    float foamNow=0.,rippleHere=0.;
-    float edge=pixelated?u_pixel:max(fwidth(world.y),.001);
-    if(u_hasFlow>.5){
+float caustic (vec2 p) {
+    float t = p_time * .9;
+    vec2 q = p + .7 * vec2(sin(p.y*1.7+t), cos(p.x*1.3-t*.8));
+    float n = abs(sin(q.x*2.1+t*.6) + sin(q.y*2.3-t*.5) + sin((q.x+q.y)*1.4+t*.4)) / 3.;
+    return pow(max(1.-n, 0.), 10.);
+}
+float stepped (float v) { return p_steps > .5 ? floor(v*p_steps+.5)/p_steps : v; }
+/*USER*/
+vec4 shade (Surface s) {
+    vec2 world = vec2(mix(p_world.x, p_world.z, s.uv.x), mix(p_world.w, p_world.y, s.uv.y));
+    vec2 at = world;
+    bool pixelated = p_pixel > .5;
+    if (pixelated) at = (floor(at/p_pixel)+.5) * p_pixel;
+    float x = at.x;
+    float d = 0.;
+    float cover = 0.;
+    float foamNow = 0.;
+    float rippleHere = 0.;
+    float edge = pixelated ? p_pixel : max(fwidth(world.y), .001);
+    if (p_flowing > .5) {
         // \u6D41\u52A8\u7684\u6C34\uFF1A\u6C34\u91CF\u573A\u53D6 0.5 \u7684\u7B49\u503C\u7EBF\u5C31\u662F\u6C34\u7684\u8F6E\u5ED3\uFF0C\u7EBF\u6027\u63D2\u503C\u8BA9\u5B83\u4E0D\u662F\u4E00\u683C\u4E00\u683C\u7684\u65B9\u5757
-        vec4 f=texture(u_flow,(at-u_flowRect.xy)/u_flowRect.zw);
-        d=max(f.g-.5,0.)*u_flowCell;
-        cover=pixelated?step(.5,f.r):smoothstep(.42,.52,f.r);
-        if(cover<=0.)discard;
-    }else{
-        vec2 ripple=texture(u_ripples,vec2(x/u_span,.5)).rg;
-        rippleHere=ripple.r;
-        d=u_level+swell(x)+ripple.r-at.y;
-        cover=pixelated?step(0.,d):clamp(d/edge+.5,0.,1.);
-        if(cover<=0.)discard;
-        foamNow=smoothstep(14.,70.,abs(ripple.g));
+        vec4 f = texture(p_flow, vec2(at.x - p_flowRect.x, p_flowRect.y - at.y) / p_flowRect.zw);
+        d = max((f.g * 255. + f.b) - .5, 0.) * p_cell;
+        cover = pixelated ? step(.5, f.r * 2.) : smoothstep(.42, .52, f.r * 2.);
+    } else {
+        vec2 ripple = rippleAt(x);
+        rippleHere = ripple.x;
+        d = p_level + swell(x) + ripple.x - at.y;
+        cover = pixelated ? step(0., d) : clamp(d/edge+.5, 0., 1.);
+        foamNow = smoothstep(14., 70., abs(ripple.y));
     }
-    float top=at.y+d;
-    vec2 here=(gl_FragCoord.xy-u_viewport.xy)/u_viewport.zw;
-    vec4 behind=texture(u_backdrop,here);
-    float settle=min(max(d,0.)/24.,1.);
-    vec2 wobble=vec2(sin(at.y*.07+u_time*1.6+x*.013)+.5*sin(at.y*.19-u_time*2.3+x*.031),
-                     .6*sin(x*.05+u_time*1.3+at.y*.021))*u_refraction*settle;
-    vec2 seen=at+wobble;
-    seen.y=min(seen.y,top-1.);
-    vec3 under=texture(u_backdrop,toUv(seen)).rgb;
-    float depth=steps(1.-exp(-max(d,0.)/u_reach));
-    // \u8FD9\u4E2A\u50CF\u7D20\u6536\u5230\u7684\u5149\uFF1A\u548C\u5149\u7167\u91CC\u80CC\u666F\u7684\u7B97\u6CD5\u4E00\u6837\uFF1B\u8D8A\u6DF1\u8FDB\u6765\u7684\u8D8A\u5C11
-    vec3 light=vec3(1.);
-    if(u_lit>.5){
-        vec4 kept=texture(u_litShadowed,here);
-        float lum=dot(kept.rgb,vec3(.2126,.7152,.0722));
-        vec3 arriving=kept.rgb*clamp(kept.a/max(lum,1e-4),0.,1.);
-        float seenSun=1.;
-        if(u_sunShadow>.5){vec4 hidden=clamp(texture(u_litSunMask,here),0.,1.);seenSun=(1.-hidden.r)*(1.-hidden.b)*(1.-hidden.g);}
-        light=u_ambient+u_sun*seenSun+arriving;
-        // \u6C34\u81EA\u5DF1\u7684\u989C\u8272\u4E0D\u8BE5\u4EAE\u8FC7\u539F\u8272\uFF1A\u767D\u5929\u5149\u52A0\u8D77\u6765\u5927\u4E8E 1\uFF0C\u4E58\u4E0A\u53BB\u6574\u7247\u6CDB\u767D\uFF1B\u706F\u7684\u5149\u6655\u5DF2\u7ECF\u5728\u80CC\u666F\u91CC\u4E86
-        light/=max(1.,max(light.r,max(light.g,light.b)));
+    float top = at.y + d;
+    vec4 behind = behindAt(s.uv);
+    float settle = min(max(d, 0.)/24., 1.);
+    vec2 wobble = vec2(sin(at.y*.07+p_time*1.6+x*.013) + .5*sin(at.y*.19-p_time*2.3+x*.031),
+        .6*sin(x*.05+p_time*1.3+at.y*.021)) * p_refraction * settle;
+    vec2 seen = at + wobble;
+    seen.y = min(seen.y, top - 1.);
+    vec3 under = scene(seen);
+    float depth = stepped(1. - exp(-max(d, 0.)/p_reach));
+    // \u6C34\u81EA\u5DF1\u7684\u989C\u8272\u4E0D\u8BE5\u4EAE\u8FC7\u539F\u8272\uFF1A\u767D\u5929\u5149\u52A0\u8D77\u6765\u5927\u4E8E 1\uFF0C\u4E58\u4E0A\u53BB\u6574\u7247\u6CDB\u767D\uFF1B\u706F\u7684\u5149\u6655\u5DF2\u7ECF\u5728\u80CC\u666F\u91CC\u4E86
+    vec3 light = lightHere();
+    light = light / max(1., max(light.r, max(light.g, light.b)));
+    vec3 deeper = light * mix(1., .45, depth);
+    float thick = p_alpha + (1.-p_alpha) * pow(depth, 1.5) * .95;
+    vec3 tint = mix(p_color, p_deep, depth);
+    if (p_hasPicture > .5) {
+        vec4 t = picture(at + wobble*.5 - p_scroll*p_time);
+        tint = mix(tint, t.rgb, t.a*p_strength);
     }
-    vec3 deeper=light*mix(1.,.45,depth);
-    float thick=u_alpha+(1.-u_alpha)*pow(depth,1.5)*.95;
-    vec3 tint=mix(u_color,u_deep,depth);
-    if(u_hasPicture>.5){
-        vec4 t=picture(at+wobble*.5-u_scroll*u_time);
-        tint=mix(tint,t.rgb/max(t.a,.001),t.a*u_textureStrength);
+    vec3 c = mix(under, tint*deeper, thick);
+    float nearTop = exp(-max(d, 0.)/(p_reach*.55));
+    if (p_caustics > 0.) {
+        float a = 0.;
+        if (p_hasCaustic > .5) {
+            vec4 lace = texture(p_causticMap, fract(vec2(at.x, -at.y)/p_scale + vec2(sin(p_time*.4), p_time*.08)*.1));
+            a = dot(lace.rgb, vec3(.33)) * lace.a;
+        } else a = caustic(vec2(at.x*.055, at.y*.055+p_time*.05));
+        if (pixelated) a = step(.45, a);
+        c += light * vec3(.75, .95, 1.) * a * p_caustics * nearTop * .3;
     }
-    vec3 c=mix(under,tint*deeper,thick);
-    float nearTop=exp(-max(d,0.)/(u_reach*.55));
-    if(u_caustics>0.){
-        float a;
-        if(u_hasCaustic>.5){vec4 m=texture(u_causticMap,fract(vec2(at.x,-at.y)/u_textureScale+vec2(sin(u_time*.4),u_time*.08)*.1));a=dot(m.rgb,vec3(.33))*m.a;}
-        else a=caustic(vec2(at.x*.055,at.y*.055+u_time*.05));
-        if(pixelated)a=step(.45,a);
-        c+=light*vec3(.75,.95,1.)*a*u_caustics*nearTop*.3;
-    }
-    if(u_rays>0.){
+    if (p_rays > 0.) {
         // \u5149\u67F1\u987A\u7740\u65E5\u6708\u7684\u65B9\u5411\u659C\u7740\u5F80\u4E0B
-        float slant=x+d*clamp(u_sunDir.x/max(u_sunDir.z,.25),-1.5,1.5)*.6;
-        float s=.5+.5*sin(slant*.031+u_time*.21)*sin(slant*.073-u_time*.13);
-        c+=light*vec3(.7,.9,1.)*steps(pow(s,3.))*u_rays*nearTop*.16;
+        float slant = x + d * clamp(p_sun.x/max(p_sun.z, .25), -1.5, 1.5) * .6;
+        float beam = .5 + .5*sin(slant*.031+p_time*.21)*sin(slant*.073-p_time*.13);
+        c += light * vec3(.7, .9, 1.) * stepped(pow(beam, 3.)) * p_rays * nearTop * .16;
     }
-    if(u_reflection>0.){
-        vec2 up=vec2(x+wobble.x*.6,top+d*.8+1.5);
-        float f=u_reflection*exp(-max(d,0.)/18.);
-        c=mix(c,texture(u_backdrop,toUv(up)).rgb,f);
+    if (p_reflection > 0.) {
+        vec2 up = vec2(x+wobble.x*.6, top+d*.8+1.5);
+        c = mix(c, scene(up), p_reflection * exp(-max(d, 0.)/18.));
     }
-    float line=pixelated?step(d,u_pixel):exp(-pow(max(d,0.)/2.2,2.));
-    float foam=foamNow*exp(-max(d,0.)/7.);
-    c+=light*(vec3(.65,.85,1.)*line*.5+vec3(1.)*foam*.5);
-    ${user ? `Water w;w.position=at;w.screen=here;w.depth=max(d,0.);w.fade=depth;w.behind=under;w.light=light;w.result=vec4(c,1.);w.ripple=rippleHere;
-    vec4 mine=water(w);c=mix(under,mine.rgb,clamp(mine.a,0.,1.));` : ""}
-    result=vec4(mix(behind.rgb,c,cover),max(behind.a,cover));
+    float line = pixelated ? step(d, p_pixel) : exp(-pow(max(d, 0.)/2.2, 2.));
+    float foam = foamNow * exp(-max(d, 0.)/7.);
+    c += light * (vec3(.65, .85, 1.)*line*.5 + vec3(1.)*foam*.5);
+    /*MINE*/
+    // \u6362\u6389\u540E\u9762\u7684\u753B\u9762\uFF0C\u4E0D\u662F\u53E0\u4E0A\u53BB\uFF1A\u6C34\u540E\u9762\u900F\u51FA\u6765\u7684\u5DF2\u7ECF\u7B97\u5728 c \u91CC\u4E86
+    return vec4(c * cover, cover);
 }`;
-  var UNIFORMS = [
-    "projection",
-    "rect",
-    "u_backdrop",
-    "u_ripples",
-    "u_litShadowed",
-    "u_litSunMask",
-    "u_picture",
-    "u_causticMap",
-    "u_flow",
-    "u_viewport",
-    "u_color",
-    "u_deep",
-    "u_ambient",
-    "u_sun",
-    "u_sunDir",
-    "u_params",
-    "u_flowRect",
-    "u_scroll",
-    "u_level",
-    "u_time",
-    "u_wave",
-    "u_waveSpeed",
-    "u_alpha",
-    "u_reach",
-    "u_refraction",
-    "u_caustics",
-    "u_rays",
-    "u_reflection",
-    "u_span",
-    "u_lit",
-    "u_sunShadow",
-    "u_pixel",
-    "u_steps",
-    "u_textureScale",
-    "u_textureStrength",
-    "u_hasPicture",
-    "u_hasCaustic",
-    "u_hasFlow",
-    "u_flowCell"
-  ];
-  var DROP_VS = `#version 300 es
-precision highp float;
-layout(location=0) in vec2 quad;layout(location=1) in vec3 drop;
-uniform mat4 projection;uniform float u_pixel;out vec2 local;
-void main(){
-    local=quad;
-    vec2 p=drop.xy;
-    if(u_pixel>.5)p=(floor(p/u_pixel)+.5)*u_pixel;
-    float size=u_pixel>.5?u_pixel*.5:drop.z;
-    gl_Position=projection*vec4(p+quad*size,0,1);
-}`;
-  var DROP_FS = `#version 300 es
-precision highp float;
-in vec2 local;out vec4 result;
-uniform vec3 u_color;uniform float u_pixel;
-void main(){
-    float a=u_pixel>.5?1.:1.-smoothstep(.6,1.,length(local));
-    if(a<=0.)discard;
-    result=vec4(u_color*a,a);
-}`;
+  var MINE = `Water w = Water(at, s.screenUV, max(d, 0.), depth, under, light, vec4(c, 1.), rippleHere);
+    vec4 mine = water(w);
+    c = mix(under, mine.rgb, clamp(mine.a, 0., 1.));`;
   var rgb2 = (value) => [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16) / 255);
-  var WaterRenderer = class {
+  var makeCanvas = (width, height2) => {
+    const canvas = new OffscreenCanvas(width, height2);
+    return { canvas, context: canvas.getContext("2d"), pixels: new ImageData(width, height2) };
+  };
+  var WaterSurface = class {
     constructor(controller) {
       this.controller = controller;
       this.waters = controller.waters;
       this.renderer = controller.runtime.renderer;
-      this.gl = this.renderer?._gl;
-      this.entries = /* @__PURE__ */ new Map();
-      this.programs = /* @__PURE__ */ new Map();
-      this.recent = /* @__PURE__ */ new Map();
-      this.drawCalls = 0;
-      if (!this.gl?.drawArraysInstanced) {
-        this.error = "\u6C34\u9762\u663E\u793A\u9700\u8981 WebGL2";
-        return;
-      }
-      this.bridge = getDrawBridge(this.renderer);
-      if (!this.bridge.interceptSupported) {
-        this.error = "\u5BBF\u4E3B\u672A\u63D0\u4F9B\u6C34\u9762\u7ED8\u5236\u5165\u53E3";
-        return;
-      }
       this.images = getImageResources(controller.runtime);
-      this.before = this.bridge.before(() => this.sync());
-      this.context = watchContext(controller.runtime, {
-        priority: 25,
-        lost: () => {
-          this.lost = true;
-          const now2 = performance.now();
-          for (const [code, used] of this.recent) if (now2 - used < 3e3) quarantineShader(code);
-        },
-        restored: () => {
-          this.lost = false;
-          this.programs.clear();
-          this.quad = this.backdrop = this.white = this.dropProgram = null;
-          for (const e3 of this.entries.values()) e3.texture = e3.flow = null;
-          for (const water of this.waters.bodies.values()) water.uploaded = water.gridUploaded = -1;
-          controller.requestDraw();
-        }
-      });
+      this.entries = /* @__PURE__ */ new Map();
+      this.error = "";
+      this.off = this.renderer?.beforeDraw?.(() => this.sync());
     }
-    /** 哪些角色的绘制由水面接管。角色换了 drawable（换场景回来）要重新接。 */
     sync() {
-      if (this.error || this.lost) return;
-      const live = /* @__PURE__ */ new Set();
+      const { runtime } = this.controller;
       for (const water of this.waters.bodies.values()) {
         const id = water.target.drawableID;
-        if (id === null || id === void 0) continue;
-        live.add(water);
+        if (!Number.isInteger(id) || !this.renderer._allDrawables[id]) continue;
         if (water.shaderFile) {
-          const code = shaderFileChanged(this.controller.runtime, water.shaderFile, water);
+          const code = shaderFileChanged(runtime, water.shaderFile, water);
           if (code !== null) {
             water.code = code;
             water.shaderError = "";
-            this.controller.requestDraw();
           }
         }
         let e3 = this.entries.get(water);
-        if (e3 && e3.drawableID === id) {
-          this.syncImages(e3);
-          continue;
+        if (e3 && e3.drawableID !== id) {
+          this.remove(water);
+          e3 = null;
         }
-        e3?.unregister();
-        const old = e3;
-        e3 = { water, drawableID: id, texture: old?.texture || null, flow: old?.flow || null, images: old?.images || {} };
-        const entry = e3;
-        e3.unregister = this.bridge.register(
-          id,
-          (projection, pass, options2) => this.draw(entry, projection, pass, options2)
-        );
-        this.entries.set(water, e3);
+        if (!e3) {
+          e3 = {
+            water,
+            drawableID: id,
+            mesh: this.renderer.createMesh(),
+            drops: this.renderer.createCloud(),
+            dropData: new Float32Array(16 * 64),
+            images: {},
+            code: null
+          };
+          this.entries.set(water, e3);
+        }
         this.syncImages(e3);
+        this.draw(e3);
       }
-      for (const [water, e3] of this.entries)
-        if (!live.has(water)) {
-          e3.unregister();
-          if (e3.texture) this.gl.deleteTexture(e3.texture);
-          if (e3.flow) this.gl.deleteTexture(e3.flow);
-          for (const image of Object.values(e3.images)) this.images.release(image.resource);
-          this.entries.delete(water);
-          this.controller.requestDraw();
-        }
+      for (const water of [...this.entries.keys()]) if (this.waters.bodies.get(water.target.id) !== water) this.remove(water);
     }
     syncImages(e3) {
       for (const slot of ["surface", "caustics"]) {
@@ -30456,302 +29131,186 @@ void main(){
         }
       }
     }
-    /** 这段代码对应的程序。出错的记在 water.shaderError，退回默认样子。 */
-    programFor(water) {
-      const code = water.code || "";
-      if (code && shaderQuarantined(code)) {
-        water.shaderError = "\u4E0A\u6B21\u7528\u8FD9\u6BB5\u7740\u8272\u5668\u65F6\u663E\u5361\u51FA\u4E86\u95EE\u9898\uFF0C\u5DF2\u505C\u7528";
-        return this.programFor({ code: "" });
+    /** 作者的代码写得不对、上次把显卡搞出过问题，就退回默认样子，原因记在 water.shaderError。 */
+    effectFor(e3) {
+      const { water } = e3, code = water.code || "";
+      if (e3.code === code && e3.effect) {
+        if (code && e3.effect.error) this.reject(e3, e3.effect.error);
+        return e3.effect;
       }
-      let made = this.programs.get(code);
-      if (!made) {
-        try {
-          if (code) {
-            const lint = lintUserShader(code, /\bvec4\s+water\s*\(\s*Water\s+\w+\s*\)/, WATER_ENTRY);
-            if (lint) throw Object.assign(Error(lint.message), { problems: [lint] });
-          }
-          const program = createProgram(this.gl, VS2, fragment(code));
-          made = { program, u: Object.fromEntries(UNIFORMS.map((k) => [k, this.gl.getUniformLocation(program, k)])) };
-        } catch (error) {
-          const problems = error.problems || parseShaderLog(error.message);
-          made = { error: problems.length ? shaderProblemText(problems) : String(error.message).slice(0, 300) };
-        }
-        this.programs.set(code, made);
-      }
-      if (made.error) {
-        if (water.shaderError !== made.error) this.controller.error(Error("\u6C34\u9762\u7740\u8272\u5668\uFF1A" + made.error));
-        water.shaderError = made.error;
-        return this.programFor({ code: "" });
-      }
+      e3.code = code;
+      let problem = "";
       if (code) {
-        water.shaderError = "";
-        this.recent.set(code, performance.now());
+        const lint = lintUserShader(code, /\bvec4\s+water\s*\(\s*Water\s+\w+\s*\)/, ENTRY);
+        if (shaderQuarantined(code)) problem = "\u4E0A\u6B21\u7528\u8FD9\u6BB5\u7740\u8272\u5668\u65F6\u663E\u5361\u51FA\u4E86\u95EE\u9898\uFF0C\u5DF2\u505C\u7528";
+        else if (lint) problem = shaderProblemText([lint]);
+        else {
+          e3.effect = this.renderer.createEffect(SHELL2.replace("/*MINE*/", MINE), PARAMS2, code);
+          problem = e3.effect.problem();
+        }
       }
-      return made;
+      if (!code || problem) e3.effect = this.renderer.createEffect(SHELL2, PARAMS2);
+      water.shaderError = problem;
+      if (problem) this.controller.error(Error("\u6C34\u9762\u7740\u8272\u5668\uFF1A" + problem));
+      return e3.effect;
     }
-    init() {
-      if (this.quad) return;
-      const gl = this.gl;
-      this.vao = gl.createVertexArray();
-      this.quad = gl.createBuffer();
-      gl.bindVertexArray(this.vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
-      this.pair = new Float32Array(WATER_COLUMNS * 2);
-      this.white = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.white);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    reject(e3, message) {
+      const { water } = e3;
+      quarantineShader(water.code);
+      water.shaderError = message;
+      this.controller.error(Error("\u6C34\u9762\u7740\u8272\u5668\uFF1A" + message));
+      e3.effect = this.renderer.createEffect(SHELL2, PARAMS2);
     }
-    /** 场景拷一份。浮点目标只能拷进 RGBA16F，默认帧缓冲看它有没有 alpha（和 Compositor 同一条规矩）。 */
-    copyBackdrop(width, height, floating) {
-      const gl = this.gl, format = floating ? "rgba16f" : "rgba8";
-      if (!this.backdrop || this.backdropFormat !== format || this.backdropW !== width || this.backdropH !== height) {
-        if (this.backdrop) gl.deleteTexture(this.backdrop);
-        this.backdrop = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, this.backdrop);
-        for (const [key2, v3] of [
-          [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
-          [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
-          [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
-          [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]
-        ])
-          gl.texParameteri(gl.TEXTURE_2D, key2, v3);
-        if (floating) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
-        else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-        this.backdropFormat = format;
-        this.backdropW = width;
-        this.backdropH = height;
-      } else gl.bindTexture(gl.TEXTURE_2D, this.backdrop);
-      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
-    }
-    uploadRipples(e3) {
-      const gl = this.gl, water = e3.water;
-      if (!e3.texture) {
-        e3.texture = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, e3.texture);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, WATER_COLUMNS, 1, 0, gl.RG, gl.FLOAT, null);
-        water.uploaded = -1;
-      } else gl.bindTexture(gl.TEXTURE_2D, e3.texture);
-      if (water.uploaded === water.frame) return;
+    /** 涟漪：高度 16 位放在 r、g，速度 8 位放在 b。 */
+    ripples(e3) {
+      const { water } = e3;
+      if (e3.rippleFrame === water.frame) return e3.rippleImage;
+      const paper = e3.rippleCanvas ||= makeCanvas(WATER_COLUMNS, 1), { data: data2 } = paper.pixels, pack = (value, range) => Math.max(0, Math.min(65535, Math.round((value / range / 2 + 0.5) * 65535)));
       for (let i = 0; i < WATER_COLUMNS; i++) {
-        this.pair[i * 2] = water.height[i];
-        this.pair[i * 2 + 1] = water.velocity[i];
+        const height2 = pack(water.height[i], RIPPLE_RANGE);
+        data2[i * 4] = height2 >> 8;
+        data2[i * 4 + 1] = height2 & 255;
+        data2[i * 4 + 2] = pack(water.velocity[i], SPEED_RANGE) >> 8;
+        data2[i * 4 + 3] = 255;
       }
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WATER_COLUMNS, 1, gl.RG, gl.FLOAT, this.pair);
-      water.uploaded = water.frame;
+      e3.rippleImage = this.upload(e3.rippleImage, paper);
+      e3.rippleFrame = water.frame;
+      return e3.rippleImage;
     }
-    uploadFlow(e3) {
-      const gl = this.gl, water = e3.water, grid = water.grid;
-      if (!grid) return false;
-      if (!e3.flow || e3.flowCols !== grid.cols || e3.flowRows !== grid.rows) {
-        if (e3.flow) gl.deleteTexture(e3.flow);
-        e3.flow = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, e3.flow);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, grid.cols, grid.rows, 0, gl.RG, gl.FLOAT, null);
-        e3.flowCols = grid.cols;
-        e3.flowRows = grid.rows;
+    /** 流动的水：水量放在 r（减半存，超过 1 格也装得下），深度整数部分放在 g、小数放在 b。 */
+    flow(e3) {
+      const { grid } = e3.water;
+      if (!grid) return 0;
+      const size = `${grid.cols},${grid.rows}`;
+      if (e3.flowSize !== size) {
+        e3.flowSize = size;
+        e3.flowCanvas = makeCanvas(grid.cols, grid.rows);
         e3.flowData = new Float32Array(grid.cols * grid.rows * 2);
-        water.gridUploaded = -1;
-      } else gl.bindTexture(gl.TEXTURE_2D, e3.flow);
-      if (water.gridUploaded !== grid.frame) {
-        grid.pack(e3.flowData);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, grid.cols, grid.rows, gl.RG, gl.FLOAT, e3.flowData);
-        water.gridUploaded = grid.frame;
+        e3.flowFrame = -1;
       }
-      return true;
+      if (e3.flowFrame === grid.frame) return e3.flowImage;
+      grid.pack(e3.flowData);
+      const { data: data2 } = e3.flowCanvas.pixels;
+      for (let i = 0; i < grid.cols * grid.rows; i++) {
+        const depth = Math.max(0, Math.min(255, e3.flowData[i * 2 + 1]));
+        data2[i * 4] = Math.max(0, Math.min(255, e3.flowData[i * 2] * 127.5));
+        data2[i * 4 + 1] = Math.floor(depth);
+        data2[i * 4 + 2] = (depth - Math.floor(depth)) * 255;
+        data2[i * 4 + 3] = 255;
+      }
+      e3.flowImage = this.upload(e3.flowImage, e3.flowCanvas);
+      e3.flowFrame = grid.frame;
+      return e3.flowImage;
     }
-    drawDroplets(e3, projection, light) {
-      const gl = this.gl, water = e3.water, list = water.droplets;
-      if (!list.length) return;
-      if (!this.dropProgram) {
-        this.dropProgram = createProgram(gl, DROP_VS, DROP_FS);
-        this.dropU = Object.fromEntries(["projection", "u_pixel", "u_color"].map((k) => [k, gl.getUniformLocation(this.dropProgram, k)]));
-        this.dropVao = gl.createVertexArray();
-        this.dropBuffer = gl.createBuffer();
-        gl.bindVertexArray(this.dropVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.dropBuffer);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 12, 0);
-        gl.vertexAttribDivisor(1, 1);
-        this.dropData = new Float32Array(1200);
-      }
-      let n2 = 0;
-      for (const d2 of list) {
-        this.dropData[n2 * 3] = d2.x;
-        this.dropData[n2 * 3 + 1] = d2.y;
-        this.dropData[n2 * 3 + 2] = d2.size;
-        n2++;
-      }
-      gl.useProgram(this.dropProgram);
-      gl.bindVertexArray(this.dropVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.dropBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, this.dropData.subarray(0, n2 * 3), gl.DYNAMIC_DRAW);
-      const c2 = rgb2(water.config.color);
-      gl.uniformMatrix4fv(this.dropU.projection, false, projection);
-      gl.uniform1f(this.dropU.u_pixel, water.config.pixelSize);
-      gl.uniform3f(
-        this.dropU.u_color,
-        (0.45 + c2[0] * 0.55) * light[0],
-        (0.45 + c2[1] * 0.55) * light[1],
-        (0.45 + c2[2] * 0.55) * light[2]
-      );
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n2);
+    /** 小图放进图集，效果里按图片编号取。 */
+    upload(image, { canvas, context, pixels }) {
+      const { width, height: height2 } = canvas, { images } = this.renderer, info = { width, height: height2, centerX: 0, centerY: 0 };
+      context.putImageData(pixels, 0, 0);
+      if (!image) return images.create(canvas, info);
+      images.update(image, canvas, info);
+      return image;
     }
-    draw(e3, projection, pass, options2 = {}) {
-      if (this.error || this.lost || this.context?.state?.blocked || pass !== "color") return;
-      const gl = this.gl, water = e3.water, c2 = water.config, waters = this.waters;
-      try {
-        withGLState(
-          gl,
-          () => {
-            const active = gl.getParameter(gl.ACTIVE_TEXTURE), saved = [2, 3, 4, 5, 6].map((unit) => {
-              gl.activeTexture(gl.TEXTURE0 + unit);
-              return [unit, gl.getParameter(gl.TEXTURE_BINDING_2D), gl.getParameter(gl.SAMPLER_BINDING)];
-            }), framebuffer = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), read = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), viewport = gl.getParameter(gl.VIEWPORT), blend = gl.isEnabled(gl.BLEND);
-            gl.activeTexture(active);
-            try {
-              this.init();
-              const made = this.programFor(water), u = made.u;
-              const floating = !!framebuffer && drawFramebufferIsFloat(gl, framebuffer);
-              const lighting = this.renderer.lighting, lit = floating && lighting?.active ? lighting._spriteUniforms : null;
-              const unit = (index, texture, name2) => {
-                gl.activeTexture(gl.TEXTURE0 + index);
-                gl.bindSampler(index, null);
-                if (texture) gl.bindTexture(gl.TEXTURE_2D, texture);
-                gl.uniform1i(u[name2], index);
-              };
-              gl.useProgram(made.program);
-              gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
-              gl.activeTexture(gl.TEXTURE0);
-              gl.bindSampler(0, null);
-              this.copyBackdrop(viewport[2], viewport[3], floating);
-              gl.uniform1i(u.u_backdrop, 0);
-              gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
-              gl.activeTexture(gl.TEXTURE1);
-              gl.bindSampler(1, null);
-              this.uploadRipples(e3);
-              gl.uniform1i(u.u_ripples, 1);
-              unit(2, lit?.u_litShadowed || this.white, "u_litShadowed");
-              unit(3, lit?.u_litSunMask || this.white, "u_litSunMask");
-              const picture = this.images.texture(e3.images.surface?.resource), causticMap = this.images.texture(e3.images.caustics?.resource);
-              for (const [index, texture, name2] of [
-                [4, picture || this.white, "u_picture"],
-                [5, causticMap || this.white, "u_causticMap"]
-              ]) {
-                unit(index, texture, name2);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, c2.pixelSize > 0 ? gl.NEAREST : gl.LINEAR);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, c2.pixelSize > 0 ? gl.NEAREST : gl.LINEAR);
-              }
-              gl.activeTexture(gl.TEXTURE6);
-              gl.bindSampler(6, null);
-              const flowing = this.uploadFlow(e3);
-              if (!flowing) gl.bindTexture(gl.TEXTURE_2D, this.white);
-              gl.uniform1i(u.u_flow, 6);
-              const grid = water.grid, level = waters.level(water), bottom = flowing ? grid.top - grid.rows * grid.cell : waters.bottom(water), top = flowing ? grid.top : level + c2.wave + 42, right = flowing ? grid.left + grid.cols * grid.cell : waters.right(water), left = flowing ? grid.left : waters.left(water);
-              gl.bindVertexArray(this.vao);
-              gl.disable(gl.BLEND);
-              gl.disable(gl.DEPTH_TEST);
-              gl.disable(gl.CULL_FACE);
-              gl.disable(gl.STENCIL_TEST);
-              gl.colorMask(true, true, true, true);
-              gl.uniformMatrix4fv(u.projection, false, projection);
-              gl.uniform4f(u.rect, left, bottom, right, top);
-              gl.uniform4f(u.u_flowRect, left, top, right - left, bottom - top);
-              gl.uniform4fv(u.u_viewport, viewport);
-              gl.uniform3fv(u.u_color, rgb2(c2.color));
-              gl.uniform3fv(u.u_deep, rgb2(c2.deepColor));
-              gl.uniform3fv(u.u_ambient, lit ? lit.u_litAmbient : [1, 1, 1]);
-              gl.uniform3fv(u.u_sun, lit ? lit.u_litSun : [0, 0, 0]);
-              gl.uniform3fv(u.u_sunDir, lit ? lit.u_litSunDir : [0, 0, 1]);
-              gl.uniform4fv(u.u_params, water.params);
-              gl.uniform2f(u.u_scroll, c2.textureScrollX, c2.textureScrollY);
-              gl.uniform1f(u.u_level, level);
-              gl.uniform1f(u.u_time, waters.time());
-              gl.uniform1f(u.u_wave, c2.wave);
-              gl.uniform1f(u.u_waveSpeed, c2.waveSpeed);
-              gl.uniform1f(u.u_alpha, c2.alpha);
-              gl.uniform1f(u.u_reach, 40 + 6 * c2.clarity);
-              gl.uniform1f(u.u_refraction, c2.refraction);
-              gl.uniform1f(u.u_caustics, c2.caustics / 100);
-              gl.uniform1f(u.u_rays, c2.rays / 100);
-              gl.uniform1f(u.u_reflection, c2.reflection / 100);
-              gl.uniform1f(u.u_span, WATER_CELL * WATER_COLUMNS);
-              gl.uniform1f(u.u_lit, lit ? 1 : 0);
-              gl.uniform1f(u.u_sunShadow, lit?.u_litSunShadow ? 1 : 0);
-              gl.uniform1f(u.u_pixel, c2.pixelSize);
-              gl.uniform1f(u.u_steps, c2.colorSteps);
-              gl.uniform1f(u.u_textureScale, c2.textureScale);
-              gl.uniform1f(u.u_textureStrength, c2.textureStrength / 100);
-              gl.uniform1f(u.u_hasPicture, picture ? 1 : 0);
-              gl.uniform1f(u.u_hasCaustic, causticMap ? 1 : 0);
-              gl.uniform1f(u.u_hasFlow, flowing ? 1 : 0);
-              gl.uniform1f(u.u_flowCell, grid?.cell || 1);
-              gl.drawArrays(gl.TRIANGLES, 0, 6);
-              this.drawCalls++;
-              water.error = "";
-              const glow = lit ? [0, 1, 2].map((k) => Math.min(1, lit.u_litAmbient[k] + lit.u_litSun[k])) : [1, 1, 1];
-              this.drawDroplets(e3, projection, glow);
-            } finally {
-              gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
-              for (const [index, texture, sampler] of saved) {
-                gl.activeTexture(gl.TEXTURE0 + index);
-                gl.bindTexture(gl.TEXTURE_2D, texture);
-                gl.bindSampler(index, sampler);
-              }
-              gl.activeTexture(active);
-              gl[blend ? "enable" : "disable"](gl.BLEND);
-            }
-          },
-          options2.fxGLState
-        );
-      } catch (error) {
-        water.error = error.message;
-        this.controller.error(error);
+    draw(e3) {
+      const { water, mesh } = e3, { renderer, waters } = this, c2 = water.config, { grid } = water, level = waters.level(water), left = grid ? grid.left : waters.left(water), right = grid ? grid.left + grid.cols * grid.cell : waters.right(water), top = grid ? grid.top : level + c2.wave + 42, bottom = grid ? grid.top - grid.rows * grid.cell : waters.bottom(water), rect = [left, bottom, right, top].join();
+      if (e3.rect !== rect) {
+        e3.rect = rect;
+        mesh.reserve(4);
+        mesh.begin();
+        for (const [u, v3] of [[0, 0], [1, 0], [0, 1], [1, 1]])
+          mesh.vertex(left + (right - left) * u, top + (bottom - top) * v3, u, v3, 4294967295);
+        mesh.end();
       }
+      const effect = this.effectFor(e3), picture = (slot) => {
+        const resource = e3.images[slot]?.resource;
+        return resource?.ready ? [renderer.imageOf(resource.skinId), resource.width, resource.height] : null;
+      }, surface = picture("surface"), caustics = picture("caustics"), flow = this.flow(e3), time = waters.time();
+      effect.set({
+        time,
+        world: [left, bottom, right, top],
+        color: rgb2(c2.color),
+        deep: rgb2(c2.deepColor),
+        params: water.params,
+        scroll: [c2.textureScrollX, c2.textureScrollY],
+        level,
+        wave: c2.wave,
+        waveSpeed: c2.waveSpeed,
+        alpha: c2.alpha,
+        reach: 40 + 6 * c2.clarity,
+        refraction: c2.refraction,
+        caustics: c2.caustics / 100,
+        rays: c2.rays / 100,
+        reflection: c2.reflection / 100,
+        pixel: c2.pixelSize,
+        steps: c2.colorSteps,
+        scale: c2.textureScale,
+        strength: c2.textureStrength / 100,
+        sun: renderer.sunlight?.direction || [0, 0, 1],
+        flowing: grid ? 1 : 0,
+        flowRect: grid ? [left, top, right - left, top - bottom] : [0, 0, 1, 1],
+        cell: grid?.cell || 1,
+        hasPicture: surface ? 1 : 0,
+        hasCaustic: caustics ? 1 : 0,
+        ripples: [this.ripples(e3), WATER_COLUMNS, 1],
+        flow: grid ? [flow, grid.cols, grid.rows] : null,
+        picture: surface,
+        causticMap: caustics
+      });
+      const drops = this.droplets(e3);
+      if (e3.dressed !== effect || e3.dropped !== drops) {
+        const image = e3.white ||= this.white();
+        const parts = [{ mesh, image, material: effect.material }];
+        if (drops) parts.push({ cloud: e3.drops, look: drops, image: 0, blend: "alpha" });
+        renderer.dressDrawable(e3.drawableID, parts, { free: true });
+        e3.dressed = effect;
+        e3.dropped = drops;
+      }
+      const moving = [time, water.frame, grid?.frame, c2, water.droplets.length].join();
+      if (e3.moving !== moving) {
+        e3.moving = moving;
+        mesh.version++;
+      }
+    }
+    white() {
+      const paper = makeCanvas(1, 1);
+      paper.pixels.data.fill(255);
+      return this.upload(0, paper);
+    }
+    /** 水花。没有就返回 null。 */
+    droplets(e3) {
+      const list = e3.water.droplets, c2 = e3.water.config;
+      if (!list.length) {
+        if (e3.drops.count) e3.drops.set(e3.dropData, 0);
+        return null;
+      }
+      if (e3.dropData.length < list.length * 16) e3.dropData = new Float32Array(list.length * 32);
+      const [r, g2, b2] = rgb2(c2.color).map((v3) => 0.45 + v3 * 0.55), snap = (v3) => c2.pixelSize > 0 ? (Math.floor(v3 / c2.pixelSize) + 0.5) * c2.pixelSize : v3;
+      list.forEach((d2, i) => {
+        const size = c2.pixelSize > 0 ? c2.pixelSize : d2.size * 2;
+        e3.dropData.set([snap(d2.x), snap(d2.y), size, size, 0, 0, 0, 0, r, g2, b2, 1, 0, 0, 0, 0], i * 16);
+      });
+      e3.drops.set(e3.dropData, list.length);
+      const shape = c2.pixelSize > 0 ? 2 : CIRCLE;
+      if (!e3.dropLook || e3.dropShape !== shape) {
+        e3.dropShape = shape;
+        e3.dropLook = this.renderer.cloudLook(e3.drawableID, { shape, receive: 1 });
+      }
+      return e3.dropLook;
+    }
+    remove(water) {
+      const e3 = this.entries.get(water);
+      if (!e3) return;
+      this.entries.delete(water);
+      if (this.renderer._allDrawables[e3.drawableID]) this.renderer.dressDrawable(e3.drawableID, null);
+      for (const image of [e3.rippleImage, e3.flowImage, e3.white]) if (image) this.renderer.images.destroy(image);
+      for (const { resource } of Object.values(e3.images)) this.images.release(resource);
+      this.controller.requestDraw();
     }
     inspect() {
-      return { available: !!this.bridge && !this.error, error: this.error || "", drawCalls: this.drawCalls };
+      return { available: true, error: "", drawCalls: this.entries.size };
     }
     dispose() {
-      this.before?.();
-      for (const e3 of this.entries.values()) {
-        e3.unregister();
-        if (e3.texture) this.gl.deleteTexture(e3.texture);
-        if (e3.flow) this.gl.deleteTexture(e3.flow);
-        for (const image of Object.values(e3.images)) this.images?.release(image.resource);
-      }
-      this.entries.clear();
-      this.context?.release();
-      if (this.gl && this.quad) {
-        for (const made of this.programs.values()) if (made.program) this.gl.deleteProgram(made.program);
-        this.gl.deleteBuffer(this.quad);
-        this.gl.deleteVertexArray(this.vao);
-        if (this.backdrop) this.gl.deleteTexture(this.backdrop);
-        if (this.white) this.gl.deleteTexture(this.white);
-        if (this.dropProgram) {
-          this.gl.deleteProgram(this.dropProgram);
-          this.gl.deleteVertexArray(this.dropVao);
-          this.gl.deleteBuffer(this.dropBuffer);
-        }
-      }
+      this.off?.();
+      for (const water of [...this.entries.keys()]) this.remove(water);
     }
   };
 
@@ -36805,10 +35364,10 @@ void main(){
   var BREAK = Symbol();
   var CONTINUE = Symbol();
   var ScriptError = class extends Error {
-    constructor(message, line = 1, column = 1) {
+    constructor(message, line = 1, column2 = 1) {
       super(message);
       this.line = line;
-      this.column = column;
+      this.column = column2;
     }
   };
   var BudgetExhausted = class extends Error {
@@ -37897,7 +36456,7 @@ void main(){
         if (bodies.has(id)) return bodies.get(id);
         const record = world.requireBody(id), pose2 = { ...world.motion(id), mass: record.native.getMass(), id, name: record.config.name };
         if (!pose2.active) throw Error("\u811A\u672C\u5BF9\u8C61\u5F53\u524D\u672A\u542F\u7528\u6216\u76F8\u673A\u6A21\u5F0F\u4E0D\u5339\u914D");
-        const methods2 = {
+        const methods = {
           impulse: scriptFunction((x2, y) => {
             scalar(x2);
             scalar(y);
@@ -37914,7 +36473,7 @@ void main(){
           })
         };
         const view = scriptView(
-          (key2) => Object.hasOwn(methods2, key2) ? methods2[key2] : Object.hasOwn(pose2, key2) ? pose2[key2] : void 0,
+          (key2) => Object.hasOwn(methods, key2) ? methods[key2] : Object.hasOwn(pose2, key2) ? pose2[key2] : void 0,
           (key2, v3) => {
             if (!["x", "y", "direction", "vx", "vy", "angularVelocity"].includes(key2))
               throw Error("\u53EA\u8BFB\u521A\u4F53\u5C5E\u6027\uFF1A" + key2);
@@ -38584,10 +37143,6 @@ void main(){
   }
 
   // physics/src/debug-stage.js
-  var vertex = `#version 300 es
-out vec2 uv;void main(){vec2 p=gl_VertexID==0?vec2(-1.,-1.):gl_VertexID==1?vec2(3.,-1.):vec2(-1.,3.);uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
-  var fragment2 = `#version 300 es
-precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void main(){color=texture(overlay,vec2(uv.x,1.-uv.y));}`;
   var DebugStage = class {
     constructor(debug) {
       this.debug = debug;
@@ -38602,33 +37157,28 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         this.detach();
         return;
       }
-      if (this.after || !r?._gl?.createVertexArray || typeof document === "undefined") return;
+      if (this.after || typeof document === "undefined" || !r) return;
       this.renderer = r;
-      this.gl = r._gl;
       this.canvas = document.createElement("canvas");
       this.ctx = this.canvas.getContext("2d");
-      this.context = watchContext(this.controller.runtime, {
-        lost: () => {
-          this.texture = this.program = this.vao = null;
-        },
-        restored: () => {
-          this.controller.requestDraw();
-        }
-      });
-      this.after = getDrawBridge(r).after(() => this.draw(), 1e6);
+      const off = r.beforeDraw(() => this.draw());
+      this.after = () => {
+        off();
+        r.setTopCanvas(null);
+      };
     }
     draw() {
-      const r = this.renderer, gl = this.gl;
-      if (!this.debug.stageWorlds().length || this.context?.state?.blocked) return;
+      const r = this.renderer;
+      if (!this.debug.stageWorlds().length) return;
       try {
-        const scale = Math.min(1, 2048 / Math.max(gl.drawingBufferWidth, gl.drawingBufferHeight)), width = Math.max(1, Math.round(gl.drawingBufferWidth * scale)), height = Math.max(1, Math.round(gl.drawingBufferHeight * scale));
-        if (this.canvas.width !== width || this.canvas.height !== height) {
+        const [fullWidth, fullHeight] = [r.canvas.width, r.canvas.height], scale = Math.min(1, 2048 / Math.max(fullWidth, fullHeight)), width = Math.max(1, Math.round(fullWidth * scale)), height2 = Math.max(1, Math.round(fullHeight * scale));
+        if (this.canvas.width !== width || this.canvas.height !== height2) {
           this.canvas.width = width;
-          this.canvas.height = height;
+          this.canvas.height = height2;
         }
         const ctx = this.ctx;
-        ctx.clearRect(0, 0, width, height);
-        const size = r.getNativeSize(), projection = r._projection, ratio = Math.max(0.5, width / size[0]);
+        ctx.clearRect(0, 0, width, height2);
+        const size = r.getNativeSize(), projection2 = r._projection, ratio = Math.max(0.5, width / size[0]);
         let markers = 0, visits = 0;
         this.last = [];
         for (const w of this.debug.stageWorlds()) {
@@ -38639,9 +37189,9 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           markers += data2.markers;
           visits += data2.visits;
           this.last.push(data2);
-          const screen = w.config.space === "screen" ? (x2, y) => [(0.5 + x2 / size[0]) * width, (0.5 - y / size[1]) * height] : (x2, y) => [
-            (1 + projection[0] * x2 + projection[4] * y + projection[12]) * width / 2,
-            (1 - projection[1] * x2 - projection[5] * y - projection[13]) * height / 2
+          const screen = w.config.space === "screen" ? (x2, y) => [(0.5 + x2 / size[0]) * width, (0.5 - y / size[1]) * height2] : (x2, y) => [
+            (1 + projection2[0] * x2 + projection2[4] * y + projection2[12]) * width / 2,
+            (1 - projection2[1] * x2 - projection2[5] * y - projection2[13]) * height2 / 2
           ];
           drawPhysicsDebug(ctx, data2, options2, screen, ratio);
           if (data2.limited) break;
@@ -38649,55 +37199,9 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         if (scale < 1) {
           ctx.fillStyle = "#ffd186";
           ctx.font = `${11 * ratio}px sans-serif`;
-          ctx.fillText("\u821E\u53F0\u8C03\u8BD5\u5206\u8FA8\u7387\u4E0A\u9650 2048 \u50CF\u7D20", 12 * ratio, height - 12 * ratio);
+          ctx.fillText("\u821E\u53F0\u8C03\u8BD5\u5206\u8FA8\u7387\u4E0A\u9650 2048 \u50CF\u7D20", 12 * ratio, height2 - 12 * ratio);
         }
-        const draw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), read = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), viewport = gl.getParameter(gl.VIEWPORT), scissor = gl.isEnabled(gl.SCISSOR_TEST);
-        r._doExitDrawRegion?.();
-        try {
-          withGLState(gl, () => {
-            if (!this.program) {
-              this.program = createProgram(gl, vertex, fragment2);
-              this.vao = gl.createVertexArray();
-              this.texture = gl.createTexture();
-              this.textureWidth = this.textureHeight = 0;
-              this.sampler = gl.getUniformLocation(this.program, "overlay");
-            }
-            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-            gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-            gl.disable(gl.SCISSOR_TEST);
-            gl.disable(gl.DEPTH_TEST);
-            gl.disable(gl.CULL_FACE);
-            gl.disable(gl.STENCIL_TEST);
-            gl.colorMask(true, true, true, true);
-            gl.useProgram(this.program);
-            gl.bindVertexArray(this.vao);
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindSampler(0, null);
-            gl.bindTexture(gl.TEXTURE_2D, this.texture);
-            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-            if (this.textureWidth !== width || this.textureHeight !== height) {
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.canvas);
-              this.textureWidth = width;
-              this.textureHeight = height;
-            } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.canvas);
-            gl.uniform1i(this.sampler, 0);
-            gl.enable(gl.BLEND);
-            gl.blendEquation(gl.FUNC_ADD);
-            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            gl.drawArrays(gl.TRIANGLES, 0, 3);
-          });
-        } finally {
-          gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, draw);
-          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
-          gl.viewport(...viewport);
-          gl[scissor ? "enable" : "disable"](gl.SCISSOR_TEST);
-          r._regionId = null;
-        }
+        r.setTopCanvas(this.canvas);
         this.frames++;
         this.error = "";
       } catch (error) {
@@ -38709,14 +37213,6 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     detach() {
       this.after?.();
       this.after = null;
-      this.context?.release();
-      this.context = null;
-      if (this.gl) {
-        this.gl.deleteTexture(this.texture);
-        this.gl.deleteProgram(this.program);
-        this.gl.deleteVertexArray(this.vao);
-      }
-      this.texture = this.program = this.vao = null;
       if (this.canvas) this.canvas.width = this.canvas.height = 0;
       this.canvas = this.ctx = null;
       this.last = [];
@@ -38780,7 +37276,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     }
     inspect() {
       return {
-        stageAvailable: !!this.controller.runtime.renderer?._gl?.createVertexArray,
+        stageAvailable: Boolean(this.controller.runtime.renderer),
         worlds: [...this.controller.worlds.values()].map((w) => ({ world: w.id, ...this.options(w) })),
         frames: this.stage.frames,
         error: this.stage.error,
@@ -39022,23 +37518,23 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
   };
 
   // core/src/clone-reference.js
-  var KEY6 = Symbol.for("gandi.fx.clone-references.v1");
+  var KEY3 = Symbol.for("gandi.fx.clone-references.v1");
   function state2(runtime) {
-    if (!runtime[KEY6]) Object.defineProperty(runtime, KEY6, { value: { token: globalThis.crypto.randomUUID(), targets: /* @__PURE__ */ new WeakMap() } });
-    return runtime[KEY6];
+    if (!runtime[KEY3]) Object.defineProperty(runtime, KEY3, { value: { token: globalThis.crypto.randomUUID(), targets: /* @__PURE__ */ new WeakMap() } });
+    return runtime[KEY3];
   }
   function captureCloneReference(runtime, target) {
     if (!target || target.isOriginal !== false || target.isStage || !(runtime.targets || []).includes(target)) throw Error("\u8FD0\u884C\u5B58\u6863\u514B\u9686\u5F15\u7528\u5DF2\u5931\u6548");
     const s2 = state2(runtime);
-    let identity2 = s2.targets.get(target);
-    if (!identity2) {
-      identity2 = globalThis.crypto.randomUUID();
-      s2.targets.set(target, identity2);
+    let identity = s2.targets.get(target);
+    if (!identity) {
+      identity = globalThis.crypto.randomUUID();
+      s2.targets.set(target, identity);
     }
-    return { runtime: s2.token, targetId: target.id, identity: identity2 };
+    return { runtime: s2.token, targetId: target.id, identity };
   }
   function resolveCloneReference(runtime, reference) {
-    const s2 = runtime[KEY6];
+    const s2 = runtime[KEY3];
     if (!reference || !s2 || reference.runtime !== s2.token || typeof reference.targetId !== "string" || typeof reference.identity !== "string") throw Error("\u514B\u9686\u8FD0\u884C\u5B58\u6863\u53EA\u80FD\u6062\u590D\u5230\u539F Runtime \u4E2D\u4ECD\u5B58\u5728\u7684\u514B\u9686");
     const matches = (runtime.targets || []).filter((t) => t.isOriginal === false && !t.isStage && t.id === reference.targetId && s2.targets.get(t) === reference.identity);
     if (matches.length !== 1) throw Error("\u5B58\u6863\u514B\u9686\u5DF2\u5220\u9664\u6216\u88AB\u66FF\u6362\uFF0C\u4E0D\u80FD\u7ED1\u5B9A\u540C\u540D\u6216\u590D\u7528 ID \u7684\u65B0\u514B\u9686");
@@ -39688,7 +38184,10 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         this.box = drawable.getAABB(this.box);
         const item = pool[items.length] || (pool[items.length] = { id: 0, key: 0, index: 0 });
         item.id = target.drawableID;
-        item.key = this.box.bottom + offset2;
+        const entry = this.controller.targets.get(target.id), e3 = entry?.record?.elevation;
+        item.plane = e3?.kind === "surface" ? Math.min(e3.lo, e3.hi) : e3?.kind === "actor" ? entry.record.config.type === "character" ? e3.floor : e3.z : 0;
+        item.base = e3?.kind === "surface" ? 0 : 1;
+        item.key = this.box.bottom - (entry?.projected || 0) + offset2;
         item.index = index;
         items.push(item);
       }
@@ -39697,7 +38196,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       slots.length = 0;
       for (const item of items) slots.push(item.index);
       slots.sort((a2, b2) => a2 - b2);
-      items.sort((a2, b2) => b2.key - a2.key || a2.index - b2.index);
+      items.sort((a2, b2) => a2.plane - b2.plane || a2.base - b2.base || b2.key - a2.key || a2.index - b2.index);
       let changed = false;
       for (let k = 0; k < items.length; k++)
         if (list[slots[k]] !== items[k].id) {
@@ -39710,7 +38209,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
 
   // physics/src/controller.js
   var uid2 = () => globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  var writable4 = (object3, key2) => {
+  var writable2 = (object3, key2) => {
     for (let at2 = object3; at2; at2 = Object.getPrototypeOf(at2)) {
       const d2 = Object.getOwnPropertyDescriptor(at2, key2);
       if (d2) return "value" in d2 ? d2.writable !== false : !!d2.set;
@@ -39820,8 +38319,8 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         this.start();
       });
       on2("PROJECT_STOP_ALL", () => this.stop());
-      on2("STAGE_SIZE_CHANGED", (width, height) => {
-        for (const world of this.worlds.values()) world.setStageSize(width, height);
+      on2("STAGE_SIZE_CHANGED", (width, height2) => {
+        for (const world of this.worlds.values()) world.setStageSize(width, height2);
       });
       on2("PROJECT_RUN_PAUSE", () => {
         this.paused = true;
@@ -39840,8 +38339,8 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       this.liquidQueries = new LiquidQueries();
       this.liquidEvents = new LiquidEvents(this);
       this.pointGroups = new PointGroups(this);
-      this.pointRenderer = new PointRenderer(this);
-      this.softRenderer = new SoftRenderer(this);
+      this.pointRenderer = new LiquidSurface(this);
+      this.softRenderer = new MeshRenderer(this);
       this.softTargets = new SoftTargets(this);
       this.ropeRenderer = new RopeRenderer(this);
       this.ropes = new SoftRopes(this);
@@ -39851,7 +38350,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       this.platformer = new Platformer(this);
       this.characters = new Characters(this);
       this.waters = new WaterBodies(this);
-      this.waterRenderer = new WaterRenderer(this);
+      this.waterRenderer = new WaterSurface(this);
       this.prewarmer = new WorldPrewarm(this);
       this.tilemapTerrain = new TilemapTerrain(this);
       this.commands = new PhysicsCommands(this);
@@ -39867,7 +38366,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       this.poseOwnerName = NAME;
       this.unregister = this.registry.registerProvider(
         "physics",
-        { physics: true, physicsWorldsVersion: 1, surfaces: true, targetPoseOwner: true },
+        { physics: true, physicsWorldsVersion: 1, targetPoseOwner: true },
         this
       );
       this.ready = this.loadState();
@@ -40240,7 +38739,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       const existing = this.targets.get(target.id);
       if (existing) return this.updateBody(existing.id, input2, { persist: options2.persist !== false });
       for (const key2 of ["setXY", "setDirection"])
-        if (typeof target[key2] !== "function" || !writable4(target, key2))
+        if (typeof target[key2] !== "function" || !writable2(target, key2))
           throw Error("\u5BBF\u4E3B\u672A\u63D0\u4F9B\u53EF\u540C\u6B65\u7684\u89D2\u8272\u5750\u6807\u63A5\u53E3");
       const isClone = target.isOriginal === false;
       const config = normalizeBody({
@@ -40259,6 +38758,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           throw Object.assign(Error("\u89D2\u8272\u7269\u7406\u521B\u5EFA\u5DF2\u53D6\u6D88"), { cancelled: true });
         this.foreignPose.assertAvailable(target);
         this.pending.delete(target.id);
+        if (request.promise && options2.initialPose !== false) Object.assign(config, poseOf(target));
         if (!isClone && options2.reference !== false) {
           const reference = ensureTargetReference(target, this.runtime);
           if (options2.persist === false && config.target?.persistentId !== reference.persistentId)
@@ -40313,7 +38813,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         "setVisible",
         "makeClone"
       ]) {
-        if (typeof target[method] !== "function" || !writable4(target, method)) continue;
+        if (typeof target[method] !== "function" || !writable2(target, method)) continue;
         const original = target[method], own = Object.hasOwn(target, method);
         const wrapper = function(...args) {
           const inherited = !own && Object.getPrototypeOf(target)?.[method], invoke = typeof inherited === "function" && inherited !== wrapper ? inherited : original;
@@ -40356,12 +38856,21 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
             { persist: false, contours: parent.record.contours, pendingClone: true }
           );
           child?.catch?.((error) => this.error(error));
+          if (parent.record.elevation) {
+            const state3 = { ...parent.record.elevation };
+            const inheritHeight = (entry) => {
+              if (entry?.record && this.objects.get(entry.id) === entry) entry.record.elevation = state3;
+            };
+            if (child?.then) child.then(inheritHeight, () => {
+            });
+            else inheritHeight(child);
+          }
           if (script) this.scripts.bind({ ...script, target: child.id });
         } catch (error) {
           this.error(error);
         }
       };
-      if (!(this.runtime.targets || []).includes(target) && typeof target.initDrawable === "function" && writable4(target, "initDrawable")) {
+      if (!(this.runtime.targets || []).includes(target) && typeof target.initDrawable === "function" && writable2(target, "initDrawable")) {
         const original = target.initDrawable, own = Object.hasOwn(target, "initDrawable"), controller = this;
         const wrapper = function(...args) {
           controller.restoreCloneHook(target);
@@ -40650,6 +39159,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     removeBody(id, persist = true) {
       const entry = this.objects.get(id);
       if (!entry) return false;
+      this.clearElevation(entry);
       if (entry.target) {
         this.pending.delete(entry.target.id);
         this.targets.delete(entry.target.id);
@@ -40725,6 +39235,15 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     afterStep(world) {
       this.softTargets.afterStep(world);
     }
+    clearElevation(entry) {
+      if (entry.projected && entry.target)
+        this.runtime.renderer?.updateDrawableElevation?.(entry.target.drawableID, 0);
+      entry.projected = 0;
+      if (entry.record?.elevation) {
+        entry.record.elevation = null;
+        entry.world.contactsDirty = true;
+      }
+    }
     /**
      * 物体 → 角色。alpha 是两步物理之间的插值比例；位置、方向都没变（睡着的物体）就不写，
      * 省掉角色的重绘和 TARGET_MOVED 事件。
@@ -40734,10 +39253,15 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       if (entry.target.dragging) return;
       if (force && !this.syncTargetCamera(entry)) return;
       const target = entry.target, pose2 = entry.world.renderPose(entry.record, alpha), rotate = target.rotationStyle === "all around" || !target.rotationStyle;
+      if (entry.record.elevation || entry.projected) {
+        const offset2 = projection(entry.record.elevation);
+        this.runtime.renderer?.updateDrawableElevation?.(target.drawableID, offset2);
+        entry.projected = offset2;
+      }
       if (!force && target.x === pose2.x && target.y === pose2.y && (!rotate || Math.abs(wrap180((target.direction ?? 90) - pose2.direction)) < 1e-9))
         return;
       const options2 = this.runtime.runtimeOptions, oldFence = options2?.fencing;
-      const cameraLimit = target.__limitedByBoundary, ownCameraLimit = Object.hasOwn(target, "__limitedByBoundary"), canBypass = !!(this.runtime.ext_GandiKamera || Object.getPrototypeOf(target)?.GandiKamera_origFun?.setXY) && writable4(target, "__limitedByBoundary");
+      const cameraLimit = target.__limitedByBoundary, ownCameraLimit = Object.hasOwn(target, "__limitedByBoundary"), canBypass = !!(this.runtime.ext_GandiKamera || Object.getPrototypeOf(target)?.GandiKamera_origFun?.setXY) && writable2(target, "__limitedByBoundary");
       this.writing++;
       try {
         if (options2) options2.fencing = false;
@@ -40760,7 +39284,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     }
     /** 积木「施加力」用：这一帧对应多少秒物理时间。 */
     frameSeconds(world) {
-      const seconds = world.config.clock === "frame" ? (this.runtime.currentStepTime || 1e3 / 30) / 1e3 : this.frameDelta || 1 / 30;
+      const seconds = world.config.clock === "frame" ? (this.runtime.currentStepTime || 1e3 / 30) / 1e3 * (this.frameRate ?? 1) : this.frameDelta || 1 / 30;
       return Math.min(seconds, world.clock.maxDelta ?? 0.25) * world.config.timeScale;
     }
     tick() {
@@ -40768,7 +39292,8 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     }
     tickFrame() {
       if (this.disposed) return;
-      const now2 = this.now(), delta = this.lastTime === null ? (this.runtime.currentStepTime || 1e3 / 60) / 1e3 : (now2 - this.lastTime) / 1e3;
+      const now2 = this.now(), clock = this.sceneClock, dt = clock.realDelta?.() ?? 0, rate = dt > 0 ? clock.delta() / dt : clock.rate?.() ?? 1, delta = rate * (this.lastTime === null ? (this.runtime.currentStepTime || 1e3 / 60) / 1e3 : (now2 - this.lastTime) / 1e3);
+      this.frameRate = rate;
       this.lastTime = now2;
       this.frameDelta = Math.min(delta, 0.25);
       if (!this.loadingConfiguration) this.followSceneView();
@@ -40785,7 +39310,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         }
       }
       for (const entry of this.objects.values()) if (entry.target) this.syncTargetCamera(entry);
-      const scenePaused = this.sceneClock.now() > 0 && this.sceneClock.delta() === 0;
+      const scenePaused = rate === 0 || clock.now() > 0 && clock.delta() === 0;
       if (this.stopped || this.paused || scenePaused || !this.state.enabled) {
         for (const world of this.worlds.values()) world.clock.reset();
         return;
@@ -40799,7 +39324,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           world.prewarmSkipFrame = false;
           continue;
         }
-        const frame = world.config.clock === "frame" ? (this.runtime.currentStepTime || 1e3 / 30) / 1e3 : delta;
+        const frame = world.config.clock === "frame" ? (this.runtime.currentStepTime || 1e3 / 30) / 1e3 * rate : delta;
         let advanced = 0;
         try {
           advanced = world.advance(frame);
@@ -40826,6 +39351,8 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       this.paused = false;
       this.lastTime = null;
       for (const world of this.worlds.values()) {
+        world.clearDrives();
+        world.clearContactModes();
         world.clock.reset();
         world.paused = false;
         this.dropRuntimeInitial(world);
@@ -40834,6 +39361,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       this.requestDraw();
     }
     stop() {
+      for (const entry of this.objects.values()) this.clearElevation(entry);
       this.prewarmer.cancelAll("project-stopped");
       this.stageDrag.cancel();
       this.platformer.clear();
@@ -40845,6 +39373,8 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       for (const world of this.worlds.values()) {
         this.commands.cancelWorld(world);
         world.clock.reset();
+        world.clearDrives();
+        world.clearContactModes();
         world.forces.clear();
         world.frameImpulses.clear();
         world.events.clear();
@@ -40900,6 +39430,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     resetWorld(id, { checkpointTargets = null, checkpointSoftTargets = null } = {}) {
       this.commands.cancelWorld(this.world(id));
       this.prewarmer.cancel(id, "world-reset");
+      for (const entry of this.objects.values()) if (entry.world.id === id) this.clearElevation(entry);
       this.softTargets.cancelWorld(this.world(id));
       this.liquidEvents.reset(this.world(id));
       const world = this.world(id);
@@ -41185,9 +39716,6 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         scripts: this.scripts.serialize()
       });
     }
-    surfaces() {
-      return [...this.pointRenderer.surfaces(), ...this.ropeRenderer.surfaces()];
-    }
     // 内容和上次写进作品的一样就不写，也不把作品标成「已修改」
     flush() {
       clearTimeout(this.persistTimer);
@@ -41280,7 +39808,26 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
   };
 
   // physics/src/icon.js
-  var icon = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDQwIDQwIj48dGl0bGU+cGh5c2ljcy1pY29uPC90aXRsZT48cGF0aCBkPSJNNCAzNFYxMkwzNCAzNFoiIGZpbGw9IiNBNUVDRTUiLz48Y2lyY2xlIGN4PSIyMyIgY3k9IjEyIiByPSI3IiBmaWxsPSIjRkZEMjREIi8+PC9zdmc+";
+  var icon = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDQwIDQwIj48cGF0aCBkPSJNMjAgMjVMMjggMzVIMTJaIiBmaWxsPSIjMTI4Qzg4IiBzdHJva2U9IiMxMjhDODgiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik01IDI5TDM1IDE3IiBzdHJva2U9IiMyMkI4QUQiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iMTEiIGN5PSIxNi41MDAiIHI9IjciIGZpbGw9IiNGRkMwMkUiLz48cmVjdCB4PSIyNSIgeT0iNCIgd2lkdGg9IjkiIGhlaWdodD0iOSIgcng9IjIuNTAwIiBmaWxsPSIjRkY3Rjc4IiB0cmFuc2Zvcm09InJvdGF0ZSgyMCAyOS41MDAgOC41MDApIi8+PC9zdmc+";
+  var blockIcon = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDQwIDQwIj48cGF0aCBkPSJNMjAgMjVMMjggMzVIMTJaIiBmaWxsPSIjQkZGM0VDIiBzdHJva2U9IiNCRkYzRUMiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik01IDI5TDM1IDE3IiBzdHJva2U9IiNGRkYiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iMTEiIGN5PSIxNi41MDAiIHI9IjciIGZpbGw9IiNGRkMwMkUiLz48cmVjdCB4PSIyNSIgeT0iNCIgd2lkdGg9IjkiIGhlaWdodD0iOSIgcng9IjIuNTAwIiBmaWxsPSIjRkY3Rjc4IiB0cmFuc2Zvcm09InJvdGF0ZSgyMCAyOS41MDAgOC41MDApIi8+PC9zdmc+";
+
+  // core/src/block-palette.js
+  var variantFor = (t) => (opcode, label, text, slots) => ({
+    opcode,
+    label: t(label),
+    text: t(text),
+    ...slots && { slots }
+  });
+  var eventOutputs = (names, tooltip) => ({
+    tooltip,
+    expandable: {
+      slot: [{ name: "PARAM", type: "ccw_hat_parameter", defaultValue: names }],
+      min: 0,
+      start: 0,
+      max: names.length,
+      between: " "
+    }
+  });
 
   // core/src/l10n.js
   function uiText(text, params) {
@@ -41360,6 +39907,43 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     }
     return null;
   };
+
+  // core/src/targets.js
+  var explicitTarget = (runtime, value) => (runtime.gandiTargetKind?.(value) ?? "auto") !== "auto";
+  var targetId = (runtime, target) => !target || target.isStage ? "" : runtime.gandiTargetId?.(target) ?? String(target.id ?? "");
+  var singleTarget = (runtime, value, self2) => {
+    if (value == null || value === "") return null;
+    if (runtime.resolveGandiTarget) return runtime.resolveGandiTarget(value, self2);
+    return runtime.getSpriteTargetByName?.(String(value)) ?? null;
+  };
+  var selectedTargets = (runtime, value, self2) => {
+    if (value == null || value === "") return [];
+    if (runtime.resolveGandiTargets) return runtime.resolveGandiTargets(value, self2);
+    const target = singleTarget(runtime, value, self2);
+    return target ? [target] : [];
+  };
+  function markActorBlocks(blocks, byOwner) {
+    for (const block of blocks) {
+      if (!block.opcode || block.blockType === "hat" || block.arguments?.TARGET) continue;
+      if (block.filter?.includes("sprite") || byOwner(block)) block.targetable = true;
+    }
+  }
+  var reservedNames = /* @__PURE__ */ new Set(["_all_", "_any_", "_myself_", "_original_", "_mouse_", "_world_", "\u4E16\u754C", "\u4EFB\u610F\u7269\u4F53", "\u4EFB\u610F\u6DB2\u4F53"]);
+  function appendSprites(runtime, list, label, include) {
+    const values = new Set(list.map((item) => item.value));
+    const targets = runtime.scenes?.editingPanelTargets?.() ?? runtime.targets ?? [];
+    for (const target of targets) {
+      if (target.isStage || target.isOriginal === false) continue;
+      const name2 = target.getName?.() ?? target.sprite?.name;
+      if (!name2) continue;
+      const escape = runtime.gandiTargetKind && (label || reservedNames.has(name2) || explicitTarget(runtime, name2));
+      const value = escape ? "name:" + name2 : name2;
+      if (values.has(value) || include && !include(target)) continue;
+      list.push({ text: label ? label + " \xB7 " + name2 : name2, value });
+      values.add(value);
+    }
+    return list;
+  }
 
   // core/src/rig-sync.js
   function createRigSync(runtime, spec) {
@@ -41972,13 +40556,23 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     const pending = /* @__PURE__ */ new Map();
     let flushing = 0;
     const running = () => (runtime.threads || []).length > 0 || Boolean(runtime._steppingInterval && runtime.threads?.length);
+    const applyEdit = (target, patch) => {
+      const entry = controller.targets.get(target.id);
+      if (!entry || entry.target !== target) return;
+      const failed = (error) => {
+        if (controller.targets.get(target.id) === entry) forget(target);
+        controller.error(error);
+      };
+      try {
+        controller.updateBody(entry.id, patch, { persist: false })?.catch?.(failed);
+      } catch (error) {
+        failed(error);
+      }
+    };
     const flush = () => {
       flushing = 0;
       for (const [target, patch] of pending) {
-        const entry = controller.targets.get(target.id);
-        if (entry) {
-          controller.updateBody(entry.id, patch, { persist: false });
-        }
+        applyEdit(target, patch);
       }
       pending.clear();
     };
@@ -42113,6 +40707,12 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     };
     return {
       ...sync,
+      // PROJECT_START 先于绿旗帽子，此时 threads 仍为空。先对齐当前造型，
+      // 再把这轮及之前暂存的编辑一起提交，不能等到 PROJECT_RUN_START。
+      start() {
+        sync.refresh();
+        onRunStart();
+      },
       /*
        * 监听要摘掉：运行时比扩展活得久（编辑器每开一次作品就重装一遍扩展），留着的这一个闭包
        * 会把上一份扩展连同整个包的源码和编译产物一起攥住，每开一次作品多留几 MB。
@@ -42133,15 +40733,9 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       refreshTarget(target) {
         sync.refreshTarget(target);
         const patch = pending.get(target);
-        const entry = controller.targets.get(target.id);
-        if (patch && entry) {
+        if (patch) {
           pending.delete(target);
-          try {
-            controller.updateBody(entry.id, patch, { persist: false })?.catch?.(() => forget(target));
-          } catch (error) {
-            forget(target);
-            controller.error(error);
-          }
+          applyEdit(target, patch);
         }
       }
     };
@@ -42181,6 +40775,95 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
 
   // physics/src/l10n-en.js
   var EN = {
+    "\u8303\u56F4\u63A8\u529B": "Radial push",
+    "\u5730\u9762\u8F6E\u5ED3": "Ground surface",
+    "\u704C\u6EE1\u6DB2\u4F53": "Fill with liquid",
+    "\u6CE8\u5165\u6DB2\u4F53": "Inject liquid",
+    "\u521B\u5EFA\u6D41\u52A8\u6C34\u4F53": "Create flowing water",
+    "\u5C40\u90E8\u5012\u6C34": "Pour water",
+    "\u67B6\u8BBE\u7EF3\u5B50": "Place rope",
+    "\u67B6\u8BBE\u540A\u6865": "Place bridge",
+    "\u533A\u57DF\u8282\u70B9\u64CD\u4F5C": "Pin or release nodes",
+    "\u653E\u7F6E\u529B\u573A": "Place field",
+    "\u57FA\u7840": "Basics",
+    "\u8EAB\u4F53\u53C2\u6570": "Body properties",
+    "\u78B0\u649E\u8FDB\u9636": "Advanced contacts",
+    "\u65BD\u529B\u4E0E\u4F4D\u79FB": "Forces and motion",
+    "\u89D2\u8272\u63A7\u5236": "Character control",
+    "\u524D\u65B9\u4EA4\u4E92": "Interactions ahead",
+    "\u9AD8\u5EA6\u4E0E\u5761\u9053": "Elevation and slopes",
+    "\u7A7A\u95F4\u67E5\u8BE2": "Spatial queries",
+    "\u7C92\u5B50\u6DB2\u4F53": "Particle fluids",
+    "\u6C34\u4F53\u5916\u89C2": "Water appearance",
+    "\u6C34\u9762\u4E0E\u6D41\u52A8": "Surfaces and flow",
+    "\u6C34\u4F53\u4EA4\u4E92": "Water interaction",
+    "\u8F6F\u4F53\u5916\u89C2": "Soft body appearance",
+    "\u8F6F\u4F53\u8282\u70B9": "Soft body nodes",
+    "\u7269\u7406\u4E16\u754C": "Physics world",
+    "\u8BBE\u4E3A": "set to",
+    "\u901F\u5EA6 [VARIANT] x [X] y [Y]": "velocity [VARIANT] x [X] y [Y]",
+    "\u589E\u52A0": "change by",
+    "\u65B9\u5411\u51B2\u523A": "directional dash",
+    "[VARIANT] \u671D [AIM] \u901F\u5EA6 [SPEED] \u6301\u7EED [SECONDS] \u79D2": "[VARIANT] toward [AIM] speed [SPEED] for [SECONDS] s",
+    "\u5750\u6807\u51B2\u523A": "point / vector dash",
+    "[VARIANT] [MODE] x [X] y [Y] \u901F\u5EA6 [SPEED] \u6301\u7EED [SECONDS] \u79D2": "[VARIANT] [MODE] x [X] y [Y] speed [SPEED] for [SECONDS] s",
+    "\u5B9A\u65F6\u63A7\u901F": "drive velocity",
+    "[VARIANT] [MODE] x [X] y [Y] \u6301\u7EED [SECONDS] \u79D2": "[VARIANT] [MODE] x [X] y [Y] for [SECONDS] s",
+    "\u6211\u7684 [PROP] [VARIANT] [VALUE]": "my [PROP] [VARIANT] [VALUE]",
+    "\u65BD\u52A0": "apply",
+    "[VARIANT] \u6301\u7EED\u529B [NAME] x [X] y [Y]": "[VARIANT] continuous force [NAME] x [X] y [Y]",
+    "\u505C\u6B62": "stop",
+    "[VARIANT] \u6301\u7EED\u529B [NAME]": "[VARIANT] continuous force [NAME]",
+    "[VARIANT] \u5DE6\u53F3 [DIR] \u8DF3 [JUMP]": "[VARIANT] left/right [DIR] jump [JUMP]",
+    "[VARIANT] x [X] y [Y]": "[VARIANT] x [X] y [Y]",
+    "\u628A\u6211\u53D8\u6210 [VARIANT] [NAME] \u5BBD [WIDTH] \u9AD8 [HEIGHT]": "turn me into a [VARIANT] [NAME] width [WIDTH] height [HEIGHT]",
+    "\u6D41\u52A8\u7684\u6C34": "flow simulation",
+    "\u628A\u6211\u53D8\u6210 [VARIANT] [NAME] \u5BBD [WIDTH] \u9AD8 [HEIGHT] \u683C\u5B50 [CELL]": "turn me into a [VARIANT] [NAME] width [WIDTH] height [HEIGHT] cell [CELL]",
+    "\u7EF3\u5B50": "rope",
+    "\u67B6\u8BBE [VARIANT] [NAME] \u4ECE x [X1] y [Y1] \u5230 x [X2] y [Y2] \u5206 [SEGMENTS] \u6BB5": "place [VARIANT] [NAME] from x [X1] y [Y1] to x [X2] y [Y2] in [SEGMENTS] segments",
+    "\u67B6\u8BBE [VARIANT] [NAME] \u4ECE x [X1] y [Y1] \u5230 x [X2] y [Y2] \u4E0B\u5782 [SAG]": "place [VARIANT] [NAME] from x [X1] y [Y1] to x [X2] y [Y2] sag [SAG]",
+    "\u8BBE\u7F6E\u5C5E\u6027": "set property",
+    "[NAME] [VARIANT] [PROP] \u4E3A [VALUE]": "[NAME] [VARIANT] [PROP] to [VALUE]",
+    "\u8BBE\u7F6E\u989C\u8272": "set color",
+    "[NAME] [VARIANT] [COLOR]": "[NAME] [VARIANT] [COLOR]",
+    "\u62D6\u51FA\u5BF9\u65B9\u7684\u89D2\u8272\u6216\u514B\u9686\u4F53 ID\u3001\u540D\u79F0\u3001\u63A5\u89E6\u70B9 X \u548C Y\u3001\u6CD5\u7EBF NX \u548C NY\u3002\u65E0\u63A5\u89E6\u70B9\u65F6\u5750\u6807\u4E0E\u6CD5\u7EBF\u4E3A\u7A7A\u3002": "Drag out the other sprite or clone ID, name, contact X and Y, or normal NX and NY. Coordinates and normals are empty when there is no contact point.",
+    "\u5F53\u6211 [EVENT] [OTHER] [EXPAND]": "when I [EVENT] [OTHER] [EXPAND]",
+    "\u62D6\u51FA\u5BF9\u65B9 ID\u3001\u51B2\u91CF\u3001\u649E\u51FB\u70B9 X \u548C Y\u3001\u6CD5\u7EBF NX \u548C NY\u3002": "Drag out the other ID, impulse, impact X and Y, or normal NX and NY.",
+    "\u5F53\u6211\u88AB\u649E\u7684\u529B\u5EA6\u8D85\u8FC7 [VALUE] [EXPAND]": "when I am hit harder than [VALUE] [EXPAND]",
+    "\u62D6\u51FA\u6C34\u4F53\u540D\u79F0\u3001\u5F53\u524D\u4E0E\u4E0A\u6B21\u7684\u6D78\u6CA1\u6BD4\u4F8B\u3002": "Drag out the water name, current immersion ratio, or previous ratio.",
+    "\u5F53\u6211 [EVENT] [NAME] [EXPAND]": "when I [EVENT] [NAME] [EXPAND]",
+    "\u62D6\u51FA\u65AD\u88C2\u65F6\u7684\u529B\u548C\u626D\u77E9\u3002": "Drag out the force and torque at breakage.",
+    "\u5F53\u5173\u8282 [NAME] \u65AD\u88C2 [EXPAND]": "when joint [NAME] breaks [EXPAND]",
+    "\u62D6\u51FA\u65AD\u5F00\u7684\u8FB9\u6570\u4E0E\u65B0\u589E\u8282\u70B9\u6570\u3002": "Drag out the number of torn edges and new nodes.",
+    "\u5F53 [NAME] \u6495\u88C2 [EXPAND]": "when [NAME] tears [EXPAND]",
+    "\u6309\u8F93\u5165 [MODE] \u901F\u5EA6 [SPEED]": "use input [MODE] speed [SPEED]",
+    "\u653E\u8FDB\u91CD\u590D\u6267\u884C\u3002\u8BFB\u53D6\u8F93\u5165\u8BBE\u7F6E\u7684\u65B9\u5411\u548C\u8DF3\u8DC3\uFF0C\u624B\u611F\u53EF\u8C03\u3002\u4FEF\u89C6\u79FB\u52A8\u9700\u8981\u89D2\u8272\u8EAB\u4F53\u3002": "Run in a forever loop. Uses movement and jump bindings with adjustable feel. Top-down movement requires a character body.",
+    "\u671D [AIM] \u51B2\u523A \u901F\u5EA6 [SPEED] \u6301\u7EED [SECONDS] \u79D2": "dash toward [AIM] speed [SPEED] for [SECONDS] s",
+    "\u6309\u4E0B\u65F6\u6267\u884C\u4E00\u6B21\u3002\u6CA1\u6709\u65B9\u5411\u65F6\u6CBF\u9762\u5411\u51B2\u523A\u3002\u9F20\u6807\u4F7F\u7528\u821E\u53F0\u5750\u6807\u3002": "Run once per press. With no direction, dash forward. Mouse uses stage coordinates.",
+    "[MODE] x [X] y [Y] \u51B2\u523A \u901F\u5EA6 [SPEED] \u65F6\u95F4 [SECONDS] \u79D2": "[MODE] x [X] y [Y] dash speed [SPEED] time [SECONDS] s",
+    "\u5411\u91CF\u53EA\u53D6\u65B9\u5411\u3002\u7A7F\u8FC7\u5750\u6807\u4F1A\u81EA\u52A8\u5EF6\u957F\u65F6\u95F4\uFF0C\u76F4\u5230\u8DB3\u4EE5\u5230\u8FBE\u76EE\u6807\u30020 \u79D2\u53D6\u6D88\u3002": "A vector only sets direction. Through extends the duration to reach the point. Zero seconds cancels.",
+    "\u5E73\u53F0\u8D70\u8DF3": "run and jump",
+    "\u4FEF\u89C6\u79FB\u52A8": "top-down",
+    "\u53EA\u5DE6\u53F3\u8D70": "walk left/right",
+    "\u671D\u5750\u6807": "toward point",
+    "\u7A7F\u8FC7\u5750\u6807": "through point",
+    "\u6CBF\u5411\u91CF": "along vector",
+    "\u8F93\u5165\u65B9\u5411": "movement input",
+    "\u9F20\u6807": "mouse",
+    "\u5F53\u524D\u9762\u5411": "facing",
+    "\u63A7\u901F x \u901F\u5EA6": "drive x velocity",
+    "\u63A7\u901F y \u901F\u5EA6": "drive y velocity",
+    "\u521A\u521A\u8D77\u8DF3": "just jumped",
+    "\u79BB\u5730\u5BBD\u9650\u79D2\u6570": "coyote time (s)",
+    "\u8D77\u8DF3\u7F13\u51B2\u79D2\u6570": "jump buffer (s)",
+    "\u677E\u5F00\u8DF3\u952E\u901F\u5EA6\u500D\u7387": "jump cut multiplier",
+    "\u9876\u70B9\u91CD\u529B\u500D\u7387": "apex gravity multiplier",
+    "\u7A7A\u4E2D\u52A0\u901F\u5EA6": "air acceleration",
+    "\u7A7A\u4E2D\u5239\u8F66": "air braking",
+    "\u521A\u4F53\u8D77\u6B65\u54CD\u5E94 %": "rigid body response %",
+    "\u521A\u4F53\u5730\u9762\u5239\u8F66 %": "rigid body ground braking %",
+    "\u521A\u4F53\u7A7A\u4E2D\u5239\u8F66 %": "rigid body air braking %",
+    "\u521A\u4F53\u677E\u624B\u505C\u901F\u9608\u503C": "rigid body stop threshold",
     "\u7269\u7406": "Physics",
     "\u6253\u5F00\u88C5\u914D\u7F16\u8F91\u5668": "Open the rig editor",
     /* 分节 */
@@ -42196,8 +40879,26 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     /* 最上面 */
     "\u628A\u6211\u7684\u7269\u7406\u8BBE\u4E3A [KIND]": "set my physics to [KIND]",
     "\u628A\u901F\u5EA6\u8BBE\u4E3A x [X] y [Y]": "set velocity to x [X] y [Y]",
+    "[MODE] \u901F\u5EA6 x [X] y [Y] \u6301\u7EED [SECONDS] \u79D2": "[MODE] velocity x [X] y [Y] for [SECONDS] seconds",
+    "\u76F4\u7EBF\u51B2\u523A": "dash at",
+    "\u4E0E [OTHER] [MODE]": "with [OTHER] [MODE]",
+    "\u53EA\u5728\u76F4\u7EBF\u51B2\u523A\u65F6\u7A7F\u8FC7": "pass through only during my dash",
+    "\u53EA\u68C0\u6D4B\u4E0D\u963B\u6321": "detect without blocking",
+    "\u6062\u590D\u9ED8\u8BA4\u78B0\u649E": "restore default collision",
+    "\u53EA\u6539\u53D8\u53CC\u65B9\u7684\u963B\u6321\uFF0C\u4ECD\u53EF\u68C0\u6D4B\u63A5\u89E6\u3002\u76F4\u7EBF\u51B2\u523A\u770B\u53D1\u8D77\u65B9\uFF0C\u5355\u8F74\u63A7\u901F\u4E0D\u7B97\u3002\u53EA\u5BF9\u5F53\u524D\u9009\u4E2D\u7684\u7269\u4F53\u751F\u6548\u3002": "Keep contact detection for the selected bodies. Only a full dash by the caller counts, not single-axis motion. Applies to the current selection.",
+    "\u53EA\u63A7\u6A2A\u5411": "hold horizontal",
+    "\u53EA\u63A7\u7EB5\u5411": "hold vertical",
+    "\u63A7\u901F\u5269\u4F59\u79D2\u6570": "seconds of velocity control left",
+    "\u7269\u7406 x \u5750\u6807": "physics x position",
+    "\u7269\u7406 y \u5750\u6807": "physics y position",
+    "\u7ACB\u5373\u7EE7\u7EED\u811A\u672C\u3002\u53EA\u63A7\u5355\u8F74\u65F6\u53E6\u4E00\u8F74\u7167\u5E38\u8FD0\u52A8\u3002\u518D\u6B21\u4F7F\u7528\u4F1A\u66FF\u6362\uFF0C\u586B 0 \u79D2\u53D6\u6D88\uFF0C\u7ED3\u675F\u65F6\u4FDD\u7559\u60EF\u6027\u3002": "Continues immediately. Uncontrolled axes move freely. Replace by calling again or cancel with 0 seconds. Momentum is preserved.",
     "\u628A\u901F\u5EA6\u589E\u52A0 x [X] y [Y]": "change velocity by x [X] y [Y]",
     "\u63A8\u6211\u4E00\u4E0B x [X] y [Y]": "push me x [X] y [Y]",
+    "\u628A [TARGET] \u4ECE x [X] y [Y] \u5411\u5916\u63A8 \u534A\u5F84 [RADIUS] \u529B\u5EA6 [POWER]": "push [TARGET] outward from x [X] y [Y] radius [RADIUS] power [POWER]",
+    "\u53EA\u63A8\u52A8\u6001\u521A\u4F53\u3002\u8D8A\u9760\u8FD1\u8FB9\u7F18\u8D8A\u5F31\u3002\u8D1F\u503C\u5411\u5185\u5438\uFF0C\u6B63\u4E2D\u5FC3\u9ED8\u8BA4\u5411\u4E0A\u3002": "Dynamic bodies only. The impulse fades to zero at the edge. Negative power pulls inward. At the center positive power pushes up.",
+    "\u4ECE [TARGET] \u9009\u51FA x [X] y [Y] \u534A\u5F84 [RADIUS] \u5185\u7684\u89D2\u8272": "select [TARGET] near x [X] y [Y] within [RADIUS]",
+    "\u6309\u89D2\u8272\u4E2D\u5FC3\u7B5B\u9009\uFF0C\u5305\u62EC\u5706\u5468\uFF0C\u53EF\u653E\u8FDB\u5176\u4ED6\u79EF\u6728\u7684\u4F5C\u7528\u5BF9\u8C61\u3002\u4E0D\u9700\u8981\u542F\u7528\u7269\u7406\u3002": "Selects by sprite center, including the circle edge. Use in any target slot, even without physics.",
+    "\u6240\u6709\u89D2\u8272\u548C\u514B\u9686\u4F53": "all sprites and clones",
     "\u7AD9\u5728\u5730\u9762\u4E0A\uFF1F": "on the ground?",
     "\u78B0\u5230 [OTHER]\uFF1F": "touching [OTHER]?",
     "\u5F53\u6211 [EVENT] [OTHER]": "when I [EVENT] [OTHER]",
@@ -42226,6 +40927,35 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     "\u628A\u624B\u611F\u7684 [PROP] \u8BBE\u4E3A [VALUE]": "set feel [PROP] to [VALUE]",
     "\u548C\u9762\u524D [DISTANCE] \u4EE5\u5185\u7684\u4E1C\u897F\u4EA4\u4E92": "interact with what is within [DISTANCE] in front of me",
     "\u9762\u524D [DISTANCE] \u4EE5\u5185\u7684\u7269\u4F53": "object within [DISTANCE] in front of me",
+    "\u659C\u4FEF\u89C6\u9AD8\u5EA6": "Elevation",
+    "\u7528\u6211\u7684\u8F6E\u5ED3\u505A [TYPE] \u8D77\u9AD8 [FROM] \u7EC8\u9AD8 [TO] \u539A [THICKNESS]": "use my shape as [TYPE] from [FROM] to [TO] thickness [THICKNESS]",
+    "\u8BBE\u6211\u7684\u811A\u5E95\u9AD8\u5EA6 [Z] \u8EAB\u9AD8 [HEIGHT]\uFF080 \u5173\uFF09": "set my foot elevation to [Z] height [HEIGHT] (0 off)",
+    "\u8BBE\u6211\u7684 [PROP] \u4E3A [VALUE]": "set my [PROP] to [VALUE]",
+    "\u6211\u7684\u9AD8\u5EA6\u4FE1\u606F [PROP]": "my elevation [PROP]",
+    "\u6CBF\u5730\u9762\u8D70\u5411 x [X] y [Y] \u9AD8\u5EA6 [Z]": "walk via surfaces to x [X] y [Y] elevation [Z]",
+    "\u5E73\u9762": "flat surface",
+    "\u5411\u53F3\u5761": "ramp to the right",
+    "\u5411\u5DE6\u5761": "ramp to the left",
+    "\u5411\u4E0A\u5761": "ramp upwards",
+    "\u5411\u4E0B\u5761": "ramp downwards",
+    "\u6C34\u57DF": "water area",
+    "\u53D6\u6D88\u5730\u9762": "remove surface",
+    "\u8DF3\u8D77\u9AD8\u5EA6": "jump height",
+    "\u811A\u5E95\u9AD8\u5EA6": "foot elevation",
+    "\u8EAB\u9AD8": "body height",
+    "\u8FC8\u6B65\u9AD8\u5EA6": "step height",
+    "\u9AD8\u5EA6\u6295\u5F71\u6BD4\u4F8B": "projection scale",
+    "\u53EA\u6295\u5F71\u79BB\u5730\u9AD8\u5EA6\uFF081 \u5F00\uFF09": "project only height above floor (1 on)",
+    "\u6E38\u6CF3\u6C34\u6DF1\uFF080 \u5173\uFF09": "swim depth (0 off)",
+    "\u811A\u4E0B\u7684\u9762": "supporting surface",
+    "\u5730\u9762\u9AD8\u5EA6": "floor elevation",
+    "\u79BB\u5730\u9AD8\u5EA6": "height above floor",
+    "\u51C0\u7A7A\uFF08\u4E0D\u9650\u4E3A -1\uFF09": "clearance (-1 unbounded)",
+    "\u5347\u964D\u901F\u5EA6": "vertical speed",
+    "\u6C34\u6DF1": "water depth",
+    "\u6D78\u6CA1\u9AD8\u5EA6": "immersion",
+    "\u5728\u6E38\u6CF3": "swimming",
+    "\u627E\u5230\u8DEF\u7EBF": "route found",
     /* 查询 */
     "\u4ECE x [X1] y [Y1] \u5230 x [X2] y [Y2] \u7684\u5C04\u7EBF\u78B0\u5230\u7684 [PROP]": "ray from x [X1] y [Y1] to x [X2] y [Y2] hits [PROP]",
     "[TYPE] x [X] y [Y] \u5BBD [WIDTH] \u9AD8 [HEIGHT] \u91CC\u7684\u7269\u4F53": "objects in [TYPE] x [X] y [Y] width [WIDTH] height [HEIGHT]",
@@ -42239,7 +40969,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     "\u5173\u82821": "joint1",
     /* 液体 */
     "\u5728 [TYPE] x [X] y [Y] \u5BBD [WIDTH] \u9AD8 [HEIGHT] \u91CC\u704C\u6EE1 [NAME]": "fill [TYPE] x [X] y [Y] width [WIDTH] height [HEIGHT] with [NAME]",
-    "\u5F80 [NAME] \u6CE8\u5165 [COUNT] \u6EF4\uFF0C\u5728 x [X] y [Y]\uFF0C\u901F\u5EA6 x [VX] y [VY]": "into [NAME] add [COUNT] drops at x [X] y [Y] with velocity x [VX] y [VY]",
+    "\u5F80 [NAME] \u6CE8\u5165\u6EF4\u6570 [COUNT] \u4F4D\u7F6E x [X] y [Y] \u521D\u901F\u5EA6 x [VX] y [VY]": "inject into [NAME] drop count [COUNT] at x [X] y [Y] velocity x [VX] y [VY]",
     // 液体和软体共用这两句（参数都叫 NAME）
     "\u628A [NAME] \u7684 [PROP] \u8BBE\u4E3A [VALUE]": "set [NAME] [PROP] to [VALUE]",
     "[NAME] \u7684 [PROP]": "[NAME] [PROP]",
@@ -42295,6 +41025,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     "\u88AB\u4EA4\u4E92": "get interacted with by",
     /* 碰到的 [ ] */
     "hitValues|\u89D2\u8272": "sprite",
+    "\u89D2\u8272 ID": "sprite ID",
     "\u6CD5\u7EBF x": "normal x",
     "\u6CD5\u7EBF y": "normal y",
     "\u529B\u5EA6": "impact",
@@ -42466,6 +41197,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
   var ANY2 = "_any_";
   var MYSELF = "_myself_";
   var WORLD = "_world_";
+  var ALL_ACTORS = "_all_";
   var KINDS = [
     ["dynamic", "\u52A8\u6001"],
     ["static", "\u9759\u6B62"],
@@ -42499,7 +41231,8 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     ["ny", "\u6CD5\u7EBF y"],
     ["impulse", "\u529B\u5EA6"],
     ["shape", "\u6211\u7684\u78B0\u649E\u4F53"],
-    ["otherShape", "\u5BF9\u65B9\u7684\u78B0\u649E\u4F53"]
+    ["otherShape", "\u5BF9\u65B9\u7684\u78B0\u649E\u4F53"],
+    ["targetId", "\u89D2\u8272 ID"]
   ];
   var PROPS = [
     ["friction", "\u6469\u64E6"],
@@ -42527,7 +41260,13 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     ["friction", "\u6469\u64E6"],
     ["restitution", "\u5F39\u6027"],
     ["gravityScale", "\u91CD\u529B\u500D\u7387"],
-    ["kind", "\u7269\u7406\u7C7B\u578B"]
+    ["kind", "\u7269\u7406\u7C7B\u578B"],
+    ["x", "\u7269\u7406 x \u5750\u6807"],
+    ["y", "\u7269\u7406 y \u5750\u6807"],
+    ["driveRemaining", "\u63A7\u901F\u5269\u4F59\u79D2\u6570"],
+    ["driveX", "\u63A7\u901F x \u901F\u5EA6"],
+    ["driveY", "\u63A7\u901F y \u901F\u5EA6"],
+    ["jumped", "\u521A\u521A\u8D77\u8DF3"]
   ];
   var OTHER_PROPS = [
     ["x", "x"],
@@ -42569,7 +41308,49 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     ["wallSlide", "\u6ED1\u5899\u901F\u5EA6"],
     ["wallJumpX", "\u8E6C\u5899\u6C34\u5E73\u901F\u5EA6"],
     ["wallJumpY", "\u8E6C\u5899\u7AD6\u76F4\u901F\u5EA6"],
-    ["climbSpeed", "\u722C\u68AF\u901F\u5EA6"]
+    ["climbSpeed", "\u722C\u68AF\u901F\u5EA6"],
+    ["coyoteTime", "\u79BB\u5730\u5BBD\u9650\u79D2\u6570"],
+    ["jumpBuffer", "\u8D77\u8DF3\u7F13\u51B2\u79D2\u6570"],
+    ["jumpCut", "\u677E\u5F00\u8DF3\u952E\u901F\u5EA6\u500D\u7387"],
+    ["apexGravity", "\u9876\u70B9\u91CD\u529B\u500D\u7387"],
+    ["airAcceleration", "\u7A7A\u4E2D\u52A0\u901F\u5EA6"],
+    ["airDeceleration", "\u7A7A\u4E2D\u5239\u8F66"],
+    ["runResponse", "\u521A\u4F53\u8D77\u6B65\u54CD\u5E94 %"],
+    ["groundBrake", "\u521A\u4F53\u5730\u9762\u5239\u8F66 %"],
+    ["airBrake", "\u521A\u4F53\u7A7A\u4E2D\u5239\u8F66 %"],
+    ["stopSpeed", "\u521A\u4F53\u677E\u624B\u505C\u901F\u9608\u503C"]
+  ];
+  var SURFACE_TYPES = [
+    ["flat", "\u5E73\u9762"],
+    ["right", "\u5411\u53F3\u5761"],
+    ["left", "\u5411\u5DE6\u5761"],
+    ["up", "\u5411\u4E0A\u5761"],
+    ["down", "\u5411\u4E0B\u5761"],
+    ["water", "\u6C34\u57DF"],
+    ["off", "\u53D6\u6D88\u5730\u9762"]
+  ];
+  var HEIGHT_PROPS = [
+    ["jump", "\u8DF3\u8D77\u9AD8\u5EA6"],
+    ["z", "\u811A\u5E95\u9AD8\u5EA6"],
+    ["height", "\u8EAB\u9AD8"],
+    ["step", "\u8FC8\u6B65\u9AD8\u5EA6"],
+    ["projection", "\u9AD8\u5EA6\u6295\u5F71\u6BD4\u4F8B"],
+    ["painted", "\u53EA\u6295\u5F71\u79BB\u5730\u9AD8\u5EA6\uFF081 \u5F00\uFF09"],
+    ["swim", "\u6E38\u6CF3\u6C34\u6DF1\uFF080 \u5173\uFF09"]
+  ];
+  var HEIGHT_VALUES = [
+    ["z", "\u811A\u5E95\u9AD8\u5EA6"],
+    ["support", "\u811A\u4E0B\u7684\u9762"],
+    ["floor", "\u5730\u9762\u9AD8\u5EA6"],
+    ["air", "\u79BB\u5730\u9AD8\u5EA6"],
+    ["clearance", "\u51C0\u7A7A\uFF08\u4E0D\u9650\u4E3A -1\uFF09"],
+    ["vz", "\u5347\u964D\u901F\u5EA6"],
+    ["height", "\u8EAB\u9AD8"],
+    ["step", "\u8FC8\u6B65\u9AD8\u5EA6"],
+    ["depth", "\u6C34\u6DF1"],
+    ["immersed", "\u6D78\u6CA1\u9AD8\u5EA6"],
+    ["swimming", "\u5728\u6E38\u6CF3"],
+    ["found", "\u627E\u5230\u8DEF\u7EBF"]
   ];
   var LEDGE_MODES = [
     ["fall", "\u76F4\u63A5\u8D70\u4E0B\u53BB"],
@@ -42586,7 +41367,8 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     ["y", "y"],
     ["distance", "\u8DDD\u79BB"],
     ["nx", "\u6CD5\u7EBF x"],
-    ["ny", "\u6CD5\u7EBF y"]
+    ["ny", "\u6CD5\u7EBF y"],
+    ["targetId", "\u89D2\u8272 ID"]
   ];
   var REGION_TYPES = [
     ["rectangle", "\u77E9\u5F62"],
@@ -42791,6 +41573,25 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     return n2;
   };
   var round3 = (v3) => typeof v3 === "number" ? Math.round(v3 * 1e3) / 1e3 : v3;
+  function eventValues(opcode, e3) {
+    switch (opcode) {
+      case "whenLiquid":
+        return { WATER: e3.liquidName ?? "", RATIO: round3(e3.ratio), PREV: round3(e3.previousRatio) };
+      case "whenJointBreak":
+        return { FORCE: round3(e3.force), TORQUE: round3(e3.torque) };
+      case "whenSoftTear":
+        return { EDGES: e3.edges, NODES: e3.addedNodes };
+      default:
+        return {
+          ID: e3.targetId ?? "",
+          ...opcode === "whenImpact" ? { IMPULSE: round3(e3.impulse) } : { NAME: e3.otherName ?? "" },
+          X: round3(e3.x) ?? "",
+          Y: round3(e3.y) ?? "",
+          NX: round3(e3.nx) ?? "",
+          NY: round3(e3.ny) ?? ""
+        };
+    }
+  }
   var plain3 = (v3) => v3 && typeof v3 === "object" ? JSON.stringify(v3) : v3 ?? "";
   var regionOf = (a2, w, h) => ({
     type: a2.TYPE,
@@ -42843,42 +41644,131 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     });
     const fold = (title, closed) => `---${t(title)}|${closed ? "fold-closed" : "fold"}`;
     const me = { filter: ["sprite"] };
+    const radiusArgs = () => ({ TARGET: menu("actors", ALL_ACTORS), X: num(0), Y: num(0), RADIUS: num(120) });
     const fixed = (lists) => Object.fromEntries(
       Object.entries(lists).map(([name2, list]) => [
         name2,
         { items: list.map(([value, label]) => ({ value, text: menuText(t, name2, label) })) }
       ])
     );
+    const variant = variantFor(t);
     const info = {
+      blockVariants: [
+        [
+          variant("setVel", "\u8BBE\u4E3A", "\u901F\u5EA6 [VARIANT] x [X] y [Y]"),
+          variant("changeVel", "\u589E\u52A0", "\u901F\u5EA6 [VARIANT] x [X] y [Y]")
+        ],
+        [
+          variant("dash", "\u65B9\u5411\u51B2\u523A", "[VARIANT] \u671D [AIM] \u901F\u5EA6 [SPEED] \u6301\u7EED [SECONDS] \u79D2"),
+          variant("dashXY", "\u5750\u6807\u51B2\u523A", "[VARIANT] [MODE] x [X] y [Y] \u901F\u5EA6 [SPEED] \u6301\u7EED [SECONDS] \u79D2", { MODE: "DASH_MODE" }),
+          variant("driveVelocity", "\u5B9A\u65F6\u63A7\u901F", "[VARIANT] [MODE] x [X] y [Y] \u6301\u7EED [SECONDS] \u79D2", { MODE: "DRIVE_MODE" })
+        ],
+        [
+          variant("setMine", "\u8BBE\u4E3A", "\u6211\u7684 [PROP] [VARIANT] [VALUE]"),
+          variant("changeMine", "\u589E\u52A0", "\u6211\u7684 [PROP] [VARIANT] [VALUE]")
+        ],
+        [
+          variant("startForce", "\u65BD\u52A0", "[VARIANT] \u6301\u7EED\u529B [NAME] x [X] y [Y]"),
+          variant("stopForce", "\u505C\u6B62", "[VARIANT] \u6301\u7EED\u529B [NAME]")
+        ],
+        [
+          variant("platformer", "\u5E73\u53F0\u8D70\u8DF3", "[VARIANT] \u5DE6\u53F3 [DIR] \u8DF3 [JUMP]", { DIR: "X" }),
+          variant("topdown", "\u4FEF\u89C6\u79FB\u52A8", "[VARIANT] x [X] y [Y]")
+        ],
+        [
+          variant("makeWater", "\u6C34\u9762", "\u628A\u6211\u53D8\u6210 [VARIANT] [NAME] \u5BBD [WIDTH] \u9AD8 [HEIGHT]"),
+          variant("makeFlowWater", "\u6D41\u52A8\u7684\u6C34", "\u628A\u6211\u53D8\u6210 [VARIANT] [NAME] \u5BBD [WIDTH] \u9AD8 [HEIGHT] \u683C\u5B50 [CELL]")
+        ],
+        [
+          variant("placeRope", "\u7EF3\u5B50", "\u67B6\u8BBE [VARIANT] [NAME] \u4ECE x [X1] y [Y1] \u5230 x [X2] y [Y2] \u5206 [SEGMENTS] \u6BB5"),
+          variant("placeBridge", "\u540A\u6865", "\u67B6\u8BBE [VARIANT] [NAME] \u4ECE x [X1] y [Y1] \u5230 x [X2] y [Y2] \u4E0B\u5782 [SAG]")
+        ],
+        [
+          variant("setSoft", "\u8BBE\u7F6E\u5C5E\u6027", "[NAME] [VARIANT] [PROP] \u4E3A [VALUE]"),
+          variant("setSoftColor", "\u8BBE\u7F6E\u989C\u8272", "[NAME] [VARIANT] [COLOR]")
+        ]
+      ],
       blocks: [
         ...hasEditor() ? [{ blockType: "button", text: t("\u6253\u5F00\u88C5\u914D\u7F16\u8F91\u5668"), func: "openRig" }] : [],
-        /*
-         * 最常用的八块不进任何一节：一进分类先看到积木，不是一排标题。
-         * 这些积木说的都是「我」—— 要动别的角色，发个广播让它自己来。
-         */
+        fold("\u57FA\u7840", false),
         cmd("setKind", "\u628A\u6211\u7684\u7269\u7406\u8BBE\u4E3A [KIND]", { KIND: menu("kinds", "dynamic") }, me),
         cmd("setVel", "\u628A\u901F\u5EA6\u8BBE\u4E3A x [X] y [Y]", { X: num(0), Y: num(100) }, me),
         cmd("changeVel", "\u628A\u901F\u5EA6\u589E\u52A0 x [X] y [Y]", { X: num(0), Y: num(100) }, me),
         cmd("push", "\u63A8\u6211\u4E00\u4E0B x [X] y [Y]", { X: num(0), Y: num(200) }, me),
+        cmd(
+          "moveWithInput",
+          "\u6309\u8F93\u5165 [MODE] \u901F\u5EA6 [SPEED]",
+          { MODE: menu("inputModes", "platformer"), SPEED: num(240) },
+          { ...me, tooltip: t("\u653E\u8FDB\u91CD\u590D\u6267\u884C\u3002\u8BFB\u53D6\u8F93\u5165\u8BBE\u7F6E\u7684\u65B9\u5411\u548C\u8DF3\u8DC3\uFF0C\u624B\u611F\u53EF\u8C03\u3002\u4FEF\u89C6\u79FB\u52A8\u9700\u8981\u89D2\u8272\u8EAB\u4F53\u3002") }
+        ),
+        cmd(
+          "dash",
+          "\u671D [AIM] \u51B2\u523A \u901F\u5EA6 [SPEED] \u6301\u7EED [SECONDS] \u79D2",
+          { AIM: menu("aims", "_input_"), SPEED: num(480), SECONDS: num(0.2) },
+          { ...me, tooltip: t("\u6309\u4E0B\u65F6\u6267\u884C\u4E00\u6B21\u3002\u6CA1\u6709\u65B9\u5411\u65F6\u6CBF\u9762\u5411\u51B2\u523A\u3002\u9F20\u6807\u4F7F\u7528\u821E\u53F0\u5750\u6807\u3002") }
+        ),
+        cmd(
+          "dashXY",
+          "[MODE] x [X] y [Y] \u51B2\u523A \u901F\u5EA6 [SPEED] \u65F6\u95F4 [SECONDS] \u79D2",
+          { MODE: menu("dashModes", "point"), X: num(100), Y: num(0), SPEED: num(480), SECONDS: num(0.2) },
+          {
+            ...me,
+            layout: { summary: t("\u5750\u6807\u51B2\u523A"), rows: [{ before: "SPEED" }] },
+            tooltip: t("\u5411\u91CF\u53EA\u53D6\u65B9\u5411\u3002\u7A7F\u8FC7\u5750\u6807\u4F1A\u81EA\u52A8\u5EF6\u957F\u65F6\u95F4\uFF0C\u76F4\u5230\u8DB3\u4EE5\u5230\u8FBE\u76EE\u6807\u30020 \u79D2\u53D6\u6D88\u3002")
+          }
+        ),
+        cmd(
+          "driveVelocity",
+          "[MODE] \u901F\u5EA6 x [X] y [Y] \u6301\u7EED [SECONDS] \u79D2",
+          { MODE: menu("driveModes", "straight"), X: num(480), Y: num(0), SECONDS: num(0.2) },
+          { ...me, tooltip: t("\u7ACB\u5373\u7EE7\u7EED\u811A\u672C\u3002\u53EA\u63A7\u5355\u8F74\u65F6\u53E6\u4E00\u8F74\u7167\u5E38\u8FD0\u52A8\u3002\u518D\u6B21\u4F7F\u7528\u4F1A\u66FF\u6362\uFF0C\u586B 0 \u79D2\u53D6\u6D88\uFF0C\u7ED3\u675F\u65F6\u4FDD\u7559\u60EF\u6027\u3002") }
+        ),
         boo("isOnGround", "\u7AD9\u5728\u5730\u9762\u4E0A\uFF1F", {}, me),
         boo("isTouching", "\u78B0\u5230 [OTHER]\uFF1F", { OTHER: menu("who", ANY2) }, me),
-        hat("whenHit", "\u5F53\u6211 [EVENT] [OTHER]", { EVENT: menu("hitEvents", "touch"), OTHER: menu("who", ANY2) }, me),
+        hat(
+          "whenHit",
+          "\u5F53\u6211 [EVENT] [OTHER] [EXPAND]",
+          { EVENT: menu("hitEvents", "touch"), OTHER: menu("who", ANY2) },
+          { ...me, ...eventOutputs(["ID", "NAME", "X", "Y", "NX", "NY"], t("\u62D6\u51FA\u5BF9\u65B9\u7684\u89D2\u8272\u6216\u514B\u9686\u4F53 ID\u3001\u540D\u79F0\u3001\u63A5\u89E6\u70B9 X \u548C Y\u3001\u6CD5\u7EBF NX \u548C NY\u3002\u65E0\u63A5\u89E6\u70B9\u65F6\u5750\u6807\u4E0E\u6CD5\u7EBF\u4E3A\u7A7A\u3002")) }
+        ),
         rep("hitValue", "\u78B0\u5230\u7684 [PROP]", { PROP: menu("hitValues", "other") }),
-        fold("\u8EAB\u4F53", false),
+        rep("myValue", "\u6211\u7684 [PROP]", { PROP: menu("myValues", "vx") }, me),
+        fold("\u8EAB\u4F53\u53C2\u6570", true),
         cmd("setMine", "\u628A\u6211\u7684 [PROP] \u8BBE\u4E3A [VALUE]", { PROP: menu("props", "friction"), VALUE: num(0.3) }, me),
         cmd("changeMine", "\u628A\u6211\u7684 [PROP] \u589E\u52A0 [VALUE]", { PROP: menu("props", "mass"), VALUE: num(1) }, me),
         cmd("setFlag", "\u628A\u6211\u7684 [FLAG] \u8BBE\u4E3A [ONOFF]", { FLAG: menu("flags", "oneWay"), ONOFF: menu("onOffs", "on") }, me),
-        rep("myValue", "\u6211\u7684 [PROP]", { PROP: menu("myValues", "vx") }, me),
+        fold("\u78B0\u649E\u8FDB\u9636", true),
         // 可以直接返回其他扩展写进角色变量的任意值，保留对 thenable 的等待。
         rep("otherValue", "\u78B0\u5230\u7684\u89D2\u8272\u7684 [PROP]", { PROP: menu("otherProps", "x") }, { compile: null }),
-        hat("whenImpact", "\u5F53\u6211\u88AB\u649E\u7684\u529B\u5EA6\u8D85\u8FC7 [VALUE]", { VALUE: num(10) }, me),
-        fold("\u8FD0\u52A8", false),
+        hat(
+          "whenImpact",
+          "\u5F53\u6211\u88AB\u649E\u7684\u529B\u5EA6\u8D85\u8FC7 [VALUE] [EXPAND]",
+          { VALUE: num(10) },
+          { ...me, ...eventOutputs(["ID", "IMPULSE", "X", "Y", "NX", "NY"], t("\u62D6\u51FA\u5BF9\u65B9 ID\u3001\u51B2\u91CF\u3001\u649E\u51FB\u70B9 X \u548C Y\u3001\u6CD5\u7EBF NX \u548C NY\u3002")) }
+        ),
+        cmd(
+          "setContactMode",
+          "\u4E0E [OTHER] [MODE]",
+          { OTHER: menu("actors", ALL_ACTORS), MODE: menu("contactModes", "dash") },
+          { ...me, tooltip: t("\u53EA\u6539\u53D8\u53CC\u65B9\u7684\u963B\u6321\uFF0C\u4ECD\u53EF\u68C0\u6D4B\u63A5\u89E6\u3002\u76F4\u7EBF\u51B2\u523A\u770B\u53D1\u8D77\u65B9\uFF0C\u5355\u8F74\u63A7\u901F\u4E0D\u7B97\u3002\u53EA\u5BF9\u5F53\u524D\u9009\u4E2D\u7684\u7269\u4F53\u751F\u6548\u3002") }
+        ),
+        fold("\u65BD\u529B\u4E0E\u4F4D\u79FB", true),
+        cmd(
+          "blast",
+          "\u628A [TARGET] \u4ECE x [X] y [Y] \u5411\u5916\u63A8 \u534A\u5F84 [RADIUS] \u529B\u5EA6 [POWER]",
+          { ...radiusArgs(), POWER: num(300) },
+          {
+            compile: "sync",
+            layout: { summary: t("\u8303\u56F4\u63A8\u529B"), rows: [{ before: "RADIUS" }] },
+            tooltip: t("\u53EA\u63A8\u52A8\u6001\u521A\u4F53\u3002\u8D8A\u9760\u8FD1\u8FB9\u7F18\u8D8A\u5F31\u3002\u8D1F\u503C\u5411\u5185\u5438\uFF0C\u6B63\u4E2D\u5FC3\u9ED8\u8BA4\u5411\u4E0A\u3002")
+          }
+        ),
         cmd("setSpin", "\u628A\u8F6C\u901F\u8BBE\u4E3A [VALUE]", { VALUE: num(90) }, me),
         cmd("teleportTo", "\u4F20\u9001\u5230 x [X] y [Y]", { X: num(0), Y: num(0) }, me),
         cmd("slide", "\u79FB\u52A8 x [DX] y [DY]\uFF0C\u78B0\u5230\u4E1C\u897F\u6CBF\u8868\u9762\u6ED1", { DX: num(10), DY: num(0) }, me),
         cmd("startForce", "\u4E00\u76F4\u63A8\u6211 [NAME] x [X] y [Y]", { NAME: str(t("\u98CE")), X: num(0), Y: num(100) }, me),
         cmd("stopForce", "\u505C\u6B62\u63A8\u6211 [NAME]", { NAME: str(t("\u98CE")) }, me),
-        fold("\u89D2\u8272", false),
+        fold("\u89D2\u8272\u63A7\u5236", true),
         cmd("platformer", "\u6309\u5E73\u53F0\u89D2\u8272\u8D70\uFF1A\u5DE6\u53F3 [DIR] \u8DF3 [JUMP]", { DIR: num(0), JUMP: { type: "Boolean" } }, me),
         cmd("topdown", "\u6309\u4FEF\u89C6\u89D2\u8D70 x [X] y [Y]", { X: num(0), Y: num(0) }, me),
         cmd("climb", "\u6309\u722C\u68AF\u8D70\uFF1A\u4E0A\u4E0B [Y]", { Y: num(0) }, me),
@@ -42886,9 +41776,27 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         cmd("setFacing", "\u8BA9\u6211 [FACE]", { FACE: menu("faceModes", "turn") }, me),
         rep("charValue", "\u89D2\u8272\u7684 [PROP]", { PROP: menu("charValues", "wall") }, me),
         cmd("setFeel", "\u628A\u624B\u611F\u7684 [PROP] \u8BBE\u4E3A [VALUE]", { PROP: menu("feels", "maxSpeed"), VALUE: num(240) }, me),
+        fold("\u524D\u65B9\u4EA4\u4E92", true),
         cmd("interactFront", "\u548C\u9762\u524D [DISTANCE] \u4EE5\u5185\u7684\u4E1C\u897F\u4EA4\u4E92", { DISTANCE: num(16) }, me),
         rep("objectAhead", "\u9762\u524D [DISTANCE] \u4EE5\u5185\u7684\u7269\u4F53", { DISTANCE: num(16) }, me),
-        fold("\u67E5\u8BE2", true),
+        fold("\u9AD8\u5EA6\u4E0E\u5761\u9053", true),
+        cmd(
+          "setSurface",
+          "\u7528\u6211\u7684\u8F6E\u5ED3\u505A [TYPE] \u8D77\u9AD8 [FROM] \u7EC8\u9AD8 [TO] \u539A [THICKNESS]",
+          { TYPE: menu("surfaceTypes", "flat"), FROM: num(80), TO: num(80), THICKNESS: num(12) },
+          { ...me, layout: { summary: t("\u5730\u9762\u8F6E\u5ED3"), rows: [{ before: "FROM" }] } }
+        ),
+        cmd("setElevation", "\u8BBE\u6211\u7684\u811A\u5E95\u9AD8\u5EA6 [Z] \u8EAB\u9AD8 [HEIGHT]\uFF080 \u5173\uFF09", { Z: num(0), HEIGHT: num(48) }, me),
+        cmd("changeElevation", "\u8BBE\u6211\u7684 [PROP] \u4E3A [VALUE]", { PROP: menu("heightProps", "jump"), VALUE: num(40) }, me),
+        rep("elevationValue", "\u6211\u7684\u9AD8\u5EA6\u4FE1\u606F [PROP]", { PROP: menu("heightValues", "z") }, me),
+        cmd("walkElevation", "\u6CBF\u5730\u9762\u8D70\u5411 x [X] y [Y] \u9AD8\u5EA6 [Z]", { X: num(0), Y: num(0), Z: num(80) }, me),
+        fold("\u7A7A\u95F4\u67E5\u8BE2", true),
+        rep(
+          "inRadius",
+          "\u4ECE [TARGET] \u9009\u51FA x [X] y [Y] \u534A\u5F84 [RADIUS] \u5185\u7684\u89D2\u8272",
+          radiusArgs(),
+          { tooltip: t("\u6309\u89D2\u8272\u4E2D\u5FC3\u7B5B\u9009\uFF0C\u5305\u62EC\u5706\u5468\uFF0C\u53EF\u653E\u8FDB\u5176\u4ED6\u79EF\u6728\u7684\u4F5C\u7528\u5BF9\u8C61\u3002\u4E0D\u9700\u8981\u542F\u7528\u7269\u7406\u3002") }
+        ),
         rep("rayValue", "\u4ECE x [X1] y [Y1] \u5230 x [X2] y [Y2] \u7684\u5C04\u7EBF\u78B0\u5230\u7684 [PROP]", {
           X1: num(0),
           Y1: num(0),
@@ -42926,8 +41834,13 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           PROP: menu("jointProps", "length")
         }),
         cmd("removeJoint", "\u65AD\u5F00\u5173\u8282 [NAME]", { NAME: menu("jointNames", t("\u5173\u82821")) }),
-        hat("whenJointBreak", "\u5F53\u5173\u8282 [NAME] \u65AD\u88C2", { NAME: menu("jointNames", t("\u5173\u82821")) }),
-        fold("\u6DB2\u4F53", true),
+        hat(
+          "whenJointBreak",
+          "\u5F53\u5173\u8282 [NAME] \u65AD\u88C2 [EXPAND]",
+          { NAME: menu("jointNames", t("\u5173\u82821")) },
+          eventOutputs(["FORCE", "TORQUE"], t("\u62D6\u51FA\u65AD\u88C2\u65F6\u7684\u529B\u548C\u626D\u77E9\u3002"))
+        ),
+        fold("\u7C92\u5B50\u6DB2\u4F53", true),
         cmd("fillLiquid", "\u5728 [TYPE] x [X] y [Y] \u5BBD [WIDTH] \u9AD8 [HEIGHT] \u91CC\u704C\u6EE1 [NAME]", {
           TYPE: menu("regionTypes", "rectangle"),
           X: num(0),
@@ -42935,20 +41848,36 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           WIDTH: num(200),
           HEIGHT: num(100),
           NAME: str(t("\u6C34"))
-        }),
-        cmd("injectLiquid", "\u5F80 [NAME] \u6CE8\u5165 [COUNT] \u6EF4\uFF0C\u5728 x [X] y [Y]\uFF0C\u901F\u5EA6 x [VX] y [VY]", {
+        }, { layout: { summary: t("\u704C\u6EE1\u6DB2\u4F53"), rows: [{ before: "WIDTH" }] } }),
+        cmd("injectLiquid", "\u5F80 [NAME] \u6CE8\u5165\u6EF4\u6570 [COUNT] \u4F4D\u7F6E x [X] y [Y] \u521D\u901F\u5EA6 x [VX] y [VY]", {
           NAME: str(t("\u6C34")),
           COUNT: num(10),
           X: num(0),
           Y: num(0),
           VX: num(0),
           VY: num(0)
-        }),
+        }, { layout: { summary: t("\u6CE8\u5165\u6DB2\u4F53"), rows: [{ before: "X" }, { before: "VX" }] } }),
+        fold("\u6C34\u4F53\u5916\u89C2", true),
         cmd("setLiquid", "\u628A [NAME] \u7684 [PROP] \u8BBE\u4E3A [VALUE]", {
           NAME: menu("liquidNames", t("\u6C34")),
           PROP: menu("liquidProps", "viscosity"),
           VALUE: str("1")
         }),
+        cmd("setLiquidTexture", "\u628A [NAME] \u7684 [SLOT] \u7EB9\u7406\u8BBE\u4E3A\u9020\u578B [COSTUME]", {
+          NAME: menu("liquidNames", t("\u6E56")),
+          SLOT: menu("waterTextures", "surface"),
+          COSTUME: menu("myCostumes", "")
+        }, me),
+        cmd("setWaterShader", "\u628A [NAME] \u7684\u7740\u8272\u5668\u8BBE\u4E3A [CODE]", {
+          NAME: menu("liquidNames", t("\u6E56")),
+          CODE: menu("shaderFiles", "")
+        }),
+        cmd("setWaterParam", "\u628A [NAME] \u7684\u7740\u8272\u5668\u53C2\u6570 [INDEX] \u8BBE\u4E3A [VALUE]", {
+          NAME: menu("liquidNames", t("\u6E56")),
+          INDEX: num(0),
+          VALUE: num(0)
+        }),
+        fold("\u6C34\u9762\u4E0E\u6D41\u52A8", true),
         cmd("makeWater", "\u628A\u6211\u53D8\u6210\u6C34\u9762 [NAME] \u5BBD [WIDTH] \u9AD8 [HEIGHT]", {
           NAME: str(t("\u6E56")),
           WIDTH: num(480),
@@ -42965,28 +41894,15 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           WIDTH: num(480),
           HEIGHT: num(360),
           CELL: num(8)
-        }, me),
+        }, { ...me, layout: { summary: t("\u521B\u5EFA\u6D41\u52A8\u6C34\u4F53"), rows: [{ before: "WIDTH" }] } }),
         cmd("pourWater", "\u5F80 [NAME] \u7684 x [X] y [Y] \u5012\u6C34 [AMOUNT] \u534A\u5F84 [RADIUS]", {
           NAME: menu("liquidNames", t("\u6C34")),
           X: num(0),
           Y: num(100),
           AMOUNT: num(1),
           RADIUS: num(16)
-        }),
-        cmd("setLiquidTexture", "\u628A [NAME] \u7684 [SLOT] \u7EB9\u7406\u8BBE\u4E3A\u9020\u578B [COSTUME]", {
-          NAME: menu("liquidNames", t("\u6E56")),
-          SLOT: menu("waterTextures", "surface"),
-          COSTUME: menu("myCostumes", "")
-        }, me),
-        cmd("setWaterShader", "\u628A [NAME] \u7684\u7740\u8272\u5668\u8BBE\u4E3A [CODE]", {
-          NAME: menu("liquidNames", t("\u6E56")),
-          CODE: menu("shaderFiles", "")
-        }),
-        cmd("setWaterParam", "\u628A [NAME] \u7684\u7740\u8272\u5668\u53C2\u6570 [INDEX] \u8BBE\u4E3A [VALUE]", {
-          NAME: menu("liquidNames", t("\u6E56")),
-          INDEX: num(0),
-          VALUE: num(0)
-        }),
+        }, { layout: { summary: t("\u5C40\u90E8\u5012\u6C34"), rows: [{ before: "AMOUNT" }] } }),
+        fold("\u6C34\u4F53\u4EA4\u4E92", true),
         rep("liquidValue", "[NAME] \u7684 [PROP]", {
           NAME: menu("liquidNames", t("\u6C34")),
           PROP: menu("liquidValues", "count")
@@ -43003,9 +41919,9 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         rep("immersion", "\u6211\u6CE1\u5728 [NAME] \u91CC\u7684\u6BD4\u4F8B", { NAME: menu("liquidNames", t("\u6C34")) }, me),
         hat(
           "whenLiquid",
-          "\u5F53\u6211 [EVENT] [NAME]",
+          "\u5F53\u6211 [EVENT] [NAME] [EXPAND]",
           { EVENT: menu("liquidPhases", "enter"), NAME: menu("liquidAny", ANY2) },
-          me
+          { ...me, ...eventOutputs(["WATER", "RATIO", "PREV"], t("\u62D6\u51FA\u6C34\u4F53\u540D\u79F0\u3001\u5F53\u524D\u4E0E\u4E0A\u6B21\u7684\u6D78\u6CA1\u6BD4\u4F8B\u3002")) }
         ),
         fold("\u8F6F\u4F53\u4E0E\u7EF3", true),
         cmd(
@@ -43021,7 +41937,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           X2: num(100),
           Y2: num(100),
           SEGMENTS: num(20)
-        }),
+        }, { layout: { summary: t("\u67B6\u8BBE\u7EF3\u5B50"), rows: [{ before: "X1" }, { before: "SEGMENTS" }] } }),
         cmd("placeBridge", "\u642D\u4E00\u5EA7\u540A\u6865 [NAME]\uFF0C\u4ECE x [X1] y [Y1] \u5230 x [X2] y [Y2]\uFF0C\u4E0B\u5782 [SAG]", {
           NAME: str(t("\u540A\u6865")),
           X1: num(-100),
@@ -43029,17 +41945,22 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           X2: num(100),
           Y2: num(0),
           SAG: num(20)
-        }),
+        }, { layout: { summary: t("\u67B6\u8BBE\u540A\u6865"), rows: [{ before: "X1" }, { before: "SAG" }] } }),
         cmd("softAction", "\u8BA9 [NAME] [ACTION]", {
           NAME: menu("softNames", MYSELF),
           ACTION: menu("softActions", "reset")
         }),
+        rep("softValue", "[NAME] \u7684 [PROP]", {
+          NAME: menu("softNames", MYSELF),
+          PROP: menu("softValues", "damping")
+        }),
+        fold("\u8F6F\u4F53\u5916\u89C2", true),
         cmd("setSoft", "\u628A [NAME] \u7684 [PROP] \u8BBE\u4E3A [VALUE]", {
           NAME: menu("softNames", MYSELF),
           PROP: menu("softProps", "damping"),
           VALUE: num(0.1)
         }),
-        // 只有绳、吊桥有自己的颜色，所以默认指着一根绳，不是「我」
+        // 绳和吊桥有自己的颜色，所以默认指着一根绳。
         cmd("setSoftColor", "\u628A [NAME] \u7684\u989C\u8272\u8BBE\u4E3A [COLOR]", {
           NAME: menu("softNames", t("\u7EF31")),
           COLOR: color("#a86a32")
@@ -43049,10 +41970,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           COSTUME: menu("myCostumes", ""),
           MODE: menu("ropeTextureModes", "repeat")
         }, me),
-        rep("softValue", "[NAME] \u7684 [PROP]", {
-          NAME: menu("softNames", MYSELF),
-          PROP: menu("softValues", "damping")
-        }),
+        fold("\u8F6F\u4F53\u8282\u70B9", true),
         cmd("pinNodes", "\u628A [NAME] \u5728 [TYPE] x [X] y [Y] \u5BBD [WIDTH] \u9AD8 [HEIGHT] \u91CC\u7684\u8282\u70B9 [ACTION]", {
           NAME: menu("softNames", MYSELF),
           TYPE: menu("regionTypes", "rectangle"),
@@ -43061,13 +41979,18 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           WIDTH: num(40),
           HEIGHT: num(40),
           ACTION: menu("pins", "pinWorld")
-        }),
+        }, { layout: { summary: t("\u533A\u57DF\u8282\u70B9\u64CD\u4F5C"), rows: [{ before: "X" }, { before: "ACTION" }] } }),
         rep("nodeValue", "[NAME] \u7B2C [NODE] \u4E2A\u8282\u70B9\u7684 [PROP]", {
           NAME: menu("softNames", MYSELF),
           NODE: num(1),
           PROP: menu("nodeValues", "x")
         }),
-        hat("whenSoftTear", "\u5F53 [NAME] \u6495\u88C2", { NAME: menu("softNames", MYSELF) }),
+        hat(
+          "whenSoftTear",
+          "\u5F53 [NAME] \u6495\u88C2 [EXPAND]",
+          { NAME: menu("softNames", MYSELF) },
+          eventOutputs(["EDGES", "NODES"], t("\u62D6\u51FA\u65AD\u5F00\u7684\u8FB9\u6570\u4E0E\u65B0\u589E\u8282\u70B9\u6570\u3002"))
+        ),
         fold("\u529B\u573A", true),
         cmd("placeField", "\u5728 x [X] y [Y] \u534A\u5F84 [RADIUS] \u653E\u4E00\u4E2A [KIND] \u529B\u573A \u53EB [NAME]", {
           X: num(0),
@@ -43075,7 +41998,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           RADIUS: num(120),
           KIND: menu("fieldKinds", "force"),
           NAME: str(t("\u98CE"))
-        }),
+        }, { layout: { summary: t("\u653E\u7F6E\u529B\u573A"), rows: [{ before: "KIND" }] } }),
         cmd("setField", "\u628A\u529B\u573A [NAME] \u7684 [PROP] \u8BBE\u4E3A [VALUE]", {
           NAME: menu("fieldNames", t("\u98CE")),
           PROP: menu("fieldProps", "strength"),
@@ -43083,7 +42006,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         }),
         rep("objectsInField", "\u529B\u573A [NAME] \u91CC\u7684\u7269\u4F53", { NAME: menu("fieldNames", t("\u98CE")) }),
         cmd("removeField", "\u5220\u9664\u529B\u573A [NAME]", { NAME: menu("fieldNames", t("\u98CE")) }),
-        fold("\u4E16\u754C", true),
+        fold("\u7269\u7406\u4E16\u754C", true),
         cmd("worldAction", "[ACTION] \u7269\u7406", { ACTION: menu("worldDos", "pause") }),
         cmd("setWorld", "\u628A\u4E16\u754C\u7684 [PROP] \u8BBE\u4E3A [VALUE]", { PROP: menu("worldProps", "gravityY"), VALUE: num(-980) }),
         rep("worldValue", "\u4E16\u754C\u7684 [PROP]", { PROP: menu("worldValues", "bodies") }),
@@ -43100,7 +42023,14 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           props: PROPS,
           flags: FLAGS,
           myValues: MY_VALUES,
+          inputModes: [["platformer", "\u5E73\u53F0\u8D70\u8DF3"], ["topdown", "\u4FEF\u89C6\u79FB\u52A8"], ["walk", "\u53EA\u5DE6\u53F3\u8D70"]],
+          dashModes: [["point", "\u671D\u5750\u6807"], ["through", "\u7A7F\u8FC7\u5750\u6807"], ["vector", "\u6CBF\u5411\u91CF"]],
+          driveModes: [["straight", "\u76F4\u7EBF\u51B2\u523A"], ["horizontal", "\u53EA\u63A7\u6A2A\u5411"], ["vertical", "\u53EA\u63A7\u7EB5\u5411"]],
+          contactModes: [["dash", "\u53EA\u5728\u76F4\u7EBF\u51B2\u523A\u65F6\u7A7F\u8FC7"], ["pass", "\u53EA\u68C0\u6D4B\u4E0D\u963B\u6321"], ["normal", "\u6062\u590D\u9ED8\u8BA4\u78B0\u649E"]],
           charValues: CHAR_VALUES,
+          surfaceTypes: SURFACE_TYPES,
+          heightProps: HEIGHT_PROPS,
+          heightValues: HEIGHT_VALUES,
           feels: FEELS,
           ledgeModes: LEDGE_MODES,
           faceModes: FACE_MODES,
@@ -43129,8 +42059,10 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         // 下拉之外还能填变量名，所以收积木
         otherProps: { acceptReporters: true, items: fixed({ otherProps: OTHER_PROPS }).otherProps.items },
         /* 名字是作品里现有的：角色名，和积木里起过的名字 */
-        who: { acceptReporters: true, items: "whoMenu" },
-        jointOthers: { acceptReporters: true, items: "jointOtherMenu" },
+        who: { acceptReporters: true, isTypeable: true, items: "whoMenu" },
+        actors: { acceptReporters: true, isTypeable: true, items: "actorMenu" },
+        aims: { acceptReporters: true, isTypeable: true, items: "aimMenu" },
+        jointOthers: { acceptReporters: true, isTypeable: true, items: "jointOtherMenu" },
         jointNames: { acceptReporters: true, items: "jointNameMenu" },
         liquidNames: { acceptReporters: true, items: "liquidNameMenu" },
         shaderFiles: { acceptReporters: true, isTypeable: true, items: "shaderFileMenu" },
@@ -43140,6 +42072,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         fieldNames: { acceptReporters: true, items: "fieldNameMenu" }
       }
     };
+    markActorBlocks(info.blocks, (block) => block.arguments.NAME?.menu === "jointNames" || block.arguments.NAME?.defaultValue === MYSELF);
     redrawAfterCommands(ext, info.blocks);
     return info;
   }
@@ -43199,6 +42132,13 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       };
       this.safe(() => {
         for (const world of c2.worlds.values()) {
+          const resetBody = (id) => {
+            const target = c2.objects.get(id)?.target;
+            const scene = target && scenes.sceneIdOf?.(target);
+            return !scene || String(scene) === front || !live.has(String(scene));
+          };
+          world.clearDrives(resetBody);
+          world.clearContactModes(resetBody);
           for (const record of [...world.joints.values()])
             if (record.runtime && gone("joint:" + record.id)) world.removeJoint(record.id);
           for (const entry of [...world.fields.entries.values()])
@@ -43239,7 +42179,10 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     },
     /* ---- 事件 → 帽子 ---- */
     dispatch(event) {
-      const start = (opcode, fields2, target, payload) => this.runtime.startHats?.(`${ID}_${opcode}`, fields2, target, { physics: Object.freeze(payload) });
+      const start = (opcode, fields2, target, payload) => this.runtime.startHats?.(`${ID}_${opcode}`, fields2, target, {
+        physics: Object.freeze(payload),
+        ...eventValues(opcode, payload)
+      });
       if (event.type === "softTear") {
         const softName = this.controller.worlds.get(event.world)?._softBodies?.entries.get(event.soft)?.config.name;
         start("whenSoftTear", null, null, { ...event, softName });
@@ -43259,6 +42202,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
               kind,
               other,
               otherName: this.nameOfBody(other),
+              targetId: targetId(this.runtime, otherTarget),
               otherTarget
             });
         }
@@ -43282,13 +42226,15 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         if (!entry?.target) {
           continue;
         }
+        const otherTarget = this.controller.objects.get(other)?.target;
         const snapshot = {
           ...event,
           other,
           otherName: this.nameOfBody(other),
-          otherTarget: this.controller.objects.get(other)?.target,
-          nx: event.nx * (flip ? -1 : 1),
-          ny: event.ny * (flip ? -1 : 1),
+          targetId: targetId(this.runtime, otherTarget),
+          otherTarget,
+          nx: event.nx == null ? void 0 : event.nx * (flip ? -1 : 1),
+          ny: event.ny == null ? void 0 : event.ny * (flip ? -1 : 1),
           shape: flip ? event.shapeB : event.shapeA,
           otherShape: flip ? event.shapeA : event.shapeB
         };
@@ -43297,8 +42243,8 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     },
     /* ================= 说的都是「我」 =================
      *
-     * 身体一律是执行这块积木的角色（克隆体就是它自己那一只）。物体一律报角色的名字，不报
-     * 内部 id —— 作者认得的是名字，而且 id 每次运行都不一样。
+     * 身体一律是执行这块积木的角色（克隆体就是它自己那一只）。物体默认报名字，
+     * 需要区分同名克隆时可读目标 ID，和物理世界内部的身体编号分开。
      */
     /** 我的身体。没开物理会抛「找不到物理对象」，由 safe 接住。 */
     mine(u) {
@@ -43318,8 +42264,20 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       }
       return JSON.stringify([...names]);
     },
-    /** 角色名 → 它的身体：本体优先，只有克隆体开了物理就拿第一只。 */
-    bodyOfSprite(name2) {
+    /** 只在按角色名找关节另一端时保留「本体没开物理就拿第一只」的旧规则。 */
+    bodyOfSprite(name2, self2) {
+      if (this.runtime.resolveGandiTarget) {
+        const target = singleTarget(this.runtime, name2, self2);
+        const entry = target && this.controller.targets.get(target.id);
+        if (entry && entry.target === target) return entry;
+        const kind = this.runtime.gandiTargetKind(name2);
+        if (target?.isOriginal && (kind === "name" || kind === "auto" && target.sprite.name === name2)) {
+          for (const e3 of this.controller.targets.values()) {
+            if (e3.target?.sprite === target.sprite && this.runtime.matchesGandiTarget(e3.target, name2, self2)) return e3;
+          }
+        }
+        throw Error(`\u627E\u4E0D\u5230\u552F\u4E00\u4E14\u5F00\u4E86\u7269\u7406\u7684\u89D2\u8272\u300C${name2}\u300D`);
+      }
       let found = null;
       for (const e3 of this.controller.targets.values()) {
         if (e3.target?.sprite?.name !== name2) continue;
@@ -43399,6 +42357,29 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         () => this.safe(() => this.controller.updateBody(this.mine(u).id, { vx: a2.X, vy: a2.Y }, this.runtimeOptions()))
       );
     },
+    setContactMode(a2, u) {
+      if (a2.OTHER === void 0 || a2.MODE === void 0) return;
+      return this.afterBody(u, () => this.safe(() => {
+        const e3 = this.mine(u);
+        for (const target of selectedTargets(this.runtime, a2.OTHER, u.target)) {
+          const other = this.controller.targets.get(target.id);
+          if (other?.target === target && other.world === e3.world && other !== e3)
+            e3.world.setContactMode(e3.id, other.id, a2.MODE);
+        }
+      }));
+    },
+    driveVelocity(a2, u) {
+      if (a2.MODE === void 0 || a2.X === void 0 || a2.Y === void 0 || a2.SECONDS === void 0) return;
+      return this.afterBody(u, () => this.safe(() => {
+        const e3 = this.mine(u);
+        const duration = finiteNumber(a2.SECONDS);
+        if (e3.record.config.type === "character" && duration > 0 && this.controller.characters.state(e3.id)?.config?.mode === "grid") {
+          throw Error("\u683C\u5B50\u79FB\u52A8\u4E0D\u652F\u6301\u5B9A\u65F6\u63A7\u901F");
+        }
+        const ok = e3.world.driveVelocity(e3.id, a2.MODE, finiteNumber(a2.X), finiteNumber(a2.Y), duration);
+        if (!ok && duration > 0) throw Error("\u8BF7\u7ED9\u63A7\u901F\u5BF9\u8C61\u542F\u7528\u52A8\u6001\u7269\u7406\u6216\u89D2\u8272\u63A7\u5236\u5668");
+      }));
+    },
     changeVel(a2, u) {
       return this.afterBody(
         u,
@@ -43421,6 +42402,24 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         })
       );
     },
+    inRadius(a2, u) {
+      return this.runtime.gandiActorsInRadius?.(a2.TARGET, u.target, a2.X, a2.Y, a2.RADIUS) ?? "actors:[]";
+    },
+    blast(a2, u) {
+      const x2 = Number(a2.X), y = Number(a2.Y), radius = Number(a2.RADIUS), power = Number(a2.POWER);
+      if (!(radius > 0) || !power || ![x2, y, radius, power].every(Number.isFinite)) return;
+      const targets = this.runtime.gandiActorsInRadius?.(a2.TARGET, u.target, x2, y, radius, true);
+      if (!Array.isArray(targets)) return;
+      for (const target of targets) {
+        const e3 = this.controller.targets.get(target.id);
+        if (e3?.target !== target || e3.record.config.type !== "dynamic" || !e3.record.native.isActive()) continue;
+        const dx = target.x - x2, dy = target.y - y;
+        const distance = Math.hypot(dx, dy);
+        if (!(distance < radius)) continue;
+        const force = power * (1 - distance / radius);
+        e3.world.impulse(e3.id, distance ? dx / distance * force : 0, distance ? dy / distance * force : force);
+      }
+    },
     isOnGround(a2, u) {
       return this.safe(() => {
         const e3 = this.mine(u);
@@ -43428,12 +42427,18 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         return e3.world.onGround(e3.id);
       }, false);
     },
+    matchesBody(want, self2, target, name2) {
+      if (target && this.runtime.matchesGandiTarget) return this.runtime.matchesGandiTarget(target, want, self2);
+      return !explicitTarget(this.runtime, want) && name2 === want;
+    },
     isTouching(a2, u) {
       return this.safe(() => {
         const ids = this.touchingIds(this.mine(u));
         if (anyOf(a2.OTHER)) return ids.size > 0;
         const want = String(a2.OTHER);
-        for (const id of ids) if (this.nameOfBody(id) === want) return true;
+        for (const id of ids) {
+          if (this.matchesBody(want, u.target, this.controller.objects.get(id)?.target, this.nameOfBody(id))) return true;
+        }
         return false;
       }, false);
     },
@@ -43442,12 +42447,13 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       if (!e3) return false;
       const want = String(a2.EVENT);
       const happened = e3.type === "character" ? want === "touch" ? TOUCH_KINDS.includes(e3.kind) : want === e3.kind : want === "touch" && e3.type === "begin" || want === "leave" && e3.type === "end";
-      return happened && (anyOf(a2.OTHER) || String(a2.OTHER) === e3.otherName);
+      return happened && (anyOf(a2.OTHER) || this.matchesBody(String(a2.OTHER), u.target, e3.otherTarget, e3.otherName));
     },
     hitValue(a2, u) {
       const e3 = this.event(u);
       if (!e3) return "";
       if (a2.PROP === "other") return e3.otherName ?? this.nameOfBody(e3.other);
+      if (a2.PROP === "targetId") return e3.targetId ?? targetId(this.runtime, e3.otherTarget);
       return round3(e3[a2.PROP]) ?? "";
     },
     /** 碰到的那个角色（克隆体也是它自己那一份）的 x、y、方向、造型、名字，或者它的某个变量。 */
@@ -43503,7 +42509,19 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           return d2.on === true ? String(d2.type || "dynamic") : "off";
         }
         if (["mass", "friction", "restitution", "gravityScale"].includes(key2)) return Number(this.myData(u)[key2]);
+        if (key2 === "driveRemaining") {
+          const entry = this.mine(u);
+          return entry.world.driveRemaining(entry.id);
+        }
         const e3 = this.mine(u), m = e3.world.motion(e3.id);
+        if (key2 === "driveX" || key2 === "driveY") {
+          const drive = e3.world.drives.get(e3.id);
+          return (key2 === "driveX" ? drive?.vx : drive?.vy) ?? 0;
+        }
+        if (key2 === "jumped") {
+          const motor = e3.record.config.type === "character" ? this.controller.characters : this.controller.platformer;
+          return motor.states.get(e3.id)?.jumpFrame === this.runtime.input?.frame - 1 ? 1 : 0;
+        }
         if (key2 === "speed") return Math.hypot(m.vx, m.vy);
         if (key2 === "spin") return m.angularVelocity;
         return m[key2] ?? "";
@@ -43563,6 +42581,99 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       if (e3.record.config.type !== "character") throw Error("\u8BF7\u628A\u7269\u4F53\u7C7B\u578B\u8BBE\u4E3A\u300C\u89D2\u8272\u300D");
       return e3;
     },
+    moveWithInput(a2, u) {
+      return this.afterBody(u, () => this.safe(() => {
+        const e3 = this.mine(u), input2 = this.runtime.input;
+        const character2 = e3.record.config.type === "character";
+        const topdown = a2.MODE === "topdown";
+        if (!input2 || !["platformer", "walk", "topdown"].includes(a2.MODE)) throw Error("\u8BF7\u68C0\u67E5\u79FB\u52A8\u8F93\u5165");
+        if (!character2 && (topdown || e3.record.config.type !== "dynamic"))
+          throw Error("\u4FEF\u89C6\u79FB\u52A8\u9700\u8981\u89D2\u8272\u8EAB\u4F53\uFF0C\u5E73\u53F0\u8D70\u8DF3\u9700\u8981\u89D2\u8272\u6216\u52A8\u6001\u521A\u4F53");
+        const motor = character2 ? this.controller.characters : this.controller.platformer;
+        const s2 = motor.state(e3.id);
+        if (character2 && s2.config.mode === "grid") throw Error("\u683C\u5B50\u89D2\u8272\u8BF7\u4F7F\u7528\u300C\u6309\u4FEF\u89C6\u89D2\u8D70\u300D");
+        const x2 = topdown ? input2.moveInput("x") : input2.axis("left", "right");
+        const y = topdown ? input2.moveInput("y") : input2.axis("down", "up");
+        const jump = a2.MODE === "platformer" && input2.is("jump", "held");
+        const pressed = a2.MODE === "platformer" && input2.is("jump", "pressed");
+        const control = {
+          frame: input2.frame,
+          mode: topdown ? "topdown" : "platformer",
+          speed: Math.max(0, Math.min(5e3, finiteNumber(a2.SPEED))),
+          pressed: pressed && (!s2.control?.down || jump && !s2.lastJump),
+          down: pressed
+        };
+        if (!character2 && !s2.control) {
+          const data2 = this.myData(u);
+          for (const key2 of FEEL_KEYS) {
+            if (Object.hasOwn(PLATFORMER_LIMITS, key2) && Number.isFinite(data2[key2]))
+              motor.configure(e3.id, key2, data2[key2]);
+          }
+        }
+        if (a2.MODE !== "platformer") s2.buffer = 0;
+        if (character2) motor.input(e3.id, x2, y, jump, control);
+        else motor.input(e3.id, x2, jump, control);
+      }));
+    },
+    dash(a2, u) {
+      return this.dashToward(a2, u, true);
+    },
+    dashXY(a2, u) {
+      return this.dashToward(a2, u, false);
+    },
+    dashToward(a2, u, byName) {
+      return this.afterBody(u, () => this.safe(() => {
+        const e3 = this.mine(u), rt = this.runtime;
+        const speed = finiteNumber(a2.SPEED);
+        let seconds = finiteNumber(a2.SECONDS);
+        if (seconds <= 0 || speed === 0) {
+          e3.world.driveVelocity(e3.id, "straight", 0, 0, 0);
+          return;
+        }
+        const pose2 = e3.world.motion(e3.id);
+        let dx = 0, dy = 0;
+        if (!byName) {
+          if (!["point", "through", "vector"].includes(a2.MODE)) throw Error("\u8BF7\u9009\u62E9\u51B2\u523A\u65B9\u5411");
+          dx = finiteNumber(a2.X) - (a2.MODE === "vector" ? 0 : pose2.x);
+          dy = finiteNumber(a2.Y) - (a2.MODE === "vector" ? 0 : pose2.y);
+        } else if (a2.AIM === "_input_") {
+          dx = rt.input.moveInput("x");
+          dy = rt.input.moveInput("y");
+        } else if (a2.AIM === "_mouse_") {
+          dx = rt.ioDevices.mouse.getScratchX() - pose2.x;
+          dy = rt.ioDevices.mouse.getScratchY() - pose2.y;
+        } else if (a2.AIM !== "_facing_") {
+          const target = singleTarget(rt, a2.AIM, u.target);
+          if (!target || target.isStage) return;
+          const body = this.controller.targets.get(target.id);
+          const to = body?.world === e3.world ? e3.world.motion(body.id) : target;
+          dx = to.x - pose2.x;
+          dy = to.y - pose2.y;
+        }
+        const state3 = e3.record.config.type === "character" ? this.controller.characters.state(e3.id) : null;
+        if (state3?.config.mode === "grid") throw Error("\u683C\u5B50\u79FB\u52A8\u4E0D\u652F\u6301\u5B9A\u65F6\u63A7\u901F");
+        let length = Math.hypot(dx, dy);
+        if (length < 1e-6) {
+          if (state3 && this.controller.characters.modeOf(e3.world, state3) === "topdown") {
+            dx = state3.faceX;
+            dy = state3.faceY;
+          } else if (state3) dx = state3.facing;
+          else if (this.controller.platformer.states.get(e3.id)?.facing) {
+            dx = this.controller.platformer.states.get(e3.id).facing;
+            dy = 0;
+          } else {
+            const angle = (u.target.direction ?? 90) * Math.PI / 180;
+            dx = Math.sin(angle);
+            dy = Math.cos(angle);
+            if (Math.abs(dx) < 1e-10) dx = 0;
+            if (Math.abs(dy) < 1e-10) dy = 0;
+          }
+          length = Math.hypot(dx, dy) || 1;
+        } else if (!byName && a2.MODE === "through") seconds = Math.max(seconds, length / Math.abs(speed));
+        if (!e3.world.driveVelocity(e3.id, "straight", dx * speed / length, dy * speed / length, seconds))
+          throw Error("\u8BF7\u7ED9\u51B2\u523A\u5BF9\u8C61\u542F\u7528\u52A8\u6001\u7269\u7406\u6216\u89D2\u8272\u63A7\u5236\u5668");
+      }));
+    },
     platformer(a2, u) {
       this.safe(() => {
         const e3 = this.mine(u), jump = truthy(a2.JUMP);
@@ -43575,6 +42686,57 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         const e3 = this.character(u), c2 = this.controller.characters;
         if (c2.modeOf(e3.world, c2.state(e3.id)) === "platformer") c2.configure(e3.id, "mode", "topdown");
         c2.input(e3.id, number(a2.X, 0), number(a2.Y, 0), false);
+      });
+    },
+    setSurface(a2, u) {
+      return this.afterBody(u, () => this.safe(() => {
+        const e3 = this.mine(u);
+        configureSurface(e3.world, e3.record, a2.TYPE, a2.FROM, a2.TO, a2.THICKNESS);
+      }));
+    },
+    setElevation(a2, u) {
+      return this.afterBody(u, () => this.safe(() => {
+        const e3 = this.mine(u);
+        configureElevation(e3.world, e3.record, a2.Z, a2.HEIGHT);
+      }));
+    },
+    changeElevation(a2, u) {
+      return this.afterBody(u, () => this.safe(() => {
+        const e3 = this.mine(u);
+        changeElevation(e3.world, e3.record, a2.PROP, a2.VALUE);
+      }));
+    },
+    elevationValue(a2, u) {
+      return this.safe(() => {
+        const state3 = this.mine(u).record.elevation;
+        if (a2.PROP === "support") return state3?.support ? this.nameOfBody(state3.support) : "";
+        if (a2.PROP === "found" || a2.PROP === "swimming") return !!state3?.[a2.PROP];
+        if (state3?.kind !== "actor") return 0;
+        if (a2.PROP === "air") return round3(Math.max(0, state3.z - state3.floor));
+        return typeof state3[a2.PROP] === "number" ? round3(state3[a2.PROP]) : 0;
+      }, 0);
+    },
+    walkElevation(a2, u) {
+      this.safe(() => {
+        const e3 = this.character(u), state3 = e3.record.elevation;
+        if (state3?.kind !== "actor") return;
+        const p = e3.record.native.getPosition(), x2 = p.x * UNIT_SCALE, y = p.y * UNIT_SCALE;
+        const goal = [number(a2.X, 0), number(a2.Y, 0), number(a2.Z, 0)];
+        const key2 = goal.join(",");
+        let route = state3.route;
+        if (!route || route.key !== key2 || e3.world.time >= route.expires || state3.found && Math.hypot(route.x - x2, route.y - y) < 2) {
+          const step = nextElevationStep(e3.world, e3.record, ...goal);
+          state3.found = !!step;
+          route = state3.route = {
+            key: key2,
+            expires: e3.world.time + 0.25,
+            x: x2 + (step?.x || 0) * (step?.distance ?? 16),
+            y: y + (step?.y || 0) * (step?.distance ?? 16)
+          };
+        }
+        const dx = route.x - x2, dy = route.y - y, len = Math.hypot(dx, dy);
+        const scale = state3.found && len >= 1 ? 1 / Math.max(12, len) : 0;
+        this.topdown({ X: dx * scale, Y: dy * scale }, u);
       });
     },
     climb(a2, u) {
@@ -43591,6 +42753,12 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     },
     setFacing(a2, u) {
       this.safe(() => {
+        const body = this.mine(u);
+        if (body.record.config.type === "dynamic") {
+          const s3 = this.controller.platformer.state(body.id);
+          s3.facing = a2.FACE === "left" ? -1 : a2.FACE === "right" ? 1 : -(s3.facing || 1);
+          return;
+        }
         const e3 = this.character(u), c2 = this.controller.characters, s2 = c2.state(e3.id);
         c2.turn(e3.id, a2.FACE === "left" ? -1 : a2.FACE === "right" ? 1 : -s2.facing);
       });
@@ -43608,6 +42776,12 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
     setFeel(a2, u) {
       this.safe(() => {
         const key2 = feelOf(a2.PROP) ?? String(a2.PROP);
+        if (Object.hasOwn(PLATFORMER_LIMITS, key2) && !FEEL_KEYS.includes(key2)) {
+          const e4 = this.mine(u);
+          if (e4.record.config.type !== "dynamic") throw Error("\u8BE5\u624B\u611F\u53EA\u9002\u7528\u4E8E\u52A8\u6001\u521A\u4F53");
+          this.controller.platformer.configure(e4.id, key2, finiteNumber(a2.VALUE));
+          return;
+        }
         if (!FEEL_KEYS.includes(key2)) throw Error("\u4E0D\u8BA4\u8BC6\u7684\u624B\u611F\u53C2\u6570\uFF1A" + a2.PROP);
         const value = finiteNumber(a2.VALUE);
         this.overrideMine(u, { [key2]: value, feel: "custom" });
@@ -43635,6 +42809,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       return this.safe(() => {
         const e3 = this.mine(u), hit = e3.world.sweep(e3.record, number(a2.DX, 0), number(a2.DY, 0)), prop = String(a2.PROP);
         if (prop === "object") return hit.object ? this.nameOfBody(hit.object) || "" : "";
+        if (prop === "targetId") return targetId(this.runtime, this.controller.objects.get(hit.object)?.target);
         return round3(hit[prop]) ?? "";
       }, "");
     },
@@ -43649,6 +42824,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         }
         if (!hit.first) return "";
         if (a2.PROP === "object") return this.nameOfBody(hit.first.object);
+        if (a2.PROP === "targetId") return targetId(this.runtime, this.controller.objects.get(hit.first.object)?.target);
         return round3(hit.first[a2.PROP]) ?? "";
       }, "");
     },
@@ -43679,7 +42855,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           if (record.config.name !== text) continue;
           (me && record.config.a === me ? mine : me && record.config.b === me ? toMe : rest).push({ world, record });
         }
-      return mine.length || toMe.length ? [...mine, ...toMe] : rest;
+      return u?.gandiOwner || mine.length || toMe.length ? [...mine, ...toMe] : rest;
     },
     /** 运行中删掉一个运行前就有的关节：把它运行前的样子留给绿旗恢复和存作品。 */
     dropJoint(world, record) {
@@ -43690,7 +42866,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       return this.afterBody(
         u,
         () => this.safe(() => {
-          const e3 = this.mine(u), name2 = String(a2.NAME), other = isWorld(a2.OTHER) ? null : this.bodyOfSprite(String(a2.OTHER));
+          const e3 = this.mine(u), name2 = String(a2.NAME), other = isWorld(a2.OTHER) ? null : this.bodyOfSprite(String(a2.OTHER), u.target);
           if (other && other.world !== e3.world) throw Error("\u5173\u8282\u4E24\u7AEF\u5FC5\u987B\u5728\u540C\u4E00\u4E16\u754C");
           if (other === e3) throw Error("\u5173\u8282\u8981\u8FDE\u7684\u662F\u522B\u7684\u89D2\u8272");
           const to = other ? other.id : "@world";
@@ -43846,6 +43022,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       return this.safe(() => {
         const name2 = String(a2.COSTUME ?? "").trim(), source = name2 ? "costume:" + name2 : "", slot = a2.SLOT === "caustics" ? "caustics" : "surface";
         for (const water of this.controller.waters.named(a2.NAME)) {
+          if (u?.gandiOwner && water.target !== u.target) continue;
           water.textures[slot] = source;
           this.controller.requestDraw();
         }
@@ -43979,8 +43156,12 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
      * 「我」或者一个名字 → 软体 / 绳。选「我」而我不是软体算出错（多半是忘了先「把我变成软体」）；
      * 名字找不到是空表。
      */
-    softsNamed(value, u) {
+    softsNamed(value, u, textureSource = false) {
       if (value === void 0) return [];
+      if (u?.gandiOwner && !textureSource && value && !isMyself(value)) {
+        const owned = this.mySoft(u);
+        return owned && owned.record.config.name === String(value) ? [owned] : [];
+      }
       if (value === null || value === "" || isMyself(value)) {
         const e3 = this.mySoft(u);
         if (!e3) throw Error("\u5F53\u524D\u89D2\u8272\u8FD8\u4E0D\u662F\u8F6F\u4F53");
@@ -44129,7 +43310,8 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           appearance: { texture: name2 ? "costume:" + name2 : "", textureMode: a2.MODE === "stretch" ? "stretch" : "repeat" }
         };
         return Promise.all(
-          this.softsNamed(a2.NAME, u).filter((e3) => e3.record.config.kind === "rope").map((e3) => {
+          // 只用指定角色提供纹理，绳本身属于场景。
+          this.softsNamed(a2.NAME, u, true).filter((e3) => e3.record.config.kind === "rope").map((e3) => {
             this.controller.noteAuthored(e3.record);
             const color2 = e3.record.config.appearance.color === "#c49a62" && name2 ? { color: "#ffffff" } : {};
             return this.controller.ropes.update(e3, { appearance: { ...patch.appearance, ...color2 } }, u?.target);
@@ -44351,17 +43533,21 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       if (!names.size) names.add(fallback);
       return [...names].map((name2) => ({ value: name2, text: name2 }));
     },
-    spriteNames() {
-      return this.runtime.targets.filter((t) => !t.isStage && t.isOriginal).map((t) => t.getName());
-    },
     whoMenu() {
-      return [{ value: ANY2, text: this.t("\u4EFB\u610F\u7269\u4F53") }, ...this.spriteNames().map((n2) => ({ value: n2, text: n2 }))];
+      return appendSprites(this.runtime, [{ value: ANY2, text: this.t("\u4EFB\u610F\u7269\u4F53") }]);
+    },
+    actorMenu() {
+      return appendSprites(this.runtime, [{ value: ALL_ACTORS, text: this.t("\u6240\u6709\u89D2\u8272\u548C\u514B\u9686\u4F53") }]);
+    },
+    aimMenu() {
+      return appendSprites(this.runtime, [
+        { value: "_input_", text: this.t("\u8F93\u5165\u65B9\u5411") },
+        { value: "_mouse_", text: this.t("\u9F20\u6807") },
+        { value: "_facing_", text: this.t("\u5F53\u524D\u9762\u5411") }
+      ], this.t("\u89D2\u8272"));
     },
     jointOtherMenu() {
-      return [
-        { value: WORLD, text: menuText((text) => this.t(text), "jointOthers", "\u4E16\u754C") },
-        ...this.spriteNames().map((n2) => ({ value: n2, text: n2 }))
-      ];
+      return appendSprites(this.runtime, [{ value: WORLD, text: menuText((text) => this.t(text), "jointOthers", "\u4E16\u754C") }]);
     },
     jointNameMenu() {
       return this.nameMenu(
@@ -44421,12 +43607,13 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       const c2 = this.controller, out = {};
       const entry = target && c2.targets.get(target.id);
       if (entry) {
-        const body = entry.record.native, config = entry.record.config, v3 = body?.getLinearVelocity?.();
+        const body = entry.record.native, config = entry.record.config, v3 = body?.getLinearVelocity?.(), remaining = entry.world.driveRemaining(entry.id);
         out.body = {
           type: config.type,
           mass: round(body?.getMass?.()),
           awake: body?.isAwake?.(),
           active: body?.isActive?.(),
+          ...remaining > 0 ? { driveRemaining: Math.ceil(remaining * 1e3) / 1e3 } : {},
           ...v3 ? { vx: round(v3.x * UNIT_SCALE), vy: round(v3.y * UNIT_SCALE) } : {},
           ...config.sensor ? { sensor: true } : {},
           ...config.hiddenMode && config.hiddenMode !== "keep" ? { whenHidden: config.hiddenMode } : {}
@@ -44488,15 +43675,26 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       this.placedRopes = /* @__PURE__ */ new Map();
       this.physicsRig = createPhysicsRig(runtime, this.controller);
       this.worldSync = createWorldSync(runtime, this.controller);
+      const onProjectStart = () => {
+        this.worldSync.refresh();
+        this.physicsRig.start();
+      };
+      runtime.on("PROJECT_START", onProjectStart);
       this.madeIn = /* @__PURE__ */ new Map();
       this.controller.onEvent = (event) => this.dispatch(event);
       const onSceneSwitched = () => this.sceneSwitched();
       runtime.on?.("SCENE_SWITCHED", onSceneSwitched);
       const offAnimation = runtime.animation?.registerProvider?.("physics", (target) => this.animationState(target)) ?? null;
+      const offElevation = runtime.animation?.registerProvider?.("elevation", (target) => {
+        const e3 = this.controller.targets.get(target.id)?.record?.elevation;
+        return e3?.kind === "actor" ? e3 : null;
+      });
       const dispose = this.controller.dispose.bind(this.controller);
       this.controller.dispose = () => {
+        runtime.off("PROJECT_START", onProjectStart);
         runtime.off?.("SCENE_SWITCHED", onSceneSwitched);
         offAnimation?.();
+        offElevation?.();
         this.physicsRig.dispose();
         this.worldSync.dispose();
         dispose();
@@ -44538,16 +43736,17 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
       }
     }
     getInfo() {
-      const { blocks, menus } = physicsBlocks(this);
+      const { blocks, menus, blockVariants } = physicsBlocks(this);
       return {
         id: ID,
         // 积木栏里的分类名；扩展库卡片上的全名在 index.js 的 l10n 里
         name: this.t("\u7269\u7406"),
         ...ENGINE_COLOURS,
         menuIconURI: icon,
-        blockIconURI: icon,
+        blockIconURI: blockIcon,
         blocks,
-        menus
+        menus,
+        blockVariants
       };
     }
   };
@@ -45138,7 +44337,11 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
           (c2) => c2.kind === "reset" || c2.kind === "targets" || c2.kind === "change" && c2.addr.kind === "scene",
           redrawWorld
         );
-        const onExtension = () => setTimeout(redrawWorld, 0);
+        let redrawTimer;
+        const onExtension = () => {
+          clearTimeout(redrawTimer);
+          redrawTimer = setTimeout(redrawWorld, 0);
+        };
         runtime?.on?.("EXTENSION_ADDED", onExtension);
         ctx.registerDebugRow({
           id: "physics",
@@ -45162,6 +44365,7 @@ precision mediump float;in vec2 uv;uniform sampler2D overlay;out vec4 color;void
         });
         ctx.registerBlockCategory({ id: ID, label: "\u7269\u7406", tint: TINT, group: "engine" });
         return () => {
+          clearTimeout(redrawTimer);
           offScene?.();
           runtime?.off?.("EXTENSION_ADDED", onExtension);
         };

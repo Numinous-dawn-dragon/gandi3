@@ -2223,6 +2223,7 @@ class VirtualMachine extends EventEmitter {
         };
         // 资源库条目的身份跟着走（见 loadSoundRecord）
         if (typeof record.libraryId === 'string') costume.libraryId = record.libraryId;
+        if (record.solid) costume.solid = record.solid;
         return loadCostume(record.md5ext, costume, this.runtime, 3).then(() => costume);
     }
 
@@ -2930,6 +2931,115 @@ class VirtualMachine extends EventEmitter {
         );
     }
 
+    /**
+     * 按造型 id 换成一张编码好的 PNG，字节原样入库。
+     *
+     * 位图编辑器把图层存在 PNG 自己的附加数据块里，走 updateBitmapById 会重新编码、图层就没了。
+     * bitmapResolution 必须是 2：装载时会把 1 的放大一倍重新编码，同样会丢。
+     * @param {string} targetId 角色 id
+     * @param {string} costumeId 造型 id
+     * @param {!Uint8Array} bytes PNG 文件
+     * @param {!HTMLCanvasElement} canvas 同一张图的像素，直接给皮肤用，不再解码一次
+     * @param {!number} rotationCenterX 旋转中心 x，像素
+     * @param {!number} rotationCenterY 旋转中心 y，像素
+     * @param {!number} bitmapResolution 一个舞台单位几个像素
+     * @param {object} [options] {propagate, origin}
+     */
+    updateBitmapBytesById (targetId, costumeId, bytes, canvas, rotationCenterX, rotationCenterY, bitmapResolution, options = {}) {
+        const target = this._targetForAssetEdit(targetId);
+        if (!target) throw new Error('角色不存在');
+        const costume = target.getCostumes()[target.getCostumeIndexById(costumeId)];
+        if (!costume) throw new Error('造型已被删除');
+        const {storage, renderer, library} = this.runtime;
+        const origin = options.origin || 'editor';
+        const asset = storage.createAsset(storage.AssetType.ImageBitmap, storage.DataFormat.PNG, bytes, null, true);
+        // 还在路上的旧保存、旧装载一律作废
+        costume.editSeq = (costume.editSeq || 0) + 1;
+        costume.loadSeq = (costume.loadSeq || 0) + 1;
+        costume.assetUnInit = false;
+        delete costume.broken;
+        Object.assign(costume, {
+            dataFormat: storage.DataFormat.PNG, bitmapResolution, rotationCenterX, rotationCenterY,
+            size: [canvas.width, canvas.height], asset, assetId: asset.assetId,
+            md5: `${asset.assetId}.${storage.DataFormat.PNG}`
+        });
+        if (renderer && typeof costume.skinId === 'number') {
+            renderer.updateBitmapSkin(costume.skinId, canvas, bitmapResolution,
+                [rotationCenterX / bitmapResolution, rotationCenterY / bitmapResolution]);
+        }
+        library.onContentChanged(target, costume, 'costume', {
+            propagate: Boolean(options.propagate),
+            origin,
+            content: {imageData: canvas, rotationCenter: [rotationCenterX, rotationCenterY], bitmapResolution}
+        });
+        this.runtime.emitTargetCostumeChanged(target.originalTargetId, ['update', costume.id, {
+            assetId: costume.assetId,
+            bitmapResolution,
+            dataFormat: costume.dataFormat,
+            md5ext: costume.md5,
+            name: costume.name,
+            rotationCenterX,
+            rotationCenterY,
+            libraryId: costume.libraryId,
+            origin
+        }]);
+        this.emitTargetsUpdate();
+    }
+
+    /**
+     * 换掉一张造型的立体造型。内容当不可变的：改一次给一份新的，舞台靠引用认出变没变。
+     * 只改立体，不动造型那张图；图由编辑器停手后用 updateBitmapBytesById 另存。
+     * @param {string} targetId 角色 id
+     * @param {string} costumeId 造型 id
+     * @param {?object} solid {version: 1, parts}，null 是变回普通造型
+     * @param {object} [options] {origin}
+     */
+    updateSolidById (targetId, costumeId, solid, options = {}) {
+        options.commitGuard?.();
+        const target = this._targetForAssetEdit(targetId);
+        if (!target) throw new Error('角色不存在');
+        const costume = target.getCostumes()[target.getCostumeIndexById(costumeId)];
+        if (!costume) throw new Error('造型已被删除');
+        if (solid) costume.solid = solid;
+        else delete costume.solid;
+        this.runtime.emitTargetCostumeChanged(target.originalTargetId, ['update', costume.id, {solid: solid || null, libraryId: costume.libraryId, origin: options.origin || 'editor'}]);
+        options.commitGuard?.committed();
+        this.runtime.emitProjectChanged();
+        this.runtime.requestRedraw();
+    }
+
+    /**
+     * 把一张立体造型给别的角色之前，先把它用到的贴图带过去：名字、图都一样的沿用，没有的复制一份。
+     * @returns {Promise<object>} 贴图换成新角色造型 id 的立体造型
+     */
+    async _carrySolid (solid, fromTarget, target) {
+        const ids = new Map();
+        const layers = solid.parts.flatMap(part => Object.values(part.faces || {}).flatMap(face => face.layers || []));
+        const used = new Set(layers.flatMap(({costume, map, glow}) => [costume, map, glow]).filter(id => id && id !== 'self'));
+        for (const id of used) {
+            const source = fromTarget.getCostumes()[fromTarget.getCostumeIndexById(id)];
+            if (!source) continue;
+            const name = displayNameOf(source.name);
+            const same = target.getCostumes().find(costume => costume.md5 === source.md5 && displayNameOf(costume.name) === name);
+            if (same) {
+                ids.set(id, same.id);
+                continue;
+            }
+            const copy = {...source, id: generateUid(), name};
+            delete copy.folder;
+            delete copy.solid;
+            // 按次序一张张来：重名要看前一张叫了什么
+            // eslint-disable-next-line no-await-in-loop
+            await loadCostume(`${copy.assetId}.${copy.dataFormat}`, copy, this.runtime);
+            target.addCostume(copy);
+            ids.set(id, copy.id);
+        }
+        const change = id => (id && id !== 'self' ? ids.get(id) : id);
+        const layerOf = layer => ({...layer, costume: change(layer.costume), map: change(layer.map), glow: change(layer.glow)});
+        const faceOf = face => (face.layers ? {...face, layers: face.layers.map(layerOf).filter(layer => layer.costume)} : face);
+        return {...solid, parts: solid.parts.map(part => ({...part, faces: Object.fromEntries(Object.entries(part.faces || {}).map(([name, face]) => [name, faceOf(face)]))}))};
+    }
+
     _updateBitmap (costume, bitmap, rotationCenterX, rotationCenterY, bitmapResolution, targetOrId, options = {}) {
         if (options.commitGuard) {
             // Agent 先完成编码，再在同一同步边界校验并提交；不能先改皮肤/中心后等待 toBlob。
@@ -2941,7 +3051,9 @@ class VirtualMachine extends EventEmitter {
                 canvas.getContext('2d').putImageData(bitmap, 0, 0);
                 let expired = false;
                 const timeout = setTimeout(() => { expired = true; reject(new Error('Bitmap encoding timed out')); }, 15000);
-                canvas.toBlob(async blob => {
+                // 给了现成的字节就原样存：图层在 PNG 的附加块里，重新编码会丢。
+                const encoded = options.bytes ? done => done(new Blob([options.bytes])) : done => canvas.toBlob(done);
+                encoded(async blob => {
                     try {
                         if (expired) return;
                         if (!blob) throw new Error('Bitmap encoding failed');
@@ -3136,6 +3248,10 @@ class VirtualMachine extends EventEmitter {
         );
         costume.assetId = costume.asset.assetId;
         costume.md5 = `${costume.assetId}.${costume.dataFormat}`;
+        if (Object.prototype.hasOwnProperty.call(options, 'gandiUI')) {
+            if (options.gandiUI) costume.gandiUI = options.gandiUI;
+            else delete costume.gandiUI;
+        }
         // 资源库：缺省有别的用法就分叉；propagate 时把新图连旋转中心一起推给其它用法
         this.runtime.library.onContentChanged(target, costume, 'costume', {
             propagate,
@@ -4900,9 +5016,10 @@ class VirtualMachine extends EventEmitter {
         delete clone.folder;
         clone.name = displayNameOf(clone.name);
         const md5ext = `${clone.assetId}.${clone.dataFormat}`;
-        return loadCostume(md5ext, clone, this.runtime).then(() => {
+        return loadCostume(md5ext, clone, this.runtime).then(async () => {
             const target = this.runtime.getTargetById(targetId);
             if (target) {
+                if (clone.solid) clone.solid = await this._carrySolid(clone.solid, fromTarget, target);
                 target.addCostume(clone);
                 target.setCostume(target.getCostumes().length - 1);
                 // 以前这里既不发 targetsUpdate 也不标脏，全靠 GUI 包装层补发

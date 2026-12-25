@@ -54,6 +54,7 @@ const Color = require('../util/color');
 const SceneManager = require('./scene-manager');
 const SceneViews = require('./scene-view');
 const {TargetLookup} = require('./target-lookup');
+const GandiTargets = require('./gandi-targets');
 
 const defaultBlockPackages = {
     scratch3_control: require('../blocks/scratch3_control'),
@@ -279,7 +280,7 @@ let stepProfilerId = -1;
 let stepThreadsProfilerId = -1;
 
 /**
- * Numeric ID for RenderWebGL.draw in Profiler instances.
+ * Numeric ID for the renderer's draw in Profiler instances.
  * @type {number}
  */
 let rendererDrawProfilerId = -1;
@@ -474,6 +475,13 @@ class Runtime extends EventEmitter {
          * @type {number}
          */
         this._threadsVersion = 0;
+
+        /**
+         * 任何可能让一批线程不能再整批算的改动都加一：线程结束或换了函数，角色显隐、拖动、挂上监听、换 drawable。
+         * compiler/motion-batch.js 靠它知道上一帧检查过的那一批还作不作数。
+         * @type {number}
+         */
+        this._motionEpoch = 0;
 
         /**
          * 线程表里登记过的线程数（Thread.listed 为真的），和换掉整张线程表时加一的代数。
@@ -783,6 +791,12 @@ class Runtime extends EventEmitter {
          * @type {Map<string, {parentId: string, dx: number, dy: number, mode: string, onDelete: string}>}
          */
         this._followBindings = new Map();
+
+        /**
+         * 相机（engine/camera/manager.js），装了「相机」扩展才有。
+         * @type {?object}
+         */
+        this.camera = null;
 
         /**
          * 输入系统：动作、绑定、按键组、改键。作品装了 gandiInput 扩展才工作，每帧开头采样一次。
@@ -2080,11 +2094,11 @@ class Runtime extends EventEmitter {
                 type: menuId,
                 inputsInline: true,
                 output: 'String',
-                // 能打字的和文本框一个样：白底深字。字段的文字、箭头都是按白底画的
-                colour: menuInfo.isTypeable ? '#FFFFFF' : categoryInfo.color1,
-                colourSecondary: menuInfo.isTypeable ? '#FFFFFF' : categoryInfo.color2,
+                // 可输入的下拉在收起时和普通菜单共用分类配色。输入框只在编辑时出现。
+                colour: categoryInfo.color1,
+                colourSecondary: categoryInfo.color2,
                 colourTertiary: categoryInfo.color3,
-                colourGradient: menuInfo.isTypeable ? undefined : categoryInfo.colorGradient,
+                colourGradient: categoryInfo.colorGradient,
                 outputShape: menuInfo.acceptReporters ?
                     ScratchBlocksConstants.OUTPUT_SHAPE_ROUND : ScratchBlocksConstants.OUTPUT_SHAPE_SQUARE,
                 args0: [
@@ -2294,7 +2308,7 @@ class Runtime extends EventEmitter {
             break;
         }
 
-        const blockText = Array.isArray(blockInfo.text) ? blockInfo.text : [blockInfo.text];
+        const blockText = Array.isArray(blockInfo.text) ? blockInfo.text : [blockInfo.variantText || blockInfo.text];
         let inTextNum = 0; // text for the next block "arm" is blockText[inTextNum]
         let inBranchNum = 0; // how many branches have we placed into the JSON so far?
         let outLineNum = 0; // used for scratch-blocks `message${outLineNum}` and `args${outLineNum}`
@@ -2497,6 +2511,13 @@ class Runtime extends EventEmitter {
      * @private
      */
     _convertPlaceholders (context, match, placeholder) {
+        if (placeholder === 'VARIANT' && context.blockInfo.variantGroup) {
+            const key = `args${context.outLineNum}`;
+            const fields = context.blockJSON[key] || (context.blockJSON[key] = []);
+            const options = context.blockInfo.variantGroup.map(item => [item.label, item.opcode]);
+            fields.push({type: 'field_dropdown', name: 'VARIANT', options});
+            return `%${fields.length}`;
+        }
         // Determine whether the argument type is one of the known standard field types
         const argInfo = context.blockInfo.arguments[placeholder] || {};
         let argTypeInfo = ArgumentTypeMap[argInfo.type] || {};
@@ -2600,10 +2621,11 @@ class Runtime extends EventEmitter {
     /**
      * @returns {Array.<object>} scratch-blocks XML for each category of extension blocks, in category order.
      * @param {?Target} [target] - the active editing target (optional)
+     * @param {object} [options] - 搜索时传入 includeVariants 以显示每一种形态
      * @property {string} id - the category / extension ID
      * @property {string} xml - the XML text for this category, starting with `<category>` and ending with `</category>`
      */
-    getBlocksXML (target) {
+    getBlocksXML (target, options = {}) {
         // 扩展可以标 onlyVisibleOnShortcut 藏起来；调试时设 __GANDI_SHOW_HIDDEN_EXTENSIONS 全部显示
         // （__XIGUA_SHORTCUT 是 Gandi 2 里同一个开关的旧名，继续认）。
         const showHidden = global.__GANDI_SHOW_HIDDEN_EXTENSIONS || global.__XIGUA_SHORTCUT;
@@ -2624,7 +2646,9 @@ class Runtime extends EventEmitter {
                 // Gandi 给内置扩展加的积木（`gandiEnhanced`）跟核心积木一样，「原版增强」开着才进积木栏
                 if (block.info.gandiEnhanced && !this.enhancedBlocks) return false;
                 // If the block info's `hideFromPalette` is true, then filter out this block
-                return blockFilterIncludesTarget && !block.info.hideFromPalette;
+                const group = block.info.variantGroup;
+                return blockFilterIncludesTarget && !block.info.hideFromPalette &&
+                    (!group || options.includeVariants || block.info.opcode === group[0].opcode);
             });
 
             const colorXML = `colour="${xmlEscape(color1)}" secondaryColour="${xmlEscape(color2)}"`;
@@ -3107,6 +3131,7 @@ class Runtime extends EventEmitter {
     _stopThread (thread) {
         // Mark the thread for later removal
         thread.isKilled = true;
+        this._motionEpoch++;
         this._hasKilledThreads = true;
         // Inform sequencer to stop executing that thread.
         this.sequencer.retireThread(thread);
@@ -4039,7 +4064,7 @@ class Runtime extends EventEmitter {
             for (let i = 0; i < children.length; i++) {
                 const [followerId, policy] = children[i];
                 this._followBindings.delete(followerId);
-                const follower = this.getTargetById(followerId);
+                const follower = this.getNativeTargetById(followerId);
                 if (!follower) continue;
                 if (policy === 'delete') {
                     // 角色本体不能被删除，自动安全降级为取消跟随；克隆体则级联删除
@@ -4055,19 +4080,40 @@ class Runtime extends EventEmitter {
         }
     }
 
-    /**
-     * 解析跟随目标：优先按 target.id 匹配（支持具体克隆体），再按角色名匹配本体。
-     * @param {string} targetOption 角色名或目标 ID。
-     * @returns {?Target}
-     */
-    _resolveFollowParent (targetOption) {
-        if (!targetOption) return null;
-        const key = String(targetOption);
-        const byId = this.getTargetById(key);
-        if (byId && !byId.isStage) return byId;
-        const byName = this.getSpriteTargetByName(key);
-        if (byName && !byName.isStage) return byName;
-        return null;
+    // 引擎对象槽统一入口。普通 Scratch 积木的角色名解析保持原状。
+    resolveGandiTarget (value, self, kind = 'auto') {
+        return GandiTargets.resolve(this, value, self, kind);
+    }
+
+    resolveGandiTargets (value, self, kind = 'auto') {
+        return GandiTargets.resolve(this, value, self, kind, true);
+    }
+
+    matchesGandiTarget (target, value, self, kind = 'auto') {
+        return !!target && GandiTargets.resolve(this, value, self, kind, false, target);
+    }
+
+    gandiTargetId (target) {
+        return GandiTargets.publicId(target);
+    }
+
+    gandiActorsInRadius (value, self, x, y, radius, asObjects = false) {
+        return GandiTargets.inRadius(this, value, self, x, y, radius, asObjects);
+    }
+
+    gandiTargetKind (value) {
+        return GandiTargets.kindOf(value);
+    }
+
+    // 老跟随积木原本先认具体 ID，保留同名时的优先级。绑定后只用原生 ID，不能让虚拟 ID 改写绑定。
+    _resolveFollowParent (targetOption, follower) {
+        if (this.gandiTargetKind(targetOption) === 'auto') {
+            const key = String(targetOption ?? '');
+            if (this._targetLookup().ids.has(key) || Object.prototype.hasOwnProperty.call(this['ext_witCat.dollyPro']?.IDtoTargets || {}, key)) {
+                return this.resolveGandiTarget(key, follower, 'id');
+            }
+        }
+        return this.resolveGandiTarget(targetOption, follower);
     }
 
     /**
@@ -4129,7 +4175,7 @@ class Runtime extends EventEmitter {
      */
     setFollowTarget (follower, targetOption, dx, dy, mode, onDelete) {
         if (!follower || follower.isStage) return;
-        const parent = this._resolveFollowParent(targetOption);
+        const parent = this._resolveFollowParent(targetOption, follower);
         if (!parent || this._wouldCreateFollowCycle(follower.id, parent.id)) {
             return;
         }
@@ -4172,9 +4218,11 @@ class Runtime extends EventEmitter {
             if (this._followBindings.has(binding.parentId)) {
                 sync(binding.parentId);
             }
-            const follower = this.getTargetById(id);
-            const parent = this.getTargetById(binding.parentId);
-            if (!follower || !parent) {
+            const follower = this.getNativeTargetById(id);
+            const parent = this.getNativeTargetById(binding.parentId);
+            if (!follower || !parent || parent.DollyPro?.isDeleting ||
+                (follower.sceneId && parent.sceneId && parent.sceneId !== follower.sceneId &&
+                    parent.sceneId !== SHARED_SCENE_ID && follower.sceneId !== SHARED_SCENE_ID)) {
                 this._followBindings.delete(id);
             } else {
                 this._applyFollowBinding(follower, parent, binding);
@@ -4480,6 +4528,7 @@ class Runtime extends EventEmitter {
     // 镜头扩展挂在这里，与角色共用同一次采样的进度。分别读取时钟可能刚好跨过一毫秒。
     _interpolateTargets (progressInFrame) {
         interpolate.interpolate(this, progressInFrame);
+        if (this.camera) this.camera.present(progressInFrame);
     }
 
     _renderInterpolatedPositions () {
@@ -4493,7 +4542,7 @@ class Runtime extends EventEmitter {
         if (this.renderer) {
             // 补帧时步里不画，画面全由这里出：帧计量要在这里记出图，不然调试信息的帧率一直是 0
             if (this.meter.enabled) this.meter.presented(FrameMeter.now());
-            this.renderer.draw();
+            this.renderer.draw(true);
         }
     }
 
@@ -4654,6 +4703,10 @@ class Runtime extends EventEmitter {
         this.stepFollowTargets();
         // 延迟的场景切换落在这里：新场景的线程当帧计入运行状态、当帧画出来，setEditingTarget 的 glow 重置也赶在 _updateGlows 之前
         this.scenes.stepPending();
+        // 相机看的是这一步所有东西的最终位置
+        if (this.camera) this.camera.step();
+        if (this.gameTrails) this.gameTrails.step();
+        if (this.gameShaders) this.gameShaders.step();
         if (this.gameUI) this.gameUI.step();
         this._updateGlows(doneThreads);
         // Add done threads so that even if a thread finishes within 1 frame, the green
@@ -4683,7 +4736,7 @@ class Runtime extends EventEmitter {
             // 前面几步画出来也显示不到屏幕上
             if (!document.hidden && !this.frameLoop._interpolationAnimation && !this._stepWithoutPresent) {
                 const drawT0 = probing || metering ? Probe.now() : 0;
-                this.renderer.draw();
+                this.renderer.draw(true);
                 if (probing || metering) {
                     const drawMs = Probe.now() - drawT0;
                     if (probing) probe.drawTook(drawMs);
@@ -5681,6 +5734,11 @@ class Runtime extends EventEmitter {
      * @return {?Target} The target, if found.
      */
     getTargetById (targetId) {
+        return this.getNativeTargetById(targetId);
+    }
+
+    // 多莉会改写 getTargetById。引擎已经保存的 target.id 必须只查原生表，避免碰到同名虚拟 ID。
+    getNativeTargetById (targetId) {
         // 先查缓存：命中要核对 id（外面会直接改 target.id，拦不住）。没命中、核对不上照原来扫一遍
         const hit = this._targetLookup().ids.get(targetId);
         if (hit !== undefined && hit.id === targetId) return hit;

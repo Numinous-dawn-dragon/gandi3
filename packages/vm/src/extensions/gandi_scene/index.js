@@ -2,6 +2,8 @@ const BlockType = require('../../extension-support/block-type');
 const ArgumentType = require('../../extension-support/argument-type');
 const TargetType = require('../../extension-support/target-type');
 const Cast = require('../../util/cast');
+const {nameToken} = require('../../engine/gandi-targets');
+const {sceneClockOf} = require('../../engine/animation/scene-clock');
 const log = require('../../util/log');
 const {expandedValues, expandedSlots} = require('../../extension-support/expandable-blocks');
 
@@ -94,6 +96,7 @@ const DANGER_COLORS = {
  * @type {Array.<Array.<string>>}
  */
 const STRINGS = [
+    ['lang', 'zh', 'en'],
     ['name', '场景', 'Scenes'],
     ['warningTip', '同时跑多个场景、按需卸载都是新能力，行为见文档',
         'Running several scenes at once and unloading them are new; see the docs'],
@@ -134,7 +137,7 @@ const STRINGS = [
         'Reports the scene name, so you can compare it with text'],
     ['isCurrent', '当前场景是 [SCENE]？', 'current scene is [SCENE]?'],
 
-    ['group.params', '切换与参数', 'Switching & parameters'],
+    ['group.params', '参数', 'Parameters'],
     ['whenEnteredFrom', '当从场景 [SCENE] 进入本场景', 'when entering this scene from [SCENE]'],
     ['whenEnteredFrom.tooltip', '只有上一个场景是它时才跑；选「任意场景」就每次进入都跑',
         'Runs only when the previous scene was that one; pick "any scene" to run on every entry'],
@@ -175,7 +178,7 @@ const STRINGS = [
     ['getParamsJSON.tooltip', '老积木：这里没有拆 JSON 的积木，逐个取用「场景参数 [关卡]」',
         'Older block: nothing here can take JSON apart; read the values one by one with "scene parameter"'],
 
-    ['group.message', '场景之间通信', 'Between scenes'],
+    ['group.message', '通信', 'Messages'],
     ['broadcastTo', '向场景 [SCENE] 广播 [MESSAGE]', 'broadcast [MESSAGE] to scene [SCENE]'],
     ['broadcastTo.tooltip', '那边用普通的「当接收到 [消息]」接；它休眠着就先排队，等它下次开始再送到',
         'The ordinary "when I receive" blocks pick it up over there; it queues while that scene is ' +
@@ -198,7 +201,7 @@ const STRINGS = [
         'Use it when a sprite should carry on in another scene; a scene that is not loaded is loaded first. ' +
         'The sprite goes back to its own scene when the project stops'],
 
-    ['group.process', '同时运行多个场景', 'Several scenes at once'],
+    ['group.process', '并行运行', 'Parallel scenes'],
     // 组里的小标题：不带折叠后缀，所以它属于组的内容，不会把组切断。
     ['group.run', '运行与停止', 'Run & stop'],
     ['runScene', '在后台运行场景 [SCENE] [MODE]', 'run scene [SCENE] in the background [MODE]'],
@@ -237,7 +240,7 @@ const STRINGS = [
     ['sceneThreadCount.tooltip', '老积木：调试用的，报的是这个场景里正在跑的脚本条数',
         'Older block: a debugging read-out of how many scripts are running in that scene'],
 
-    ['group.memory', '按需装入与卸载', 'Loading & unloading'],
+    ['group.memory', '资源装卸', 'Loading and unloading'],
     ['group.load', '装入', 'Loading'],
     ['loadSceneThen', '加载场景 [SCENE] 完成后', 'after scene [SCENE] is loaded'],
     ['loadSceneThen.tooltip', '装好之前脚本停在这里，装好了才跑里面那一段；已经装着就直接往下走',
@@ -302,6 +305,16 @@ const STRINGS = [
 
     // ---- 场景画面（角色把别的场景的实时画面当造型穿）----
     ['group.view', '场景画面', 'Scene views'],
+    ['worldRate', '把本场景的世界速度设为 [RATE] %', 'set this scene’s world speed to [RATE] %'],
+    ['freezeWorld', '定格本场景的世界 [SECONDS] 秒', 'freeze this scene’s world for [SECONDS] seconds'],
+    ['shakeWorld', '震动镜头 [SECONDS] 秒 幅度 [AMOUNT]', 'shake camera for [SECONDS] seconds amplitude [AMOUNT]'],
+    ['worldTime', '本场景的 [PROP]', 'this scene’s [PROP]'],
+    ['clock.world', '世界时间（秒）', 'world time (s)'],
+    ['clock.delta', '世界帧时长（秒）', 'world frame duration (s)'],
+    ['clock.real', '实际时间（秒）', 'unscaled time (s)'],
+    ['clock.realDelta', '实际帧时长（秒）', 'unscaled frame duration (s)'],
+    ['clock.rate', '世界速度 %', 'world speed %'],
+    ['clock.remaining', '剩余定格时间（秒）', 'freeze remaining (s)'],
     ['showSceneAsCostume', '把我的造型设为场景 [SCENE] 的画面 [MASK] [INPUT]',
         'show scene [SCENE] as my costume [MASK] [INPUT]'],
     ['showSceneAsCostume.tooltip',
@@ -405,12 +418,43 @@ class GandiSceneBlocks {
         return this.runtime.scenes;
     }
 
+    _clockStage (util) {
+        return util && this.runtime.getStageForTarget && this.runtime.getStageForTarget(util.target);
+    }
+
+    worldRate (args, util) {
+        sceneClockOf(this.runtime).setRate(this._clockStage(util), Cast.toNumber(args.RATE) / 100);
+    }
+
+    freezeWorld (args, util) {
+        sceneClockOf(this.runtime).freeze(this._clockStage(util), Cast.toNumber(args.SECONDS));
+    }
+
+    shakeWorld (args, util) {
+        sceneClockOf(this.runtime).shake(this._clockStage(util), Cast.toNumber(args.AMOUNT), Cast.toNumber(args.SECONDS));
+    }
+
+    worldTime (args, util) {
+        const clock = sceneClockOf(this.runtime);
+        const stage = this._clockStage(util);
+        switch (args.PROP) {
+        case 'delta': return clock.delta(stage);
+        case 'real': return clock.realNow(stage);
+        case 'realDelta': return clock.realDelta(stage);
+        case 'rate': return clock.rate(stage) * 100;
+        case 'remaining': return clock.remaining(stage);
+        default: return clock.now(stage);
+        }
+    }
+
     /**
      * 注册时被调两次，之后每次换语言、换编辑目标都会再跑：
      * 只拼字面量和 t()，动态内容一律放进菜单函数。
      * @returns {object} 扩展与积木的元数据
      */
     getInfo () {
+        const en = this.t('lang') === 'en';
+        const tr = (cn, eng) => en ? eng : cn;
         const sceneArg = {
             SCENE: {
                 type: ArgumentType.STRING,
@@ -460,6 +504,58 @@ class GandiSceneBlocks {
             // 分类头上的警示条。这一段没有被 xmlEscape，别往里写引号。
             warningTipText: this.t('warningTip'),
             docsURI: DOCS_URI,
+            blockVariants: [
+                [
+                    {opcode: 'whenSceneStarts', label: tr('开始', 'starts'),
+                        text: tr('当场景 [VARIANT]', 'when scene [VARIANT]')},
+                    {opcode: 'whenSceneStartsWithParams', label: tr('开始并接收参数', 'starts with inputs'),
+                        text: tr('当场景 [VARIANT] [EXPAND]', 'when scene [VARIANT] [EXPAND]')}
+                ],
+                [
+                    {opcode: 'switchTo', label: tr('切换到', 'switch to'),
+                        text: tr('[VARIANT] 场景 [SCENE]', '[VARIANT] scene [SCENE]')},
+                    {opcode: 'switchToWithParams', label: tr('带参数切换到', 'pass inputs to'),
+                        text: tr('[VARIANT] 场景 [SCENE] [EXPAND]', '[VARIANT] scene [SCENE] [EXPAND]')}
+                ],
+                [
+                    {opcode: 'currentScene', label: tr('当前场景', 'current scene'),
+                        text: '[VARIANT]'},
+                    {opcode: 'previousScene', label: tr('上一个场景', 'previous scene'),
+                        text: '[VARIANT]'},
+                    {opcode: 'entryScene', label: tr('入口场景', 'entry scene'),
+                        text: '[VARIANT]'}
+                ],
+                [
+                    {opcode: 'broadcastTo', label: tr('指定场景', 'one scene'),
+                        text: tr('向 [VARIANT] [SCENE] 广播 [MESSAGE]', 'broadcast [MESSAGE] to [VARIANT] [SCENE]')},
+                    {opcode: 'broadcastAll', label: tr('所有场景', 'all scenes'),
+                        text: tr('向 [VARIANT] 广播 [MESSAGE]', 'broadcast [MESSAGE] to [VARIANT]')}
+                ],
+                [
+                    {opcode: 'runScene', label: tr('单个场景', 'one scene'),
+                        text: tr('在后台运行 [VARIANT] [SCENE] [MODE]', 'run [VARIANT] [SCENE] in background [MODE]')},
+                    {opcode: 'runScenes', label: tr('多个场景', 'multiple scenes'),
+                        text: tr('在后台运行 [VARIANT] [EXPAND]', 'run [VARIANT] [EXPAND] in background'), slots: {SCENE1: 'SCENE'}}
+                ],
+                [
+                    {opcode: 'pauseScene', label: tr('暂停', 'pause'),
+                        text: tr('[VARIANT] 场景 [SCENE]', '[VARIANT] scene [SCENE]')},
+                    {opcode: 'resumeScene', label: tr('继续', 'resume'),
+                        text: tr('[VARIANT] 场景 [SCENE]', '[VARIANT] scene [SCENE]')}
+                ],
+                [
+                    {opcode: 'preload', label: tr('预加载并等待', 'preload and wait'),
+                        text: tr('[VARIANT] 场景 [SCENE]', '[VARIANT] for scene [SCENE]')},
+                    {opcode: 'preloadScenes', label: tr('后台预加载', 'preload in background'),
+                        text: tr('[VARIANT] 场景 [EXPAND]', '[VARIANT] scenes [EXPAND]'), slots: {SCENE1: 'SCENE'}}
+                ],
+                [
+                    {opcode: 'unloadScene', label: tr('单个场景', 'one scene'),
+                        text: tr('卸载 [VARIANT] [SCENE]', 'unload [VARIANT] [SCENE]')},
+                    {opcode: 'unloadScenes', label: tr('多个场景', 'multiple scenes'),
+                        text: tr('卸载 [VARIANT] [EXPAND]', 'unload [VARIANT] [EXPAND]'), slots: {SCENE1: 'SCENE'}}
+                ]
+            ],
             blocks: [
                 {
                     /*
@@ -531,6 +627,7 @@ class GandiSceneBlocks {
                      * 无参数 reporter → 积木栏里自带监视器勾选框。
                      */
                     opcode: 'currentScene',
+                    compile: 'sync',
                     blockType: BlockType.REPORTER,
                     text: this.t('currentScene'),
                     tooltip: this.t('currentScene.tooltip')
@@ -541,6 +638,7 @@ class GandiSceneBlocks {
                      * 的六边形。写「现在是不是第三关」用它，不用再套一个等号。
                      */
                     opcode: 'isCurrent',
+                    compile: {sync: true, returns: 'boolean'},
                     blockType: BlockType.BOOLEAN,
                     text: this.t('isCurrent'),
                     arguments: sceneArg
@@ -581,6 +679,7 @@ class GandiSceneBlocks {
                     blockType: BlockType.COMMAND,
                     text: this.t('switchToWithParams'),
                     tooltip: this.t('switchToWithParams.tooltip'),
+                    layout: {summary: tr('带参数切换场景', 'Switch with inputs'), rows: [{before: 'KEY', repeat: true}]},
                     arguments: {
                         SCENE: sceneArg.SCENE
                     },
@@ -617,6 +716,7 @@ class GandiSceneBlocks {
                 },
                 {
                     opcode: 'getParam',
+                    compile: 'sync',
                     blockType: BlockType.REPORTER,
                     text: this.t('getParam'),
                     tooltip: this.t('getParam.tooltip'),
@@ -626,6 +726,7 @@ class GandiSceneBlocks {
                 },
                 {
                     opcode: 'hasParam',
+                    compile: {sync: true, returns: 'boolean'},
                     blockType: BlockType.BOOLEAN,
                     text: this.t('hasParam'),
                     tooltip: this.t('hasParam.tooltip'),
@@ -811,7 +912,6 @@ class GandiSceneBlocks {
                  * 人用的一块。十一块积木一屏都快装不下，所以组里再分两小节。
                  */
                 `---${this.t('group.process')}|fold-closed`,
-                `---${this.t('group.run')}`,
                 {
                     opcode: 'runScene',
                     blockType: BlockType.COMMAND,
@@ -872,7 +972,6 @@ class GandiSceneBlocks {
                         }
                     }
                 },
-                `---${this.t('group.state')}`,
                 {
                     opcode: 'sceneIsRunning',
                     blockType: BlockType.BOOLEAN,
@@ -912,7 +1011,6 @@ class GandiSceneBlocks {
                 },
                 // 按需装入与卸载：手动管图片和声音的内存占用，大作品才顾得上。
                 `---${this.t('group.memory')}|fold-closed`,
-                `---${this.t('group.load')}`,
                 {
                     /*
                      * C 形，排这一组第一块：三块「装入」里最好用的一块 —— 不用自己
@@ -960,7 +1058,6 @@ class GandiSceneBlocks {
                     tooltip: this.t('isReady.tooltip'),
                     arguments: sceneArg
                 },
-                `---${this.t('group.unload')}`,
                 Object.assign({
                     opcode: 'unloadScene',
                     blockType: BlockType.COMMAND,
@@ -1005,18 +1102,21 @@ class GandiSceneBlocks {
                 },
                 {
                     opcode: 'sceneExists',
+                    compile: {sync: true, returns: 'boolean'},
                     blockType: BlockType.BOOLEAN,
                     text: this.t('sceneExists'),
                     arguments: sceneArg
                 },
                 {
                     opcode: 'previousScene',
+                    compile: 'sync',
                     blockType: BlockType.REPORTER,
                     text: this.t('previousScene'),
                     tooltip: this.t('previousScene.tooltip')
                 },
                 {
                     opcode: 'entryScene',
+                    compile: 'sync',
                     blockType: BlockType.REPORTER,
                     text: this.t('entryScene'),
                     tooltip: this.t('entryScene.tooltip')
@@ -1034,12 +1134,34 @@ class GandiSceneBlocks {
                  * 记账在 runtime.scenes.views（engine/scene-view.js）。舞台不能穿。
                  * MASK / INPUT 菜单的值（none / mask、view / play）上线后不能改。
                  */
+                '---' + tr('时间与镜头', 'Time and camera') + '|fold-closed',
+                {
+                    opcode: 'worldRate', blockType: BlockType.COMMAND, text: this.t('worldRate'),
+                    arguments: {RATE: {type: ArgumentType.NUMBER, defaultValue: 50}}, compile: 'sync'
+                },
+                {
+                    opcode: 'freezeWorld', blockType: BlockType.COMMAND, text: this.t('freezeWorld'),
+                    arguments: {SECONDS: {type: ArgumentType.NUMBER, defaultValue: 0.08}}, compile: 'sync'
+                },
+                {
+                    opcode: 'shakeWorld', blockType: BlockType.COMMAND, text: this.t('shakeWorld'),
+                    arguments: {
+                        SECONDS: {type: ArgumentType.NUMBER, defaultValue: 0.15},
+                        AMOUNT: {type: ArgumentType.NUMBER, defaultValue: 6}
+                    }, compile: 'sync'
+                },
+                {
+                    opcode: 'worldTime', blockType: BlockType.REPORTER, text: this.t('worldTime'),
+                    arguments: {PROP: {type: ArgumentType.STRING, menu: 'clockValues', defaultValue: 'world'}},
+                    disableMonitor: true, compile: {sync: true, returns: 'number'}
+                },
                 `---${this.t('group.view')}|fold-closed`,
                 {
                     opcode: 'showSceneAsCostume',
                     blockType: BlockType.COMMAND,
                     text: this.t('showSceneAsCostume'),
                     tooltip: this.t('showSceneAsCostume.tooltip'),
+                    targetable: true,
                     filter: [TargetType.SPRITE],
                     arguments: {
                         SCENE: sceneArg.SCENE,
@@ -1060,6 +1182,7 @@ class GandiSceneBlocks {
                     blockType: BlockType.COMMAND,
                     text: this.t('setSceneViewInput'),
                     tooltip: this.t('setSceneViewInput.tooltip'),
+                    targetable: true,
                     filter: [TargetType.SPRITE],
                     arguments: {
                         INPUT: {
@@ -1074,6 +1197,7 @@ class GandiSceneBlocks {
                     blockType: BlockType.COMMAND,
                     text: this.t('setSceneViewCamera'),
                     tooltip: this.t('setSceneViewCamera.tooltip'),
+                    targetable: true,
                     filter: [TargetType.SPRITE],
                     arguments: {
                         X: {type: ArgumentType.NUMBER, defaultValue: 0},
@@ -1086,10 +1210,16 @@ class GandiSceneBlocks {
                     blockType: BlockType.COMMAND,
                     text: this.t('restoreCostume'),
                     tooltip: this.t('restoreCostume.tooltip'),
+                    targetable: true,
                     filter: [TargetType.SPRITE]
                 }
             ],
             menus: {
+                clockValues: {
+                    acceptReporters: false,
+                    items: ['world', 'delta', 'real', 'realDelta', 'rate', 'remaining'].map(value =>
+                        ({text: this.t(`clock.${value}`), value}))
+                },
                 scenes: {
                     acceptReporters: true,
                     items: 'getSceneMenuItems'
@@ -1194,7 +1324,7 @@ class GandiSceneBlocks {
         const items = editing && !editing.isStage ? [{text: this.t('menu.myself'), value: MYSELF}] : [];
         pool.forEach(target => {
             if (!target.isOriginal || target.isStage || target === editing || !target.sprite) return;
-            items.push({text: target.getName(), value: target.getName()});
+            items.push({text: target.getName(), value: nameToken(target.getName())});
         });
         return items.length > 0 ? items : [{text: this.t('menu.noSprite'), value: ''}];
     }
@@ -1754,7 +1884,7 @@ class GandiSceneBlocks {
             target = util && util.target;
             if (target && !target.isOriginal) return null;
         } else if (key !== '') {
-            target = this.runtime.getSpriteTargetByName(key) || null;
+            target = this.runtime.resolveGandiTarget(key, util?.target);
         }
         if (!target || target.isStage || !target.isOriginal) return null;
         return target;
@@ -1781,7 +1911,7 @@ class GandiSceneBlocks {
                 this.scenes.moveSpriteByScript(target.id, scene.id);
                 return;
             }
-            pending = {done: false, ok: false, targetId: target.id, sceneId: scene.id};
+            pending = {done: false, ok: false, target, sceneId: scene.id};
             frame.gandiSceneMove = pending;
             Promise.resolve(this.scenes.loadScene(scene.id)).then(loaded => {
                 pending.ok = loaded !== false;
@@ -1799,7 +1929,10 @@ class GandiSceneBlocks {
             return;
         }
         frame.gandiSceneMove = null;
-        if (pending.ok && this.scenes) this.scenes.moveSpriteByScript(pending.targetId, pending.sceneId);
+        // 装载期间角色可能已删除、改 ID 或退出分组。重查选择器，也核对是不是原来那一个对象。
+        if (pending.ok && this.scenes && this._spriteFromMenu(args.SPRITE, util) === pending.target) {
+            this.scenes.moveSpriteByScript(pending.target.id, pending.sceneId);
+        }
     }
 
     // ------------------------------------------------------------------

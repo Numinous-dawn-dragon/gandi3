@@ -516,7 +516,11 @@ export function installPhysicsEditor(getController) {
                 redrawWorld
             );
             // 光照扩展后装上：登记完成之后再看（事件发出来时它可能还没挂到运行时上）
-            const onExtension = () => setTimeout(redrawWorld, 0);
+            let redrawTimer;
+            const onExtension = () => {
+                clearTimeout(redrawTimer);
+                redrawTimer = setTimeout(redrawWorld, 0);
+            };
             runtime?.on?.('EXTENSION_ADDED', onExtension);
 
             ctx.registerDebugRow({
@@ -544,6 +548,7 @@ export function installPhysicsEditor(getController) {
 
             // 卸载时：登记的那些宿主自己会撤，这两处订阅要自己摘
             return () => {
+                clearTimeout(redrawTimer);
                 offScene?.();
                 runtime?.off?.('EXTENSION_ADDED', onExtension);
             };

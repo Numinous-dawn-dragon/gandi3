@@ -55,7 +55,7 @@ export class PhysicsDebug {
     }
     inspect() {
         return {
-            stageAvailable: !!this.controller.runtime.renderer?._gl?.createVertexArray,
+            stageAvailable: Boolean(this.controller.runtime.renderer),
             worlds: [...this.controller.worlds.values()].map(w => ({world: w.id, ...this.options(w)})),
             frames: this.stage.frames,
             error: this.stage.error,

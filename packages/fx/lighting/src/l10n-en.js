@@ -8,6 +8,30 @@
  * 灯的预设、画面风格的名字也在这里（下拉里要显示）。
  */
 export const EN = {
+    '设置受光表面': 'Set lighting surface',
+    '常用': 'Common',
+    '灯与材质': 'Lights and materials',
+    '立即切换': 'switch now',
+    '画面 [VARIANT] 为 [STYLE]': 'look [VARIANT] to [STYLE]',
+    '渐变': 'fade',
+    '画面 [VARIANT] [SECONDS] 秒到 [STYLE]': 'look [VARIANT] over [SECONDS] s to [STYLE]',
+    '设为': 'set to',
+    '[NAME] 的 [PROP] [VARIANT] [VALUE]': '[NAME] [PROP] [VARIANT] [VALUE]',
+    '增加': 'change by',
+    '渐变到': 'fade to',
+    '在 [SECONDS] 秒内将 [NAME] 的 [PROP] [VARIANT] [VALUE]': 'in [SECONDS] s [NAME] [PROP] [VARIANT] [VALUE]',
+    '设置颜色': 'set color',
+    '[NAME] [VARIANT] [COLOR]': '[NAME] [VARIANT] [COLOR]',
+    '[VARIANT] [PROP] 为 [COLOR]': '[VARIANT] [PROP] to [COLOR]',
+    '渐变颜色': 'fade color',
+    '[VARIANT] [SECONDS] 秒内 [PROP] 变为 [COLOR]': '[VARIANT] over [SECONDS] s [PROP] to [COLOR]',
+    '画面的 [PROP] [VARIANT] [VALUE]': 'picture [PROP] [VARIANT] [VALUE]',
+    '在 [SECONDS] 秒内将画面的 [PROP] [VARIANT] [VALUE]': 'in [SECONDS] s picture [PROP] [VARIANT] [VALUE]',
+    '我的 [PROP] [VARIANT] [VALUE]': 'my [PROP] [VARIANT] [VALUE]',
+    '在 [SECONDS] 秒内将我的 [PROP] [VARIANT] [VALUE]': 'in [SECONDS] s my [PROP] [VARIANT] [VALUE]',
+    '拖出触发事件时的实际亮度。': 'Drag out the brightness at the moment this event triggered.',
+    '当我这里的亮度 [OP] [VALUE] [EXPAND]': 'when brightness here [OP] [VALUE] [EXPAND]',
+    '角色': 'Sprite',
     '打开装配编辑器': 'Open the rig editor',
 
     /* 分节 */
@@ -62,6 +86,11 @@ export const EN = {
     '在 [SECONDS] 秒内把我的 [PROP] 变为 [VALUE]': 'in [SECONDS] secs fade my [PROP] to [VALUE]',
     '我的 [PROP]': 'my [PROP]',
     '把我的挡光设为 [CAST]': 'set how I block light to [CAST]',
+    '把 [TARGET] 的表面设为 [MODE] [EXPAND]': 'set [TARGET] surface to [MODE] [EXPAND]',
+    '自己': 'myself',
+    '平面受光': 'flat',
+    '只用法线贴图': 'normal map only',
+    '自动浮雕': 'automatic bevel',
     '当我这里的亮度 [OP] [VALUE]': 'when brightness here [OP] [VALUE]',
 
     /* 下拉 */
@@ -101,6 +130,8 @@ export const EN = {
     '对比度': 'contrast',
     '色温': 'warmth',
     '立体感': 'relief',
+    '自动浮雕宽度': 'automatic bevel width',
+    '边缘高光': 'edge highlights',
     '天光强度': 'sky intensity',
     '日月光影子柔和': 'sun shadow softness',
     '自发光': 'emission',

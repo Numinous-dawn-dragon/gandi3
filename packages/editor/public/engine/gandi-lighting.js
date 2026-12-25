@@ -1,4 +1,4 @@
-globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
+globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-25T10:37:34.718Z';
 (() => {
   // core/src/l10n.js
   function uiText(text2, params) {
@@ -60,16 +60,34 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
   }
 
   // lighting/src/assets/icon.svg.js
-  var icon_namespaceObject = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDQwIDQwIj48dGl0bGU+bGlnaHRpbmctaWNvbjwvdGl0bGU+PHBhdGggZD0iTTIwIDVhMTIgMTIgMCAwIDEgNy4zMDAgMjEuNTAwYy0xLjQwMCAxLjEwMC0yIDIuMzAwLTIuMjAwIDMuNTAwaC0xMC4yMDBjLS4yLTEuMjAwLS44LTIuNDAwLTIuMjAwLTMuNTAwQTEyIDEyIDAgMCAxIDIwIDVaTTE1LjUwMCAzNUgyNC41MDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRDI0RCIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4=";
+  var icon_namespaceObject = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDQwIDQwIj48cGF0aCBkPSJNMTIuNTAwIDE5aDE1TDM2IDM1SDR6IiBmaWxsPSIjRkZDOTREIiBvcGFjaXR5PSIuNSIvPjxwYXRoIGQ9Ik0yMCA0djQiIHN0cm9rZT0iI0ZGQjUyRSIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNOCAxOUM4IDEyIDEzIDcuNTAwIDIwIDcuNTAwUzMyIDEyIDMyIDE5WiIgZmlsbD0iI0ZGQjUyRSIgc3Ryb2tlPSIjRkZCNTJFIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48cGF0aCBkPSJNMTUuNTAwIDIwYTQuNTAwIDQuNTAwIDAgMCAwIDkgMHoiIGZpbGw9IiNGRkYzQzQiLz48L3N2Zz4=";
 
   // lighting/src/assets/cover.svg.js
-  var cover_namespaceObject = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iMzcyIiB2aWV3Qm94PSIwIDAgNjAwIDM3MiI+PGRlZnM+PGZpbHRlciBpZD0iZzEwIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ii0xMDAiIHk9Ii0xMDAiIHdpZHRoPSI4MDAiIGhlaWdodD0iNTcyIj48ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSIxMCIvPjwvZmlsdGVyPjxmaWx0ZXIgaWQ9Imc0IiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ii0xMDAiIHk9Ii0xMDAiIHdpZHRoPSI4MDAiIGhlaWdodD0iNTcyIj48ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSI0Ii8+PC9maWx0ZXI+PC9kZWZzPjxyZWN0IHdpZHRoPSI2MDAiIGhlaWdodD0iMzcyIiBmaWxsPSIjMEEwQzJBIi8+PGcgc3Ryb2tlPSIjRkZEMjREIiBzdHJva2Utb3BhY2l0eT0iLjEiPjxwYXRoIGQ9Ik0wIDBWMzcyIi8+PHBhdGggZD0iTTQwIDBWMzcyIi8+PHBhdGggZD0iTTgwIDBWMzcyIi8+PHBhdGggZD0iTTEyMCAwVjM3MiIvPjxwYXRoIGQ9Ik0xNjAgMFYzNzIiLz48cGF0aCBkPSJNMjAwIDBWMzcyIi8+PHBhdGggZD0iTTI0MCAwVjM3MiIvPjxwYXRoIGQ9Ik0yODAgMFYzNzIiLz48cGF0aCBkPSJNMzIwIDBWMzcyIi8+PHBhdGggZD0iTTM2MCAwVjM3MiIvPjxwYXRoIGQ9Ik00MDAgMFYzNzIiLz48cGF0aCBkPSJNNDQwIDBWMzcyIi8+PHBhdGggZD0iTTQ4MCAwVjM3MiIvPjxwYXRoIGQ9Ik01MjAgMFYzNzIiLz48cGF0aCBkPSJNNTYwIDBWMzcyIi8+PHBhdGggZD0iTTYwMCAwVjM3MiIvPjxwYXRoIGQ9Ik0wIDEySDYwMCIvPjxwYXRoIGQ9Ik0wIDUySDYwMCIvPjxwYXRoIGQ9Ik0wIDkySDYwMCIvPjxwYXRoIGQ9Ik0wIDEzMkg2MDAiLz48cGF0aCBkPSJNMCAxNzJINjAwIi8+PHBhdGggZD0iTTAgMjEySDYwMCIvPjxwYXRoIGQ9Ik0wIDI1Mkg2MDAiLz48cGF0aCBkPSJNMCAyOTJINjAwIi8+PHBhdGggZD0iTTAgMzMySDYwMCIvPjwvZz48ZyBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0zMDAgNzBhODQgODQgMCAwIDEgNTEgMTUxYy0xMCA4LTE0IDE4LTE2IDI5aC03MGMtMi0xMS02LTIxLTE2LTI5QTg0IDg0IDAgMCAxIDMwMCA3MFpNMjcwIDI4MEgzMzBNMjgwIDMwNEgzMjAiIHN0cm9rZT0iI0ZGRDI0RCIgc3Ryb2tlLXdpZHRoPSIxMiIgb3BhY2l0eT0iLjciIGZpbHRlcj0idXJsKCNnMTApIi8+PHBhdGggZD0iTTMwMCA3MGE4NCA4NCAwIDAgMSA1MSAxNTFjLTEwIDgtMTQgMTgtMTYgMjloLTcwYy0yLTExLTYtMjEtMTYtMjlBODQgODQgMCAwIDEgMzAwIDcwWk0yNzAgMjgwSDMzME0yODAgMzA0SDMyMCIgc3Ryb2tlPSIjRkZEMjREIiBzdHJva2Utd2lkdGg9IjYiIGZpbHRlcj0idXJsKCNnNCkiLz48cGF0aCBkPSJNMzAwIDcwYTg0IDg0IDAgMCAxIDUxIDE1MWMtMTAgOC0xNCAxOC0xNiAyOWgtNzBjLTItMTEtNi0yMS0xNi0yOUE4NCA4NCAwIDAgMSAzMDAgNzBaTTI3MCAyODBIMzMwTTI4MCAzMDRIMzIwIiBzdHJva2U9IiNGRkYiIHN0cm9rZS13aWR0aD0iMi4zIi8+PC9nPjxnIGZpbGw9Im5vbmUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTI3MiAxODZxMTQtMjYgMjggMHQyOCAwTTMwMCAxODZWMjUwIiBzdHJva2U9IiNGRkIzNDciIHN0cm9rZS13aWR0aD0iMTAiIG9wYWNpdHk9Ii43IiBmaWx0ZXI9InVybCgjZzEwKSIvPjxwYXRoIGQ9Ik0yNzIgMTg2cTE0LTI2IDI4IDB0MjggME0zMDAgMTg2VjI1MCIgc3Ryb2tlPSIjRkZCMzQ3IiBzdHJva2Utd2lkdGg9IjQiIGZpbHRlcj0idXJsKCNnNCkiLz48cGF0aCBkPSJNMjcyIDE4NnExNC0yNiAyOCAwdDI4IDBNMzAwIDE4NlYyNTAiIHN0cm9rZT0iI0ZGRiIgc3Ryb2tlLXdpZHRoPSIxLjYiLz48L2c+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNMTk5IDExN0wxNzQgMTA4TTIzOCA2NkwyMjMgNDRNMzAwIDQ2TDMwMCAyME0zNjIgNjZMMzc3IDQ0TTQwMSAxMTdMNDI2IDEwOCIgc3Ryb2tlPSIjRkZEMjREIiBzdHJva2Utd2lkdGg9IjEyIiBvcGFjaXR5PSIuNyIgZmlsdGVyPSJ1cmwoI2cxMCkiLz48cGF0aCBkPSJNMTk5IDExN0wxNzQgMTA4TTIzOCA2NkwyMjMgNDRNMzAwIDQ2TDMwMCAyME0zNjIgNjZMMzc3IDQ0TTQwMSAxMTdMNDI2IDEwOCIgc3Ryb2tlPSIjRkZEMjREIiBzdHJva2Utd2lkdGg9IjYiIGZpbHRlcj0idXJsKCNnNCkiLz48cGF0aCBkPSJNMTk5IDExN0wxNzQgMTA4TTIzOCA2NkwyMjMgNDRNMzAwIDQ2TDMwMCAyME0zNjIgNjZMMzc3IDQ0TTQwMSAxMTdMNDI2IDEwOCIgc3Ryb2tlPSIjRkZGIiBzdHJva2Utd2lkdGg9IjIuMyIvPjwvZz48L3N2Zz4=";
+  var cover_namespaceObject = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iMzcyIiB2aWV3Qm94PSIwIDAgNjAwIDM3MiI+CiAgPHRpdGxlPmxpZ2h0aW5nLWNvdmVyPC90aXRsZT4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNUY2Q0VCIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzFFMjI2MyIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYmVhbSIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRkUzOEEiIHN0b3Atb3BhY2l0eT0iLjg1Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGRTM4QSIgc3RvcC1vcGFjaXR5PSIuMTYiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InNoYWRlIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMCI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGRkZGRiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNCQ0M1RkEiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8cmFkaWFsR3JhZGllbnQgaWQ9ImJhbGwiIGN4PSIuMzIiIGN5PSIuMjUiIHI9Ii44NSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGQzJCQiIvPgogICAgICA8c3RvcCBvZmZzZXQ9Ii40NSIgc3RvcC1jb2xvcj0iI0ZGN0E3NiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNBNjMyNjMiLz4KICAgIDwvcmFkaWFsR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxyZWN0IHdpZHRoPSI2MDAiIGhlaWdodD0iMzcyIiBmaWxsPSJ1cmwoI2JnKSIvPgogIDxjaXJjbGUgY3g9IjUwMCIgY3k9IjYwIiByPSIxNzAiIGZpbGw9IiNGRkZGRkYiIG9wYWNpdHk9Ii4wNyIvPgogIDxjaXJjbGUgY3g9IjkwIiBjeT0iMzQwIiByPSIxNDAiIGZpbGw9IiMwMDAwMDAiIG9wYWNpdHk9Ii4xIi8+CiAgPGVsbGlwc2UgY3g9IjMwMCIgY3k9IjI4OCIgcng9IjE3OCIgcnk9IjMyIiBmaWxsPSIjRkZFMzhBIiBvcGFjaXR5PSIuMyIvPgogIDxwYXRoIGQ9Ik0yNDYgMTE2SDM1NEw0NzggMjg4QTE3OCAzMiAwIDAgMSAxMjIgMjg4WiIgZmlsbD0idXJsKCNiZWFtKSIvPgogIDxwYXRoIGQ9Ik0yMDYgMjY4TDI1MCAyOTBMMTc2IDMwNkwxMjggMjg4WiIgZmlsbD0iIzFFMjI2MyIgb3BhY2l0eT0iLjQyIi8+CiAgPGVsbGlwc2UgY3g9IjQwNiIgY3k9IjI5MSIgcng9IjQ2IiByeT0iMTAiIGZpbGw9IiMxRTIyNjMiIG9wYWNpdHk9Ii40MiIvPgogIDxwYXRoIGQ9Ik0yNTAgMTkwTDI5NCAyMTFMMjUwIDIzMkwyMDYgMjExWiIgZmlsbD0iI0ZGRjRDRiIvPgogIDxwYXRoIGQ9Ik0yMDYgMjExTDI1MCAyMzJWMjkwTDIwNiAyNjhaIiBmaWxsPSIjQzk2ODNGIi8+CiAgPHBhdGggZD0iTTI5NCAyMTFMMjUwIDIzMlYyOTBMMjk0IDI2OFoiIGZpbGw9IiNGRkIyNEEiLz4KICA8Y2lyY2xlIGN4PSIzNjAiIGN5PSIyNjAiIHI9IjMyIiBmaWxsPSJ1cmwoI2JhbGwpIi8+CiAgPHBhdGggZD0iTTMwMCAwVjUyIiBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iNiIvPgogIDxjaXJjbGUgY3g9IjMwMCIgY3k9IjExOCIgcj0iMjAiIGZpbGw9IiNGRkY2RDYiLz4KICA8cmVjdCB4PSIyODQiIHk9IjQ0IiB3aWR0aD0iMzIiIGhlaWdodD0iMjIiIHJ4PSI4IiBmaWxsPSIjOEU5OUYyIi8+CiAgPHBhdGggZD0iTTIzMiAxMThDMjMyIDgyIDI2MiA1OCAzMDAgNThTMzY4IDgyIDM2OCAxMThaIiBmaWxsPSJ1cmwoI3NoYWRlKSIgc3Ryb2tlPSJ1cmwoI3NoYWRlKSIgc3Ryb2tlLXdpZHRoPSI2IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnPgo=";
 
   // lighting/src/constants.js
   var EXTENSION_ID = "gandiLighting";
   var EXTENSION_NAME = "Gandi \u5149\u7167";
   var ICON_DATA_URI = icon_namespaceObject;
   var COVER_DATA_URI = cover_namespaceObject;
+
+  // core/src/block-palette.js
+  var variantFor = (t) => (opcode, label, text2, slots) => ({
+    opcode,
+    label: t(label),
+    text: t(text2),
+    ...slots && { slots }
+  });
+  var eventOutputs = (names, tooltip) => ({
+    tooltip,
+    expandable: {
+      slot: [{ name: "PARAM", type: "ccw_hat_parameter", defaultValue: names }],
+      min: 0,
+      start: 0,
+      max: names.length,
+      between: " "
+    }
+  });
 
   // core/src/shader-check.js
   var SHADER_LIMIT = 8192;
@@ -519,6 +537,45 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
   };
   var rgbToHex = (rgb) => `#${rgb.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("")}`;
+
+  // core/src/targets.js
+  var explicitTarget = (runtime, value) => (runtime.gandiTargetKind?.(value) ?? "auto") !== "auto";
+  var literalResource = (value) => typeof value === "string" && value.startsWith("resource:");
+  var resourceValue = (runtime, name) => explicitTarget(runtime, name) || literalResource(name) ? "resource:" + name : name;
+  var resourceName = (value) => literalResource(value) ? value.slice("resource:".length) : value;
+  var singleTarget = (runtime, value, self) => {
+    if (value == null || value === "") return null;
+    if (runtime.resolveGandiTarget) return runtime.resolveGandiTarget(value, self);
+    return runtime.getSpriteTargetByName?.(String(value)) ?? null;
+  };
+  var selectedTargets = (runtime, value, self) => {
+    if (value == null || value === "") return [];
+    if (runtime.resolveGandiTargets) return runtime.resolveGandiTargets(value, self);
+    const target = singleTarget(runtime, value, self);
+    return target ? [target] : [];
+  };
+  function markActorBlocks(blocks, byOwner) {
+    for (const block of blocks) {
+      if (!block.opcode || block.blockType === "hat" || block.arguments?.TARGET) continue;
+      if (block.filter?.includes("sprite") || byOwner(block)) block.targetable = true;
+    }
+  }
+  var reservedNames = /* @__PURE__ */ new Set(["_all_", "_any_", "_myself_", "_original_", "_mouse_", "_world_", "\u4E16\u754C", "\u4EFB\u610F\u7269\u4F53", "\u4EFB\u610F\u6DB2\u4F53"]);
+  function appendSprites(runtime, list, label, include) {
+    const values = new Set(list.map((item) => item.value));
+    const targets = runtime.scenes?.editingPanelTargets?.() ?? runtime.targets ?? [];
+    for (const target of targets) {
+      if (target.isStage || target.isOriginal === false) continue;
+      const name = target.getName?.() ?? target.sprite?.name;
+      if (!name) continue;
+      const escape = runtime.gandiTargetKind && (label || reservedNames.has(name) || explicitTarget(runtime, name));
+      const value = escape ? "name:" + name : name;
+      if (values.has(value) || include && !include(target)) continue;
+      list.push({ text: label ? label + " \xB7 " + name : name, value });
+      values.add(value);
+    }
+    return list;
+  }
 
   // lighting/src/styles.js
   var STYLE_KEYS = Object.freeze([
@@ -1110,6 +1167,12 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     // 自发光 %：黑暗里也亮，超过 100 会泛光
     relief: 100,
     // 立体感 %：边缘被侧光照亮 / 背光变暗的程度；有法线贴图时就是贴图的强度
+    surface: "auto",
+    // auto 旧行为 | flat 平面 | normal 只用法线贴图 | bevel 只用自动浮雕
+    bevel: -1,
+    // -1 继承场景，0 禁用自动浮雕
+    specular: -1,
+    // -1 继承场景，0 哑光
     normalMap: "",
     // 法线贴图（data URL，以后可以是资源引用）。一般写在某一张造型那一层
     normalFlipY: false,
@@ -1156,6 +1219,10 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     warmth: 0,
     film: false,
     relief: 100,
+    bevel: 5,
+    // 自动浮雕的采样距离（舞台单位），0 关闭，保留手绘法线
+    specular: 35,
+    // 边缘高光强度 %
     quality: "balanced",
     // performance | balanced | quality
     lights: Object.freeze([]),
@@ -1246,13 +1313,14 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
       // 隐藏的角色不画，材质留着不碍事；拆了再建反而要重交一遍法线贴图
       hiddenPolicy: "keep",
       apply(target, d, at, { changed }) {
-        const key = `${d.receive}|${d.relief}|${d.emission}|${d.receiveLights}|${d.cast}|${d.shape}|${d.lift}|${d.height}|${d.stand}|${d.shadow}|${d.normalFlipY}|${target.drawableID}|${target.currentCostume}|${storeVersionOf(target)}|${String(d.normalMap || "").length}`;
+        const key = `${d.receive}|${d.relief}|${d.emission}|${d.receiveLights}|${d.cast}|${d.shape}|${d.lift}|${d.height}|${d.surface}|${d.bevel}|${d.specular}|${d.stand}|${d.shadow}|${d.normalFlipY}|${target.drawableID}|${target.currentCostume}|${storeVersionOf(target)}|${String(d.normalMap || "").length}`;
         const canvas = canvasOf(target);
         const last = applied.get(target);
-        if (!changed && last && last.key === key && last.canvas === canvas) {
+        const layers = target.tilemapState?.entries;
+        if (!changed && last && last.key === key && last.canvas === canvas && last.layers === layers && last.surfaces === d.layerSurfaces) {
           return;
         }
-        applied.set(target, { key, canvas });
+        applied.set(target, { key, canvas, layers, surfaces: d.layerSurfaces });
         lighting.setMaterial(target, d);
       },
       remove(target) {
@@ -2280,7 +2348,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
   var createClock = (runtime) => {
     const times = /* @__PURE__ */ new WeakMap();
     const bare = { t: 0, dt: 0, at: 0 };
-    let last = 0;
+    let last = null;
     let step = 0;
     const entry = (stage) => {
       if (!stage) {
@@ -2294,8 +2362,12 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
       return e;
     };
     const advance = (e, d) => {
-      e.dt = d;
-      e.t += d;
+      e.realDt = d;
+      e.real = (e.real || 0) + d;
+      const held = Math.min(d, e.hold || 0);
+      e.hold = Math.max(0, (e.hold || 0) - held);
+      e.dt = Math.min(MAX_STEP, d - held) * (e.rate === void 0 ? 1 : e.rate);
+      e.t += e.dt;
       e.at = step;
     };
     const deltaOf = (e) => e.at === step ? e.dt : 0;
@@ -2303,7 +2375,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     const stageOf = (target) => (target && runtime.getStageForTarget?.(target)) ?? runtime.getTargetForStage?.() ?? null;
     const tick = () => {
       const now = performance.now();
-      const dt = last ? Math.min((now - last) / 1e3, MAX_STEP) : 0;
+      const dt = last === null ? 0 : Math.max(0, (now - last) / 1e3);
       last = now;
       step++;
       advance(bare, dt);
@@ -2335,8 +2407,64 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
         }
       }
     };
+    const shake = () => {
+      const renderer = runtime.renderer;
+      if (!renderer || !renderer.updateWorldShake) return;
+      const e = entry(foreground());
+      const t = (e.real || 0) - e.start;
+      if (t >= 0 && t < e.duration) {
+        const a = e.amplitude * Math.pow(1 - t / e.duration, 2);
+        renderer.updateWorldShake(a * Math.cos(t * 79), a * Math.sin(t * 103));
+      } else if (renderer._worldShake) {
+        renderer.updateWorldShake(0, 0);
+      }
+    };
+    const controls = /* @__PURE__ */ new Set();
+    const control = (stage) => {
+      const e = entry(stage || foreground());
+      controls.add(e);
+      return e;
+    };
+    const reset = () => {
+      for (const e of controls) {
+        e.hold = 0;
+        e.rate = 1;
+        e.duration = 0;
+      }
+      controls.clear();
+      shake();
+    };
+    const pause = () => {
+      last = null;
+    };
     runtime.on("BEFORE_EXECUTE", tick);
+    runtime.on("AFTER_EXECUTE", shake);
+    runtime.on("PROJECT_STOP_ALL", reset);
+    runtime.on("PROJECT_RUN_PAUSE", pause);
     const clock = {
+      realNow: (stage) => entry(stage || foreground()).real || 0,
+      realDelta: (stage) => {
+        const e = entry(stage || foreground());
+        return e.at === step ? e.realDt || 0 : 0;
+      },
+      rate: (stage) => {
+        const e = entry(stage || foreground());
+        return e.rate === void 0 ? 1 : e.rate;
+      },
+      remaining: (stage) => entry(stage || foreground()).hold || 0,
+      setRate: (stage, rate) => {
+        control(stage).rate = Math.max(0, Math.min(4, Number.isFinite(rate) ? rate : 1));
+      },
+      freeze: (stage, seconds) => {
+        const e = control(stage);
+        e.hold = seconds > 0 ? Math.max(e.hold || 0, Math.min(60, seconds)) : 0;
+      },
+      shake: (stage, amplitude, seconds) => {
+        const e = control(stage);
+        e.start = e.real || 0;
+        e.amplitude = Math.min(1e3, Math.max(0, Number(amplitude) || 0));
+        e.duration = Math.min(60, Math.max(0, Number(seconds) || 0));
+      },
       /** 这个场景的引擎时间（秒）。不给舞台就是前台的。 */
       now: (stage) => entry(stage ?? foreground()).t,
       /** 这个场景这一步走了多少秒（暂停时是 0）。 */
@@ -2351,6 +2479,10 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
       /** 整个 runtime 不要了才调：别家也在读同一个，扩展自己卸载时不要调。 */
       dispose() {
         runtime.off("BEFORE_EXECUTE", tick);
+        runtime.off("AFTER_EXECUTE", shake);
+        runtime.off("PROJECT_STOP_ALL", reset);
+        runtime.off("PROJECT_RUN_PAUSE", pause);
+        reset();
         if (runtime[KEY] === clock) {
           delete runtime[KEY];
         }
@@ -2395,6 +2527,8 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     contrast: [0, 400],
     warmth: [-100, 100],
     relief: [0, 400],
+    bevel: [0, 64],
+    specular: [0, 400],
     sunShadowSoftness: [10, 1500]
   };
   var MATERIAL_RANGES = {
@@ -2403,7 +2537,9 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     receiveLights: [0, 100],
     relief: [0, 400],
     lift: [0, 5e3],
-    height: [0, 5e3]
+    height: [0, 5e3],
+    bevel: [-1, 64],
+    specular: [-1, 400]
   };
   var ANGLE_KEYS = /* @__PURE__ */ new Set(["direction", "sunDirection"]);
   var FILM_TIMER = "\0film";
@@ -3044,12 +3180,18 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
         return;
       }
       const groups = d && groupWeights(d.lightGroups);
+      const surface = (data) => ({
+        receive: num3(data.receive, 100) / 100,
+        relief: num3(data.relief, 100) / 100,
+        emission: num3(data.emission, 0) / 100,
+        local: num3(data.receiveLights, 100) / 100,
+        surface: data.surface,
+        bevel: num3(data.bevel, -1),
+        specular: num3(data.specular, -1) < 0 ? -1 : num3(data.specular, 0) / 100
+      });
       const params = d ? {
         groups: groups.size ? [...groups].sort(([a], [b]) => a < b ? -1 : 1) : null,
-        receive: num3(d.receive, 100) / 100,
-        relief: num3(d.relief, 100) / 100,
-        emission: num3(d.emission, 0) / 100,
-        local: num3(d.receiveLights, 100) / 100,
+        ...surface(d),
         shadow: d.shadow,
         back,
         upright,
@@ -3057,7 +3199,15 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
         normal: 1,
         flipY: Boolean(d.normalFlipY)
       } : null;
-      p.setDrawable(target.drawableID, params);
+      const entries = target.tilemapState?.entries;
+      if (entries?.length) {
+        for (const entry of entries) {
+          const override = d && Array.isArray(d.layerSurfaces) && d.layerSurfaces.find((pair) => pair[0] === entry.layer.id);
+          p.setDrawable(entry.drawableID, override ? { ...params, ...surface({ ...d, ...override[1] }) } : params);
+        }
+      } else {
+        p.setDrawable(target.drawableID, params);
+      }
       const canvas = canvasOf(target);
       if (Number.isInteger(canvas)) {
         p.setDrawable(canvas, params && {
@@ -3249,6 +3399,8 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
         warmth: num3(s.warmth, 0) / 100,
         tonemap: s.film ? "film" : "keep",
         relief: num3(s.relief, 100) / 100,
+        bevel: num3(s.bevel, 5),
+        specular: num3(s.specular, 35) / 100,
         resolution: QUALITY[s.quality] ?? 0.5,
         // 存档里俯视叫 topdown（和物理的走法同一个词），渲染器管线里叫 top
         view: view === "topdown" ? "top" : view
@@ -3291,10 +3443,13 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
       const next = shaderFileChanged(this.runtime, d.shaderFile, holder);
       if (next !== null) {
         const code = this.checkLightShader(next);
+        holder.problem = this.shaderProblem;
         if (code !== null) holder.code = code;
       }
-      this.lastShaderCode = holder.code;
       return holder.code;
+    }
+    shaderFileProblem(d) {
+      return d.shaderFile && this._shaderFiles?.get(d.shaderFile)?.problem || "";
     }
     collectLights(stage, s = this.scene(stage)) {
       const st = this.stateOf(stage);
@@ -3312,7 +3467,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
           softness: num3(s.sunShadowSoftness, 100) / 50
         });
       }
-      const add = (d, x, y, size, direction, seed2, owner, gain) => {
+      const add = (d, x, y, size, direction, seed2, target, gain) => {
         out.push({
           type: d.type === "spot" ? "spot" : "point",
           group: String(d.lightGroup || "").trim(),
@@ -3332,7 +3487,9 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
           sourceRadius: num3(d.shadowSoftness, 100) / 10 * size,
           shader: this.lightShaderOf(d),
           shaderParams: d.shaderParams || null,
-          owner
+          owner: target && target.id,
+          // 挂在谁身上：镜头斜着看时灯跟着它站起来
+          drawable: target ? target.drawableID : null
         });
       };
       const gainOf = (on, t0) => {
@@ -3365,7 +3522,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
           size,
           data.type === "spot" ? spotDirection(target, data) : 90,
           target.id.charCodeAt(target.id.length - 1) % 7,
-          target.id,
+          target,
           gain
         );
       }
@@ -3466,6 +3623,8 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
         scene.warmth,
         scene.tonemap,
         scene.relief,
+        scene.bevel,
+        scene.specular,
         scene.resolution,
         scene.view
       ];
@@ -3766,6 +3925,30 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
 
   // lighting/src/l10n-en.js
   var EN = {
+    "\u8BBE\u7F6E\u53D7\u5149\u8868\u9762": "Set lighting surface",
+    "\u5E38\u7528": "Common",
+    "\u706F\u4E0E\u6750\u8D28": "Lights and materials",
+    "\u7ACB\u5373\u5207\u6362": "switch now",
+    "\u753B\u9762 [VARIANT] \u4E3A [STYLE]": "look [VARIANT] to [STYLE]",
+    "\u6E10\u53D8": "fade",
+    "\u753B\u9762 [VARIANT] [SECONDS] \u79D2\u5230 [STYLE]": "look [VARIANT] over [SECONDS] s to [STYLE]",
+    "\u8BBE\u4E3A": "set to",
+    "[NAME] \u7684 [PROP] [VARIANT] [VALUE]": "[NAME] [PROP] [VARIANT] [VALUE]",
+    "\u589E\u52A0": "change by",
+    "\u6E10\u53D8\u5230": "fade to",
+    "\u5728 [SECONDS] \u79D2\u5185\u5C06 [NAME] \u7684 [PROP] [VARIANT] [VALUE]": "in [SECONDS] s [NAME] [PROP] [VARIANT] [VALUE]",
+    "\u8BBE\u7F6E\u989C\u8272": "set color",
+    "[NAME] [VARIANT] [COLOR]": "[NAME] [VARIANT] [COLOR]",
+    "[VARIANT] [PROP] \u4E3A [COLOR]": "[VARIANT] [PROP] to [COLOR]",
+    "\u6E10\u53D8\u989C\u8272": "fade color",
+    "[VARIANT] [SECONDS] \u79D2\u5185 [PROP] \u53D8\u4E3A [COLOR]": "[VARIANT] over [SECONDS] s [PROP] to [COLOR]",
+    "\u753B\u9762\u7684 [PROP] [VARIANT] [VALUE]": "picture [PROP] [VARIANT] [VALUE]",
+    "\u5728 [SECONDS] \u79D2\u5185\u5C06\u753B\u9762\u7684 [PROP] [VARIANT] [VALUE]": "in [SECONDS] s picture [PROP] [VARIANT] [VALUE]",
+    "\u6211\u7684 [PROP] [VARIANT] [VALUE]": "my [PROP] [VARIANT] [VALUE]",
+    "\u5728 [SECONDS] \u79D2\u5185\u5C06\u6211\u7684 [PROP] [VARIANT] [VALUE]": "in [SECONDS] s my [PROP] [VARIANT] [VALUE]",
+    "\u62D6\u51FA\u89E6\u53D1\u4E8B\u4EF6\u65F6\u7684\u5B9E\u9645\u4EAE\u5EA6\u3002": "Drag out the brightness at the moment this event triggered.",
+    "\u5F53\u6211\u8FD9\u91CC\u7684\u4EAE\u5EA6 [OP] [VALUE] [EXPAND]": "when brightness here [OP] [VALUE] [EXPAND]",
+    "\u89D2\u8272": "Sprite",
     "\u6253\u5F00\u88C5\u914D\u7F16\u8F91\u5668": "Open the rig editor",
     /* 分节 */
     "\u706F": "Lights",
@@ -3814,6 +3997,11 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     "\u5728 [SECONDS] \u79D2\u5185\u628A\u6211\u7684 [PROP] \u53D8\u4E3A [VALUE]": "in [SECONDS] secs fade my [PROP] to [VALUE]",
     "\u6211\u7684 [PROP]": "my [PROP]",
     "\u628A\u6211\u7684\u6321\u5149\u8BBE\u4E3A [CAST]": "set how I block light to [CAST]",
+    "\u628A [TARGET] \u7684\u8868\u9762\u8BBE\u4E3A [MODE] [EXPAND]": "set [TARGET] surface to [MODE] [EXPAND]",
+    "\u81EA\u5DF1": "myself",
+    "\u5E73\u9762\u53D7\u5149": "flat",
+    "\u53EA\u7528\u6CD5\u7EBF\u8D34\u56FE": "normal map only",
+    "\u81EA\u52A8\u6D6E\u96D5": "automatic bevel",
     "\u5F53\u6211\u8FD9\u91CC\u7684\u4EAE\u5EA6 [OP] [VALUE]": "when brightness here [OP] [VALUE]",
     /* 下拉 */
     "\u6211\u7684\u706F": "my lights",
@@ -3852,6 +4040,8 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     "\u5BF9\u6BD4\u5EA6": "contrast",
     "\u8272\u6E29": "warmth",
     "\u7ACB\u4F53\u611F": "relief",
+    "\u81EA\u52A8\u6D6E\u96D5\u5BBD\u5EA6": "automatic bevel width",
+    "\u8FB9\u7F18\u9AD8\u5149": "edge highlights",
     "\u5929\u5149\u5F3A\u5EA6": "sky intensity",
     "\u65E5\u6708\u5149\u5F71\u5B50\u67D4\u548C": "sun shadow softness",
     "\u81EA\u53D1\u5149": "emission",
@@ -3922,7 +4112,9 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     ["warmth", "\u8272\u6E29"],
     ["relief", "\u7ACB\u4F53\u611F"],
     ["skyIntensity", "\u5929\u5149\u5F3A\u5EA6"],
-    ["sunShadowSoftness", "\u65E5\u6708\u5149\u5F71\u5B50\u67D4\u548C"]
+    ["sunShadowSoftness", "\u65E5\u6708\u5149\u5F71\u5B50\u67D4\u548C"],
+    ["bevel", "\u81EA\u52A8\u6D6E\u96D5\u5BBD\u5EA6"],
+    ["specular", "\u8FB9\u7F18\u9AD8\u5149"]
   ];
   var MY_PROPS = [
     ["emission", "\u81EA\u53D1\u5149"],
@@ -3930,8 +4122,12 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     ["receiveLights", "\u53D7\u706F\u5149"],
     ["relief", "\u7ACB\u4F53\u611F"],
     ["lift", "\u79BB\u5730"],
-    ["height", "\u9AD8\u5EA6"]
+    ["height", "\u9AD8\u5EA6"],
+    ["bevel", "\u81EA\u52A8\u6D6E\u96D5\u5BBD\u5EA6"],
+    ["specular", "\u8FB9\u7F18\u9AD8\u5149"]
   ];
+  var SURFACES = [["auto", "\u81EA\u52A8"], ["flat", "\u5E73\u9762\u53D7\u5149"], ["normal", "\u53EA\u7528\u6CD5\u7EBF\u8D34\u56FE"], ["bevel", "\u81EA\u52A8\u6D6E\u96D5"]];
+  var SURFACE_PROPS = MY_PROPS.filter(([key]) => key !== "lift" && key !== "height");
   var CASTS = [["auto", "\u81EA\u52A8"], ["wall", "\u5899\u4F53"], ["object", "\u7269\u4F53"], ["none", "\u4E0D\u6321"]];
   var COMPARE = [["above", "\u9AD8\u4E8E"], ["below", "\u4F4E\u4E8E"]];
   var keyFinder = (list) => {
@@ -3957,6 +4153,8 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
   var screenColorOf = keyFinder(SCREEN_COLORS);
   var screenPropOf = keyFinder(SCREEN_PROPS);
   var myPropOf = keyFinder(MY_PROPS);
+  var surfaceOf = keyFinder(SURFACES);
+  var surfacePropOf = keyFinder(SURFACE_PROPS);
   var castOfKey = keyFinder(CASTS);
   var compareOf = keyFinder(COMPARE);
   var isMine = keyFinder([[MINE, "\u6211\u7684\u706F"]]);
@@ -4006,20 +4204,41 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     const fold = (title, closed) => `---${t(title)}|${closed ? "fold-closed" : "fold"}`;
     const me = { filter: ["sprite"] };
     const mine = () => menu("lights", MINE);
+    const variant = variantFor(t);
     const info = {
+      blockVariants: [
+        [
+          variant("setStyle", "\u7ACB\u5373\u5207\u6362", "\u753B\u9762 [VARIANT] \u4E3A [STYLE]"),
+          variant("fadeStyle", "\u6E10\u53D8", "\u753B\u9762 [VARIANT] [SECONDS] \u79D2\u5230 [STYLE]")
+        ],
+        [
+          variant("setLight", "\u8BBE\u4E3A", "[NAME] \u7684 [PROP] [VARIANT] [VALUE]"),
+          variant("changeLight", "\u589E\u52A0", "[NAME] \u7684 [PROP] [VARIANT] [VALUE]"),
+          variant("fadeLight", "\u6E10\u53D8\u5230", "\u5728 [SECONDS] \u79D2\u5185\u5C06 [NAME] \u7684 [PROP] [VARIANT] [VALUE]"),
+          variant("setLightColor", "\u8BBE\u7F6E\u989C\u8272", "[NAME] [VARIANT] [COLOR]")
+        ],
+        [
+          variant("setScreenColor", "\u8BBE\u7F6E\u989C\u8272", "[VARIANT] [PROP] \u4E3A [COLOR]"),
+          variant("fadeScreenColor", "\u6E10\u53D8\u989C\u8272", "[VARIANT] [SECONDS] \u79D2\u5185 [PROP] \u53D8\u4E3A [COLOR]")
+        ],
+        [
+          variant("setScreen", "\u8BBE\u4E3A", "\u753B\u9762\u7684 [PROP] [VARIANT] [VALUE]"),
+          variant("changeScreen", "\u589E\u52A0", "\u753B\u9762\u7684 [PROP] [VARIANT] [VALUE]"),
+          variant("fadeScreen", "\u6E10\u53D8\u5230", "\u5728 [SECONDS] \u79D2\u5185\u5C06\u753B\u9762\u7684 [PROP] [VARIANT] [VALUE]")
+        ],
+        [
+          variant("setMine", "\u8BBE\u4E3A", "\u6211\u7684 [PROP] [VARIANT] [VALUE]"),
+          variant("changeMine", "\u589E\u52A0", "\u6211\u7684 [PROP] [VARIANT] [VALUE]"),
+          variant("fadeMine", "\u6E10\u53D8\u5230", "\u5728 [SECONDS] \u79D2\u5185\u5C06\u6211\u7684 [PROP] [VARIANT] [VALUE]")
+        ]
+      ],
       blocks: [
         ...hasEditor() ? [{ blockType: "button", text: t("\u6253\u5F00\u88C5\u914D\u7F16\u8F91\u5668"), func: "openRig" }] : [],
-        /* 最常用的八块不进任何一节：一进分类先看到积木，不是一排标题 */
+        fold("\u5E38\u7528", false),
         cmd("setStyle", "\u628A\u753B\u9762\u53D8\u6210 [STYLE]", { STYLE: menu("styles", "night") }),
         wait("fadeStyle", "\u5728 [SECONDS] \u79D2\u5185\u628A\u753B\u9762\u53D8\u6210 [STYLE]", { SECONDS: num4(2), STYLE: menu("styles", "night") }),
         cmd("switchLight", "\u8BA9 [NAME] [ONOFF]", { NAME: mine(), ONOFF: menu("switches", "on") }),
         cmd("setLight", "\u628A [NAME] \u7684 [PROP] \u8BBE\u4E3A [VALUE]", { NAME: mine(), PROP: menu("lightProps", "intensity"), VALUE: num4(200) }),
-        cmd("flashLight", "\u8BA9 [NAME] \u95EA\u4E00\u4E0B", { NAME: mine() }),
-        cmd("flashAt", "\u5728 x [X] y [Y] \u95EA\u4E00\u4E0B [COLOR] \u8303\u56F4 [RADIUS]", { X: num4(0), Y: num4(0), COLOR: color("#ffd28a"), RADIUS: num4(200) }),
-        cmd("flashScreen", "\u753B\u9762\u95EA\u4E00\u4E0B [COLOR]", { COLOR: color("#dfe8ff") }),
-        // 问的是「我」：舞台监视器上没有「我」，不给那个勾（和物理的「我的 …」一样）
-        rep("brightness", "\u6211\u8FD9\u91CC\u7684\u4EAE\u5EA6", {}, { ...me, compile: { sync: true, returns: "number" } }),
-        fold("\u706F", false),
         cmd("changeLight", "\u628A [NAME] \u7684 [PROP] \u589E\u52A0 [VALUE]", { NAME: mine(), PROP: menu("lightProps", "intensity"), VALUE: num4(50) }),
         wait("fadeLight", "\u5728 [SECONDS] \u79D2\u5185\u628A [NAME] \u7684 [PROP] \u53D8\u4E3A [VALUE]", {
           SECONDS: num4(1),
@@ -4027,24 +4246,15 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
           PROP: menu("lightProps", "intensity"),
           VALUE: num4(0)
         }),
-        cmd("setLightGroup", "\u628A [NAME] \u7684\u706F\u7EC4\u8BBE\u4E3A [GROUP]", { NAME: mine(), GROUP: text(t("\u706F\u7EC41")) }),
         cmd("setLightColor", "\u628A [NAME] \u7684\u989C\u8272\u8BBE\u4E3A [COLOR]", { NAME: mine(), COLOR: color("#ff5a4d") }),
-        cmd("setLightShader", "\u628A [NAME] \u7684\u7740\u8272\u5668\u8BBE\u4E3A [CODE]", { NAME: mine(), CODE: menu("shaderFiles", "") }),
-        cmd("setLightParam", "\u628A [NAME] \u7684\u7740\u8272\u5668\u53C2\u6570 [INDEX] \u8BBE\u4E3A [VALUE]", { NAME: mine(), INDEX: num4(0), VALUE: num4(0) }),
-        cmd("setLightFlicker", "\u628A [NAME] \u7684\u95EA\u70C1\u8BBE\u4E3A [FLICKER]", { NAME: mine(), FLICKER: menu("flickers", "fire") }),
+        cmd("flashLight", "\u8BA9 [NAME] \u95EA\u4E00\u4E0B", { NAME: mine() }),
+        cmd("flashAt", "\u5728 x [X] y [Y] \u95EA\u4E00\u4E0B [COLOR] \u8303\u56F4 [RADIUS]", { X: num4(0), Y: num4(0), COLOR: color("#ffd28a"), RADIUS: num4(200) }),
+        // 问的是「我」：舞台监视器上没有「我」，不给那个勾（和物理的「我的 …」一样）
+        rep("brightness", "\u6211\u8FD9\u91CC\u7684\u4EAE\u5EA6", {}, { ...me, compile: { sync: true, returns: "number" } }),
         rep("lightValue", "[NAME] \u7684 [PROP]", { NAME: mine(), PROP: menu("lightValues", "intensity") }),
         boo("isLightOn", "[NAME] \u4EAE\u7740\uFF1F", { NAME: mine() }),
-        cmd("resetLight", "\u628A [NAME] \u6062\u590D\u539F\u6837", { NAME: mine() }),
-        fold("\u653E\u706F", true),
-        cmd("placeLight", "\u5728 x [X] y [Y] \u653E\u4E00\u76CF [PRESET] \u53EB [NAME]", {
-          X: num4(0),
-          Y: num4(0),
-          PRESET: menu("presets", "torch"),
-          NAME: text(t("\u706F1"))
-        }),
-        cmd("moveLight", "\u628A\u706F [NAME] \u79FB\u5230 x [X] y [Y]", { NAME: menu("sceneLights"), X: num4(0), Y: num4(0) }),
-        cmd("removeLight", "\u5220\u9664\u706F [NAME]", { NAME: menu("removable") }),
         fold("\u753B\u9762", true),
+        cmd("flashScreen", "\u753B\u9762\u95EA\u4E00\u4E0B [COLOR]", { COLOR: color("#dfe8ff") }),
         cmd("switchScreen", "\u8BA9 [PROP] [ONOFF]", { PROP: menu("screenSwitches", "lighting"), ONOFF: menu("switches", "off") }),
         cmd("setScreenColor", "\u628A [PROP] \u7684\u989C\u8272\u8BBE\u4E3A [COLOR]", { PROP: menu("screenColors", "ambient"), COLOR: color("#34416f") }),
         wait("fadeScreenColor", "\u5728 [SECONDS] \u79D2\u5185\u628A [PROP] \u7684\u989C\u8272\u53D8\u4E3A [COLOR]", {
@@ -4060,7 +4270,22 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
           VALUE: num4(100)
         }),
         rep("screenValue", "\u753B\u9762\u7684 [PROP]", { PROP: menu("screenProps", "exposure") }, { compile: { sync: true, returns: "number" } }),
-        fold("\u6211", true),
+        fold("\u706F\u4E0E\u6750\u8D28", true),
+        cmd("setLightGroup", "\u628A [NAME] \u7684\u706F\u7EC4\u8BBE\u4E3A [GROUP]", { NAME: mine(), GROUP: text(t("\u706F\u7EC41")) }),
+        cmd("setLightShader", "\u628A [NAME] \u7684\u7740\u8272\u5668\u8BBE\u4E3A [CODE]", { NAME: mine(), CODE: menu("shaderFiles", "") }),
+        cmd("setLightParam", "\u628A [NAME] \u7684\u7740\u8272\u5668\u53C2\u6570 [INDEX] \u8BBE\u4E3A [VALUE]", { NAME: mine(), INDEX: num4(0), VALUE: num4(0) }),
+        cmd("setLightFlicker", "\u628A [NAME] \u7684\u95EA\u70C1\u8BBE\u4E3A [FLICKER]", { NAME: mine(), FLICKER: menu("flickers", "fire") }),
+        cmd("resetLight", "\u628A [NAME] \u6062\u590D\u539F\u6837", { NAME: mine() }),
+        fold("\u653E\u706F", true),
+        cmd("placeLight", "\u5728 x [X] y [Y] \u653E\u4E00\u76CF [PRESET] \u53EB [NAME]", {
+          X: num4(0),
+          Y: num4(0),
+          PRESET: menu("presets", "torch"),
+          NAME: text(t("\u706F1"))
+        }),
+        cmd("moveLight", "\u628A\u706F [NAME] \u79FB\u5230 x [X] y [Y]", { NAME: menu("sceneLights"), X: num4(0), Y: num4(0) }),
+        cmd("removeLight", "\u5220\u9664\u706F [NAME]", { NAME: menu("removable") }),
+        fold("\u53D7\u5149", true),
         cmd("setGroupReceive", "\u628A\u6211\u5BF9\u706F\u7EC4 [GROUP] \u7684\u63A5\u6536\u8BBE\u4E3A [VALUE] %", { GROUP: text(t("\u706F\u7EC41")), VALUE: num4(100) }, me),
         cmd("setMine", "\u628A\u6211\u7684 [PROP] \u8BBE\u4E3A [VALUE]", { PROP: menu("myProps", "emission"), VALUE: num4(150) }, me),
         cmd("changeMine", "\u628A\u6211\u7684 [PROP] \u589E\u52A0 [VALUE]", { PROP: menu("myProps", "emission"), VALUE: num4(10) }, me),
@@ -4071,21 +4296,32 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
         }, me),
         rep("myValue", "\u6211\u7684 [PROP]", { PROP: menu("myProps", "emission") }, { ...me, compile: { sync: true, returns: "number" } }),
         cmd("setCast", "\u628A\u6211\u7684\u6321\u5149\u8BBE\u4E3A [CAST]", { CAST: menu("casts", "none") }, me),
+        cmd("setSurface", "\u628A [TARGET] \u7684\u8868\u9762\u8BBE\u4E3A [MODE] [EXPAND]", {
+          TARGET: menu("surfaces", "_myself_"),
+          MODE: menu("surfaceModes", "flat")
+        }, { layout: { summary: t("\u8BBE\u7F6E\u53D7\u5149\u8868\u9762"), rows: [{ before: "KEY", repeat: true }] }, expandable: {
+          slot: [{ name: "KEY", ...menu("surfaceProps", "specular") }, { text: "=" }, { name: "VALUE", ...num4(0) }],
+          min: 0,
+          start: 0,
+          max: 6,
+          between: ", "
+        } }),
         {
           opcode: "whenBrightness",
           blockType: "hat",
-          text: t("\u5F53\u6211\u8FD9\u91CC\u7684\u4EAE\u5EA6 [OP] [VALUE]"),
+          text: t("\u5F53\u6211\u8FD9\u91CC\u7684\u4EAE\u5EA6 [OP] [VALUE] [EXPAND]"),
           arguments: { OP: menu("compare", "above"), VALUE: num4(50) },
           // 条件从不成立变成成立的那一刻触发一次，每只角色、每个克隆体各算各的
           isEdgeActivated: true,
           shouldRestartExistingThreads: false,
-          ...me
+          ...me,
+          ...eventOutputs(["LIGHT"], t("\u62D6\u51FA\u89E6\u53D1\u4E8B\u4EF6\u65F6\u7684\u5B9E\u9645\u4EAE\u5EA6\u3002"))
         }
       ],
       menus: {
         // 名字类的能塞积木（名字可能是拼出来的）；这几个菜单名跟着存进作品，不能改
         styles: { acceptReporters: true, items: "styleMenu" },
-        lights: { acceptReporters: true, items: "lightMenu" },
+        lights: { acceptReporters: true, isTypeable: true, items: "lightMenu" },
         shaderFiles: { acceptReporters: true, isTypeable: true, items: "shaderFileMenu" },
         sceneLights: { acceptReporters: true, items: "sceneLightMenu" },
         removable: { acceptReporters: true, items: "removableMenu" },
@@ -4099,10 +4335,14 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
         screenColors: { items: items(SCREEN_COLORS) },
         screenProps: { items: items(SCREEN_PROPS) },
         myProps: { items: items(MY_PROPS) },
+        surfaces: { acceptReporters: true, isTypeable: true, items: "surfaceMenu" },
+        surfaceModes: { items: items(SURFACES) },
+        surfaceProps: { acceptReporters: true, items: items(SURFACE_PROPS) },
         casts: { items: items(CASTS) },
         compare: { items: items(COMPARE) }
       }
     };
+    markActorBlocks(info.blocks, (block) => block.arguments.NAME?.menu === "lights");
     redrawAfterCommands(ext, info.blocks);
     return info;
   }
@@ -4116,37 +4356,47 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     },
     /* ---------------------------------------------------------------- 找灯 */
     /**
-     * 按名字找灯：先我身上的，找不到再到我所在的场景里找。
+     * 按名字找灯：先我身上的，再到我所在的场景里找，最后按角色查找身上所有灯。
+     * 显式对象选择不与灯名混用，也不在找不到对象时改动其他灯。
      * @param {object} util 积木的 util（要它的 target）
      * @param {*} name NAME 参数
-     * @returns {{target: object, stage: object, rig: Array<object>, scene: Array<object>, key: string}}
-     *   rig 是我身上对上的那几件（含积木的临时改动），scene 是场景里对上的那几盏
+     * @returns {{stage: object, rig: Array<{target: object, item: object}>, scene: Array<object>}}
      */
     _find(util, name) {
       const target = util.target;
       const stage = this.lighting.stageFor(target);
-      const key = String(name ?? "").trim();
-      const mine = target && !target.isStage ? this.lightRig.items(target) : [];
-      if (isMine(key)) {
-        return target && target.isStage ? { target, stage, rig: [], scene: this.lighting.sceneLamps(stage), key } : { target, stage, rig: mine, scene: [], key };
+      const key = String(resourceName(name) ?? "").trim();
+      const rig = [];
+      if (!key) return { stage, rig, scene: [] };
+      if (!explicitTarget(this.runtime, name)) {
+        const all = !literalResource(name) && isMine(key);
+        if (target && !target.isStage) {
+          for (const item of this.lightRig.items(target)) {
+            if (all || item.name === key || item.id === key) rig.push({ target, item });
+          }
+        }
+        if (all) return { stage, rig, scene: target?.isStage ? this.lighting.sceneLamps(stage) : [] };
+        if (rig.length || util.gandiOwner) return { stage, rig, scene: [] };
+        const scene = this.lighting.lampsNamed(stage, key);
+        if (scene.length || literalResource(name)) return { stage, rig, scene };
       }
-      const rig = mine.filter((it) => it.name === key || it.id === key);
-      if (rig.length) {
-        return { target, stage, rig, scene: [], key };
+      if (util.gandiOwner) return { stage, rig, scene: [] };
+      for (const owner of selectedTargets(this.runtime, name, target)) {
+        for (const item of this.lightRig.items(owner)) rig.push({ target: owner, item });
       }
-      return { target, stage, rig: [], scene: this.lighting.lampsNamed(stage, key), key };
+      return { stage, rig, scene: [] };
     },
     /** 给对上的每一盏灯写一个值：`valueOf(现在的数据)` 回要写的补丁，回 null 就跳过这一盏。 */
     _write(found, valueOf) {
-      for (const it of found.rig) {
+      for (const { target, item: it } of found.rig) {
         const patch = valueOf(it);
         if (!patch) {
           continue;
         }
         for (const key of Object.keys(patch)) {
-          this.lighting.cancelRigTween(found.target, it.id, key);
+          this.lighting.cancelRigTween(target, it.id, key);
         }
-        this.lightRig.override(found.target, patch, it.id);
+        this.lightRig.override(target, patch, it.id);
       }
       const done = /* @__PURE__ */ new Set();
       for (const lamp of found.scene) {
@@ -4194,8 +4444,8 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
       const value = clampProp(LIGHT_RANGES, key, to);
       const found = this._find(util, args.NAME);
       const waits = [];
-      for (const it of found.rig) {
-        waits.push(this.lighting.fadeRigLight(found.target, it, key, value, seconds));
+      for (const { target, item } of found.rig) {
+        waits.push(this.lighting.fadeRigLight(target, item, key, value, seconds));
       }
       for (const name of new Set(found.scene.map((l) => l.name))) {
         waits.push(this.lighting.fadeLamp(found.stage, name, key, value, seconds));
@@ -4215,26 +4465,26 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     },
     /** 灯的着色器：写一个 vec3 light(Light l)。编不过的灯照旧亮，原因用「灯的 [着色器错误]」读。 */
     setLightShader(args, util) {
+      const found = this._find(util, args.NAME);
       let source;
       try {
         source = shaderSource(this.runtime, args.CODE);
       } catch (error) {
-        this.shaderLint = error.message;
+        this._write(found, () => ({ shaderLint: error.message }));
         return;
       }
       const code = this.lighting.checkLightShader(source.code);
-      this.shaderLint = this.lighting.shaderProblem;
-      if (code === null) return;
-      this.shaderCode = code;
-      this._write(this._find(util, args.NAME), () => ({ shader: code, shaderFile: source.file }));
+      const shaderLint = this.lighting.shaderProblem;
+      this._write(found, () => code === null ? { shaderLint } : { shader: code, shaderFile: source.file, shaderLint: "" });
     },
     setLightParam(args, util) {
       const index = Math.max(0, Math.min(3, Math.floor(Number(args.INDEX) || 0))), value = Number(args.VALUE);
-      if (!Number.isFinite(value)) return;
-      this.shaderParams ||= [0, 0, 0, 0];
-      this.shaderParams[index] = value;
-      const params = [...this.shaderParams];
-      this._write(this._find(util, args.NAME), () => ({ shaderParams: params }));
+      if (!Number.isFinite(index) || !Number.isFinite(value)) return;
+      this._write(this._find(util, args.NAME), (lamp) => {
+        const params = [...lamp.shaderParams || [0, 0, 0, 0]];
+        params[index] = value;
+        return { shaderParams: params };
+      });
     },
     setLightFlicker(args, util) {
       const flicker = flickerOf(args.FLICKER);
@@ -4245,8 +4495,8 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     },
     flashLight(args, util) {
       const found = this._find(util, args.NAME);
-      for (const it of found.rig) {
-        this.lighting.flashRigLight(found.target, it.id);
+      for (const { target, item } of found.rig) {
+        this.lighting.flashRigLight(target, item.id);
       }
       for (const name of new Set(found.scene.map((l) => l.name))) {
         this.lighting.flashLamp(found.stage, name);
@@ -4257,16 +4507,21 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
       if (!key) {
         return "";
       }
-      if (key === "shaderError") {
-        const log = this.lighting.pipeline?.shaderError?.(this.lighting.lastShaderCode || this.shaderCode || "");
-        return this.lighting.shaderProblem || this.shaderLint || (log ? shaderProblemText(parseShaderLog(log)) || String(log).slice(0, 300) : "");
-      }
       const found = this._find(util, args.NAME);
+      if (key === "shaderError") {
+        const lamp = found.rig[0]?.item || found.scene[0]?.data;
+        if (!lamp) return "";
+        const code = this.lighting.lightShaderOf(lamp);
+        const problem = lamp.shaderLint || this.lighting.shaderFileProblem(lamp);
+        if (problem || !code) return problem || "";
+        const log = this.lighting.pipeline?.shaderError?.(code);
+        return log ? shaderProblemText(parseShaderLog(log)) || String(log).slice(0, 300) : "";
+      }
       let value;
       if (found.rig.length) {
-        const it = found.rig[0];
+        const { target, item: it } = found.rig[0];
         if (key === "x" || key === "y") {
-          const at = this.lighting.rigLightPosition(found.target, it.id);
+          const at = this.lighting.rigLightPosition(target, it.id);
           value = at ? at[key] : "";
         } else {
           value = it[key];
@@ -4280,14 +4535,13 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
     },
     isLightOn(args, util) {
       const found = this._find(util, args.NAME);
-      const shown = found.target && found.target.visible !== false;
-      return found.rig.some((it) => it.on !== false && (shown || it.whenHidden === "keep")) || found.scene.some((lamp) => lamp.data.on !== false);
+      return found.rig.some(({ item, target }) => item.on !== false && (target.visible !== false || item.whenHidden === "keep")) || found.scene.some((lamp) => lamp.data.on !== false);
     },
     resetLight(args, util) {
       const found = this._find(util, args.NAME);
-      for (const it of found.rig) {
-        this.lighting.clearRigLight(found.target, it.id);
-        this.lightRig.clearOverride(found.target, it.id);
+      for (const { target, item } of found.rig) {
+        this.lighting.clearRigLight(target, item.id);
+        this.lightRig.clearOverride(target, item.id);
       }
       for (const name of new Set(found.scene.map((l) => l.name))) {
         this.lighting.resetLamp(found.stage, name);
@@ -4450,6 +4704,43 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
       else groups.delete(name);
       this.materialRig.override(util.target, { lightGroups: [...groups] });
     },
+    surfaceMenu() {
+      const list = [{ text: this.t("\u81EA\u5DF1"), value: "_myself_" }];
+      const target = this.runtime.getEditingTarget?.();
+      const map = target && this.runtime.tilemaps?.mapOf?.(target);
+      for (const layer of map?.layers || []) list.push({ text: layer.name, value: resourceValue(this.runtime, layer.id) });
+      return appendSprites(this.runtime, list, this.t("\u89D2\u8272"));
+    },
+    setSurface(args, util) {
+      const target = util.target;
+      const surface = surfaceOf(args.MODE);
+      if (!surface || args.TARGET == null || args.TARGET === "") return;
+      const patch = { surface };
+      for (let i = 1; i <= 6; i++) {
+        const key = surfacePropOf(args["KEY" + i]);
+        const value = numberOf(args["VALUE" + i]);
+        if (key && value !== null) patch[key] = clampProp(MATERIAL_RANGES, key, value);
+      }
+      const apply = (owner) => {
+        for (const key of Object.keys(patch)) this.lighting.cancelMaterialTween(owner, key);
+        this.materialRig.override(owner, patch);
+      };
+      if (args.TARGET === "_myself_" || args.TARGET === "\u81EA\u5DF1") {
+        if (!target.isStage) apply(target);
+        return;
+      }
+      const layer = !target.isStage && !explicitTarget(this.runtime, args.TARGET) && this.runtime.tilemaps?.mapOf?.(target)?.getLayer(String(resourceName(args.TARGET)));
+      if (!layer) {
+        if (literalResource(args.TARGET)) return;
+        for (const owner of selectedTargets(this.runtime, args.TARGET, target)) apply(owner);
+        return;
+      }
+      const existing = this.materialRig.dataFor(target).layerSurfaces;
+      const surfaces = new Map(Array.isArray(existing) ? existing : []);
+      if (surface === "auto" && Object.keys(patch).length === 1) surfaces.delete(layer.id);
+      else surfaces.set(layer.id, { ...surfaces.get(layer.id), ...patch });
+      this.materialRig.override(target, { layerSurfaces: [...surfaces] });
+    },
     setMine(args, util) {
       const key = myPropOf(args.PROP);
       const value = numberOf(args.VALUE);
@@ -4501,7 +4792,9 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
         return false;
       }
       const now = this.lighting.brightnessOf(util.target);
-      return op === "below" ? now < value : now > value;
+      const matches = op === "below" ? now < value : now > value;
+      if (matches && util.thread) util.thread.hatParam = { LIGHT: now };
+      return matches;
     },
     /* ---------------------------------------------------------------- 下拉 */
     styleMenu() {
@@ -4565,17 +4858,17 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
           const name = String(it.name || it.id);
           if (!seen.has(name)) {
             seen.add(name);
-            list.push({ text: name, value: name });
+            list.push({ text: name, value: resourceValue(this.runtime, name) });
           }
         }
       }
       for (const name of this._sceneLightNames()) {
         if (!seen.has(name)) {
           seen.add(name);
-          list.push({ text: name, value: name });
+          list.push({ text: name, value: resourceValue(this.runtime, name) });
         }
       }
-      return list;
+      return appendSprites(this.runtime, list, this.t("\u89D2\u8272"), (owner) => this.lightRig.items(owner).length > 0);
     },
     sceneLightMenu() {
       const names = this._sceneLightNames();
@@ -4634,7 +4927,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
       runtime.on("RUNTIME_DISPOSED", dispose);
     }
     getInfo() {
-      const { blocks, menus } = lightingBlocks(this);
+      const { blocks, menus, blockVariants } = lightingBlocks(this);
       return {
         id: EXTENSION_ID,
         // 积木栏里的分类名：两个字，引擎组里三个分类并排。扩展库卡片上的全名在 index.js 的 l10n 里。
@@ -4644,7 +4937,8 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-20T15:51:55.036Z';
         menuIconURI: ICON_DATA_URI,
         blockIconURI: ICON_DATA_URI,
         blocks,
-        menus
+        menus,
+        blockVariants
       };
     }
   };

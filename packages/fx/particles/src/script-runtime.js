@@ -49,7 +49,7 @@ class Binding{
             // 在同一个效果的另一层生成：写粒子编辑器里的层名（「火花」），不用管实际 id
             emit:scriptFunction((layer,count=1,patch={})=>{const name=String(layer??'');return this.queue('spawn',e.config.siblings?.[name]||name,count,patch);}),
             // 某个角色现在在哪（舞台坐标）；没有这个角色给 null
-            target:scriptFunction(name=>{const at=manager.controller.worldApi?.spritePosition?.(String(name??''));return at?scriptReadonly({x:at.x,y:at.y}):null;})
+            target:scriptFunction(name=>{const at=manager.controller.worldApi?.spritePosition?.(String(name??''),e.sceneStage);return at?scriptReadonly({x:at.x,y:at.y}):null;})
         };
         try{this.refreshParameters();}catch(e){this.error={message:e.message,line:1,column:1,hook:'parameters'};}
     }

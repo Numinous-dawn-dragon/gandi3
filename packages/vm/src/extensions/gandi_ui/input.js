@@ -1,6 +1,34 @@
-const {local, inside, interactive, point, caretAt} = require('./layout');
+const {local, inside, interactive, point, caretAt, pick} = require('./layout');
 const {clamp, thumbRadius} = require('./schema');
 const bindings = require('./bindings');
+const {catchDrag} = require('./motion');
+
+// 按最近一小段真实位移估计释放速度，避免最后两个事件重合或同毫秒内集中送达时甩出异常速度。
+const velocity = (capture, x, y, now, coords) => {
+    const history = capture.history;
+    const last = history[history.length - 1];
+    if (x !== last.x || y !== last.y) {
+        // 长按再甩出只取最近的移动，不让最初按住的几秒钟冲淡速度。
+        if (now - last.now > 90) {
+            history.length = 0;
+            history.push({x: last.x, y: last.y, now: now - 60});
+        }
+        history.push({x, y, now});
+        while (history.length > 2 && (history[1].now < now - 60 || history.length > 32)) history.shift();
+    }
+    const start = history[0];
+    const elapsed = Math.max(8, now - start.now);
+    const factor = now - last.now > 90 && x === last.x && y === last.y ? 0 : 1000 / elapsed;
+    const vx = (x - start.x) * factor;
+    const vy = (start.y - y) * factor;
+    coords.velocityX = vx;
+    coords.velocityY = vy;
+    // dx、dy 是父级坐标系里的偏移，且 Scratch 朝上为正。速度只反变换线性部分。
+    const [a, b, c, d] = capture.n.parent.matrix;
+    const det = a * d - b * c;
+    coords.localVelocityX = det ? (d * vx + c * vy) / det : 0;
+    coords.localVelocityY = det ? (b * vx + a * vy) / det : 0;
+};
 
 class Input {
     constructor () {
@@ -19,8 +47,9 @@ class Input {
         const data = {event, name: target.p.name, ref: target.ref, key: context?.itemKey || '', category: context?.category || '',
             origin: target.origin || (v && target.p.template) || n.p.name,
             part: n.p.name, instance: target.instance || '', value: n.p.value, item: v ? v.item : '', index: v ? v.index : 0,
-            x: 0, y: 0, ...bindings.eventData(target), ...extra};
+            x: 0, y: 0, velocityX: 0, velocityY: 0, localVelocityX: 0, localVelocityY: 0, ...bindings.eventData(target), ...extra};
         this.host.runtime.startHats('gandiUI_when', {EVENT: event}, target.owner || null, {gandiUI: data}, this.stage.sceneId);
+        return data;
     }
 
     pressed (n) {
@@ -65,6 +94,10 @@ class Input {
         for (const [id, c] of this.captures) {
             if (key !== undefined && key !== id) continue;
             this.captures.delete(id);
+            if (c.dragged && c.n.p.draggable && !c.selecting) {
+                this.set(c.n, 'dx', c.dx);
+                this.set(c.n, 'dy', c.dy);
+            }
             this.emit(c.n, 'cancel');
             this.dirty = true;
         }
@@ -88,6 +121,8 @@ class Input {
 
     advanceEffects (dt) {
         for (const n of this.effects) {
+            if (n.waves?.length || n.speed || n.shift) this.dirty = true;
+            if (n.releaseSpeed && (n.releaseSpeed.left -= dt) <= 0) n.releaseSpeed = null;
             if (n.waves) n.waves = n.waves.filter(w => (w.t += dt / w.duration) < 1);
             if (n.speed) {
                 const old = n.p.scroll;
@@ -99,8 +134,7 @@ class Input {
                 n.shift.t += dt / n.shift.duration;
                 if (n.shift.t >= 1) n.shift = null;
             }
-            if (!n.waves?.length && !n.speed && !n.shift) this.effects.delete(n);
-            this.dirty = true;
+            if (!n.waves?.length && !n.speed && !n.shift && !n.releaseSpeed) this.effects.delete(n);
         }
     }
 
@@ -114,9 +148,10 @@ class Input {
         return !!(hit || this.modal);
     }
 
-    pointer (action, x, y, id = 0) {
+    pointer (action, x, y, id = 0, now) {
         const hit = this.pick(x, y);
         let c = this.captures.get(id);
+        if ((c || action === 'down') && now === undefined) now = Date.now();
         if (action === 'cancel') {
             this.cancel(id);
             return !!c;
@@ -145,7 +180,16 @@ class Input {
             const scroll = this.scroller(hit);
             if (scroll) scroll.speed = 0;
             c = {n: hit, x, y, dx: hit.p.dx, dy: hit.p.dy, scroll, top: scroll && scroll.p.scroll, row: hit.virtual};
-            c.time = Date.now();
+            c.time = now;
+            c.history = [{x, y, now: c.time}];
+            if (hit.p.draggable) {
+                // 按下这一帧就接住，不能等移出拖动死区才停掉回弹。
+                hit.releaseSpeed = null;
+                this.stop(hit, 'dx');
+                this.stop(hit, 'dy');
+                catchDrag(this, hit);
+                c.start = local(hit.parent.matrix, x, y);
+            }
             c.caret = caret;
             this.captures.set(id, c);
             this.dirty = true;
@@ -155,35 +199,53 @@ class Input {
         const p = n.p;
         const [lx, ly] = local(n.matrix, x, y);
         const coords = {x: lx - n.w / 2, y: n.h / 2 - ly, pointer: id};
+        if (action === 'move' || action === 'up') velocity(c, x, y, now, coords);
+        const moved = Math.hypot(x - c.x, y - c.y) > 3;
         if (action === 'down') {
             if (p.ripple) this.ripple(n, coords.x, coords.y, p.rippleColor, p.rippleTime);
             this.emit(n, 'down', coords);
         }
+        if (action === 'move' && moved && c.caret !== undefined && !c.scrolling &&
+            (!c.scroll || Math.abs(x - c.x) >= Math.abs(y - c.y))) c.selecting = true;
+        // 浏览器可以合并移动事件，最后一次移动和松手的位置未必相同。
+        if ((action === 'move' || action === 'up') && p.draggable && !c.selecting && !c.scrolling && (moved || c.dragged)) {
+            const m = n.parent.matrix;
+            const start = c.start || local(m, c.x, c.y);
+            const end = local(m, x, y);
+            if (Number.isFinite(start[0]) && Number.isFinite(end[0])) {
+                this.set(n, 'dx', c.dx + end[0] - start[0]);
+                this.set(n, 'dy', c.dy + start[1] - end[1]);
+                c.dragged = true;
+            }
+        }
         if (action === 'move') {
-            const moved = Math.hypot(x - c.x, y - c.y) > 3;
-            if (moved && c.caret !== undefined && !c.scrolling &&
-                (!c.scroll || Math.abs(x - c.x) >= Math.abs(y - c.y))) c.selecting = true;
             if (c.selecting) {
                 this.host.selectText(this, n, c.caret, caretAt(this, n, lx));
                 c.dragged = true;
-            } else if (c.scrolling || (moved && c.scroll && !p.draggable && p.kind !== 'slider')) {
+            } else if (c.scrolling || (moved && c.scroll?.maxScroll > 0 && !p.draggable && p.kind !== 'slider' &&
+                Math.abs(local(c.scroll.matrix, x, y)[1] - local(c.scroll.matrix, c.x, c.y)[1]) > 3)) {
                 c.scrolling = true;
                 const m = c.scroll.matrix;
-                const now = Date.now();
                 const old = c.scroll.p.scroll;
                 this.set(c.scroll, 'scroll', c.top + local(m, c.x, c.y)[1] - local(m, x, y)[1]);
                 c.speed = clamp((c.scroll.p.scroll - old) / Math.max(8, now - c.time), -3, 3);
                 c.time = now;
             } else {
-                if (p.draggable && moved) {
-                    const m = n.parent.matrix;
-                    const start = local(m, c.x, c.y);
-                    const end = local(m, x, y);
-                    this.set(n, 'dx', c.dx + end[0] - start[0]);
-                    this.set(n, 'dy', c.dy + start[1] - end[1]);
-                    c.dragged = true;
+                // A single-threaded hat can only start once before the VM runs it.
+                // Coalesce moves on this capture only, keeping the latest local
+                // position without changing a running script's event next tick.
+                const runtime = this.host.runtime;
+                if (runtime.runtimeOptions?.hatsConcurrency === 1) {
+                    const tick = runtime.projectMSecs;
+                    if (c.dragEvent && c.dragTick === tick) {
+                        Object.assign(c.dragEvent, coords);
+                    } else {
+                        c.dragEvent = this.emit(n, 'drag', coords);
+                        c.dragTick = tick;
+                    }
+                } else {
+                    this.emit(n, 'drag', coords);
                 }
-                this.emit(n, 'drag', coords);
             }
         }
         if (p.kind === 'slider') {
@@ -191,7 +253,7 @@ class Input {
             this.set(n, 'value', p.min + (p.max - p.min) * clamp((lx - r) / Math.max(1, n.w - 2 * r), 0, 1), 'player');
         }
         if (action === 'up') {
-            if (c.scrolling && c.scroll.p.inertia && Date.now() - c.time < 90) {
+            if (c.scrolling && c.scroll.p.inertia && now - c.time < 90) {
                 c.scroll.speed = c.speed;
                 this.effects.add(c.scroll);
             }
@@ -199,11 +261,50 @@ class Input {
             this.dirty = true;
             if (c.scrolling || (c.row && c.row.version !== c.row.owner.version)) this.emit(n, 'cancel');
             else {
+                if (p.draggable && c.dragged && !c.selecting) {
+                    n.releaseSpeed = {dx: coords.localVelocityX, dy: coords.localVelocityY, left: 100};
+                    this.effects.add(n);
+                }
                 this.emit(n, 'up', coords);
+                if (p.draggable && c.dragged) {
+                    let target = pick(this, x, y, false, n);
+                    while (target && !target.p.dropTarget) target = target.parent;
+                    if (!target?.active) target = null;
+                    const [u, v] = target ? local(target.matrix, x, y) : [0, 0];
+                    const dest = target?.virtual?.owner || target;
+                    this.emit(n, 'drop', {...coords, dropName: dest?.p.name || '', dropRef: dest?.ref || '',
+                        dropIndex: target?.virtual?.index || 0, dropKey: target ? bindings.eventData(target).key || '' : '',
+                        dropX: target ? u - target.w / 2 : 0, dropY: target ? target.h / 2 - v : 0});
+                }
                 if (hit === n && !c.dragged) this.activate(n, coords);
             }
         }
         return true;
+    }
+
+    // The input extension resolves gamepad buttons, remapping and repeat. Navigation only owns focus.
+    navigate (action) {
+        const keys = {next: 'Tab', previous: 'Tab', up: 'ArrowUp', down: 'ArrowDown',
+            left: 'ArrowLeft', right: 'ArrowRight', confirm: 'Enter', back: 'Escape'};
+        if (!Object.prototype.hasOwnProperty.call(keys, action)) return false;
+        if (!this.focus && action !== 'back') return this.key('Tab', action === 'previous');
+        return this.key(keys[action], action === 'previous');
+    }
+
+    revealFocus (n) {
+        for (let a = n.parent; a && a !== this.root; a = a.parent) {
+            if (!a.maxScroll || !a.p.clip) continue;
+            const ys = [[0, 0], [n.w, 0], [0, n.h], [n.w, n.h]].map(([x, y]) =>
+                local(a.matrix, ...point(n.matrix, x, y))[1]);
+            const top = Math.min(...ys);
+            const bottom = Math.max(...ys);
+            const shift = top < 0 || bottom - top > a.h ? top : Math.max(0, bottom - a.h);
+            if (shift) {
+                a.speed = 0;
+                this.set(a, 'scroll', clamp(a.p.scroll + shift, 0, a.maxScroll));
+                this.ensure();
+            }
+        }
     }
 
     key (key, shift) {
@@ -249,11 +350,15 @@ class Input {
         }
         const dir = {ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1]};
         if (key === 'Tab' || Object.prototype.hasOwnProperty.call(dir, key)) {
-            const candidates = this.order.filter(k => k.active && interactive(k) && k.p.hit !== 'pass' &&
-                k.p.hit !== 'ignore' && k.p.kind !== 'panel' && !k.virtual && (!modal || inside(k, modal)));
+            const candidates = this.order.filter(k => {
+                if (!k.active || !interactive(k) || k.p.hit === 'pass' || k.virtual ||
+                    ['panel', 'scroll'].includes(k.p.kind) || (modal && !inside(k, modal))) return false;
+                for (let a = k; a; a = a.parent) if (a.p.hit === 'ignore') return false;
+                return true;
+            });
             if (!candidates.length) return !!modal;
             const index = candidates.indexOf(n);
-            let next = candidates[index < 0 ? 0 : (index + (shift ? -1 : 1) + candidates.length) % candidates.length];
+            let next = candidates[index < 0 ? (shift ? candidates.length - 1 : 0) : (index + (shift ? -1 : 1) + candidates.length) % candidates.length];
             if (index >= 0 && key !== 'Tab') {
                 const [dx, dy] = dir[key];
                 const [x, y] = point(n.matrix, n.w / 2, n.h / 2);
@@ -269,6 +374,7 @@ class Input {
                 }
             }
             this.focusOn(next);
+            this.revealFocus(next);
             return true;
         }
         return !!modal;

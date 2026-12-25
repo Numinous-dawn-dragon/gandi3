@@ -1,9 +1,13 @@
 const schema = require('./schema');
 const {layout, pick, point, local, inside} = require('./layout');
 const paint = require('./paint');
-const {create, coerce, fields, own, kinds, clamp, ease, iconRef, parts} = schema;
+const {context} = require('./coverage');
+const {create, coerce, fields, own, kinds, clamp, iconRef, parts} = schema;
 const partKeys = Object.keys(parts);
 const Input = require('./input');
+const motion = require('./motion');
+const tracks = require('./tracks');
+const costumes = require('./costumes');
 const params = require('./parameters');
 const views = require('./data-view');
 const bindings = require('./bindings');
@@ -34,6 +38,7 @@ class Tree extends Input {
         this.bindings = new Set();
         this.dataCache = new WeakMap();
         this.rowSerial = 0;
+        this.hitRevision = 0;
         this.refs = new Map();
         this.ids = new Map();
         this.order = [];
@@ -124,7 +129,10 @@ class Tree extends Input {
             clone.art = n.art.slice();
             clone.artwork = n.artwork;
             clone.origin = n.origin || n.p.name;
-            for (const child of n.children) this.copy(child, clone, name + '/' + child.p.name);
+            clone.owner = n.owner;
+            for (const child of n.children) {
+                if (child !== n.slotNode) this.copy(child, clone, name + '/' + child.p.name);
+            }
         }
         return clone;
     }
@@ -137,6 +145,7 @@ class Tree extends Input {
             this.host.restoreMember(n.member);
         }
         if (n.badge) this.badges.delete(n.badge);
+        if (n.materials) this.host.runtime.gameShaders?.releaseUI(n);
         this.effects.delete(n);
         this.links.delete(n);
         this.bindings.delete(n);
@@ -148,7 +157,7 @@ class Tree extends Input {
         if (n.parent.view?.body === n) n.parent.view = null;
         this.refs.delete(n.ref);
         if (n.p.id) this.ids.delete('@design:' + n.p.id);
-        for (const track of n.tracks.values()) track.done = true;
+        motion.dispose(n);
         this.dirty = true;
     }
 
@@ -184,7 +193,11 @@ class Tree extends Input {
                 if (variable) variable.value = v;
             }
         }
-        if (p[key] === v) return;
+        if (p[key] === v) {
+            if (key === 'slotContent' && (!v || this.refs.has(n.slotNode?.ref))) n.slotError = '';
+            return;
+        }
+        if (key === 'slotContent' && !this.fillSlot(n, v)) return;
         p[key] = v;
         n.source[key] = source;
         this.dirty = true;
@@ -193,46 +206,108 @@ class Tree extends Input {
         if (key === 'value' && source === 'player') this.emit(n, 'change');
     }
 
-    stop (n, key) {
-        const track = n.tracks.get(key);
-        if (track) {
-            track.done = true;
-            n.tracks.delete(key);
+    // 组本身是插槽。只替换它托管的子树，作者手绘的底板、装饰与交互仍属于原来的组。
+    fillSlot (n, source) {
+        if (n.virtual || n.p.kind === 'list') return false;
+        const old = n.slotNode;
+        let next = null;
+        try {
+            if (source) {
+                const definition = bindings.sourceFor(this, n, source);
+                const name = '@slot:' + n.ref + ':' + (++this.rowSerial);
+                next = costumes.definition(definition) ? costumes.mount(this, definition, name, n.owner, n) :
+                    this.library.instantiate(this, source, n, name);
+                if (!next) throw Error('无法使用此组件 ' + source);
+            }
+        } catch (error) {
+            if (source === n.p.slotContent) n.slotSource = source;
+            n.slotError = error.message;
+            return false;
         }
+        n.slotSource = source;
+        n.slotError = '';
+        if (old) this.remove(old);
+        n.slotNode = next || null;
+        return true;
     }
 
-    tween (n, key, to, secs, mode, end) {
-        if (!n || (key !== 'transition' && (!own(fields, key) || typeof n.p[key] !== 'number'))) return null;
-        this.stop(n, key);
+    stop (n, key) {
+        if (!n) return;
+        tracks.stop(n.tracks, key);
+        if (n.releaseSpeed && (key === 'dx' || key === 'dy')) delete n.releaseSpeed[key];
+    }
+
+    tween (n, key, to, secs, mode, end, options) {
+        if (!n || !this.refs.has(n.ref) || (key !== 'transition' && (!own(fields, key) || typeof n.p[key] !== 'number'))) return null;
+        if (key === 'dx' || key === 'dy') {
+            // 拖动期间位置由被捕获的指针决定，避免循环里的追随积木与玩家争抢。
+            if (n.p.draggable && this.pressed(n)) return null;
+            if (n.releaseSpeed && own(n.releaseSpeed, key)) {
+                options = {velocity: n.releaseSpeed[key], ...options};
+                delete n.releaseSpeed[key];
+            }
+        }
         const from = key === 'transition' ? n.transition : n.p[key];
-        const track = {from, to, mode, duration: Math.max(0, secs * 1000), elapsed: 0, end, done: false};
-        n.tracks.set(key, track);
-        this.animate(n, key, track, 0);
+        const old = n.tracks.get(key);
+        if (!old && from === to && !options?.velocity && !end) return null;
+        const track = tracks.play(n.tracks, key, from, to, secs, mode, n.p, options, end);
+        if (track !== old) this.animate(n, key, track, 0);
         return track;
     }
 
     animate (n, key, track, dt) {
-        track.elapsed += dt;
+        if (dt) tracks.step(track, dt);
         if (track.elapsed < 0) return;
-        const t = track.duration ? Math.min(1, track.elapsed / track.duration) : 1;
-        const value = track.from + (track.to - track.from) * ease(track.mode, t, n.p);
         if (key === 'transition') {
-            n.transition = Math.max(0, value);
+            n.transition = Math.max(0, track.value);
             this.dirty = true;
-        } else this.set(n, key, value, 'animation');
-        if (t === 1) {
-            this.stop(n, key);
-            if (track.end) track.end();
+        } else this.set(n, key, track.value, 'animation');
+        if (track.done) {
+            n.tracks.delete(key);
+            const end = track.end;
+            track.end = null;
+            if (end) end();
         }
     }
 
+    tweenLayer (n, layer, key, to, secs, mode, options) {
+        return motion.tweenLayer(this, n, layer, key, to, secs, mode, options);
+    }
+
+    impulse (n, layer, key, speed, secs, mode = 'spring', options) {
+        return motion.impulse(this, n, layer, key, speed, secs, mode, options);
+    }
+
+    layerAction (n, layer, action, secs = 0.3, mode = 'spring') {
+        return motion.layerAction(this, n, layer, action, secs, mode);
+    }
+
+    layerValue (n, layer, key) {
+        return motion.layerValue(n, layer, key);
+    }
+
+    disposeAnimations () {
+        for (const win of this.windows) win.done = true;
+        this.windows.length = 0;
+        for (const n of this.nodes.values()) {
+            motion.dispose(n);
+            n.transition = 1;
+            n.waves = n.shift = null;
+            n.speed = 0;
+        }
+        this.effects.clear();
+        this.dirty = true;
+    }
+
     appear (n) {
+        this.stop(n, 'transition');
         n.transition = 0;
         this.tween(n, 'transition', 1, n.p.duration, n.p.easing);
     }
 
     open (n, secs, mode, context) {
         if (!n || n.virtual) return null;
+        if (!this.refs.has(n.ref)) return null;
         const old = this.windows.find(win => win.node === n);
         if (old) {
             if (this.modal !== n) return old;
@@ -241,6 +316,7 @@ class Tree extends Input {
             this.cancel();
             this.windows.push({node: n, previous: this.focus, done: false});
             this.focusOn(null);
+            this.stop(n, 'transition');
             n.transition = 0;
             n.p.visible = true;
         }
@@ -305,7 +381,7 @@ class Tree extends Input {
             const ref = name.startsWith('icon:') && iconRef(token);
             if (ref) {
                 if (!icons) icons = [];
-                icons.push({at: at + offset, token, image: this.host.picture(this, ref.sprite, ref.image)});
+                icons.push({at: at + offset, token, image: this.host.picture(this, ref.sprite, ref.image, n.owner)});
                 return token;
             }
             if (name.startsWith('param:')) return String(params.get(n, name.slice(6)));
@@ -347,7 +423,7 @@ class Tree extends Input {
             if (!p[key] && !n.skins) continue;
             if (!n.skins) n.skins = {};
             const ref = p[key] && iconRef(p[key]);
-            const image = p[key] && (ref ? this.host.picture(this, ref.sprite, ref.image) : this.host.picture(this, p.sprite, p[key]));
+            const image = p[key] && (ref ? this.host.picture(this, ref.sprite, ref.image, n.owner) : this.host.picture(this, p.sprite, p[key], n.owner));
             if (image !== n.skins[key]) {
                 n.skins[key] = image;
                 this.dirty = true;
@@ -400,6 +476,7 @@ class Tree extends Input {
     }
 
     step (dt, ctx) {
+        if (!(dt > 0 && Number.isFinite(dt))) dt = 0;
         for (const n of this.links) views.refresh(this, n);
         for (const n of this.bindings) bindings.refresh(this, n);
         this.advanceEffects(dt);
@@ -413,9 +490,14 @@ class Tree extends Input {
             this.dirty = true;
         }
         for (const n of this.nodes.values()) {
+            if (n.p.slotContent && n.slotSource !== n.p.slotContent) this.fillSlot(n, n.p.slotContent);
             for (const [key, track] of n.tracks) this.animate(n, key, track, dt);
             if (n.styleFrom) this.syncStyle(n);
             this.resolve(n);
+            if (n.p.motion || n.motion || n.layers) motion.advance(this, n, dt);
+        }
+        for (const n of this.order) {
+            if (n.virtual && (n.p.motion || n.motion)) motion.advance(this, n, dt);
         }
         // 视口里的模板也可以读取其他列表、变量和异步造型。变化时只重排一次。
         if (!this.dirty) {
@@ -430,17 +512,99 @@ class Tree extends Input {
         return false;
     }
 
-    paintLayer (ctx, node, subtree = false) {
-        if (!this.preview || !node.onStage || !node.w || !node.h) return;
+    // 只在预览树记录当前目标和余速。拖动进度时从同一次打断重新采样，避免沿上一帧继续累加。
+    captureMotion (node) {
+        if (!this.preview || !node || !this.refs.has(node.ref)) return null;
+        const state = motion.snapshot(node.motion);
+        const pose = node.pose && {...node.pose};
+        const hit = node.hitPose && {...node.hitPose};
+        const key = node.p.state;
+        const {hover, focus, keyboardFocus} = this;
+        const captures = new Map(this.captures);
+        return () => {
+            if (!this.refs.has(node.ref)) return;
+            node.p.state = key;
+            node.motion = motion.snapshot(state);
+            node.pose = pose && {...pose};
+            node.hitPose = hit && {...hit};
+            this.hover = hover;
+            this.focus = focus;
+            this.keyboardFocus = keyboardFocus;
+            this.captures = new Map(captures);
+            this.dirty = true;
+        };
+    }
+
+    // 预览树与正在运行的作品互相独立，时间线支持从头定位与连续播放。
+    paintMotion (ctx, node, key, elapsed, continuous = false) {
+        if (!this.preview || !node) return;
+        if (!this.sampleFrame || this.sampleFrame.node !== node) {
+            for (let a = node; a && a !== this.root; a = a.parent) this.revealed.add(a);
+            this.dirty = true;
+            node.p.state = '';
+            this.step(0);
+            const [a, b, c, d, e, f] = node.matrix;
+            const k = a * d - b * c;
+            if (!k || !node.w || !node.h) return;
+            const size = Math.max(node.w * 1.6, node.h * 1.7 * ctx.canvas.width / ctx.canvas.height);
+            const height = size * ctx.canvas.height / ctx.canvas.width;
+            const inverse = [d / k, -b / k, -c / k, a / k,
+                (c * f - d * e) / k + (size - node.w) / 2, (b * e - a * f) / k + (height - node.h) / 2];
+            this.sampleFrame = {node, inverse, width: size, height, subtree: true};
+        }
+        node.p.state = key;
+        if (!continuous) {
+            node.motion = node.pose = node.hitPose = null;
+            this.dirty = true;
+        }
+        this.hover = key === 'hover' ? node : null;
+        this.keyboardFocus = key === 'focus';
+        this.focus = this.keyboardFocus ? node : null;
+        this.captures.clear();
+        if (key === 'pressed') this.captures.set(0, {n: node});
+        this.step(elapsed);
+        ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        paint(this, ctx, this.sampleFrame);
+    }
+
+    // A group can be a button with a transparent backplate, text and several passthrough SVG paths.
+    // Rasterize only on demand, in local coordinates before shaders, with one cached alpha plane per revision.
+    groupHit (node, x, y) {
+        if (!(x >= 0 && x < node.w && y >= 0 && y < node.h)) return false;
+        const width = Math.max(1, Math.min(1024, Math.ceil(node.w * 2)));
+        const height = Math.max(1, Math.min(1024, Math.ceil(node.h * 2)));
+        if (node.hitRevision !== this.hitRevision) {
+            const ctx = this.hitContext || (this.hitContext = context(width, height, {willReadFrequently: true}));
+            if (!ctx) return true;
+            if (ctx.canvas.width !== width) ctx.canvas.width = width;
+            if (ctx.canvas.height !== height) ctx.canvas.height = height;
+            ctx.clearRect(0, 0, width, height);
+            this.paintLayer(ctx, node, true, true);
+            try {
+                const data = ctx.getImageData(0, 0, width, height).data;
+                if (node.hitAlpha?.length !== width * height) node.hitAlpha = new Uint8Array(width * height);
+                for (let i = 0; i < node.hitAlpha.length; i++) node.hitAlpha[i] = data[4 * i + 3];
+            } catch (e) {
+                this.hitContext = null;
+                node.hitAlpha = null;
+            }
+            node.hitRevision = this.hitRevision;
+        }
+        return !!node.hitAlpha?.[Math.floor(y * height / node.h) * width + Math.floor(x * width / node.w)];
+    }
+
+    paintLayer (ctx, node, subtree = false, hitTest = false) {
+        if ((!this.preview && !hitTest) || !node.onStage || !node.w || !node.h) return;
         const [a, b, c, d, e, f] = node.matrix;
         const k = a * d - b * c;
         if (!k) return;
         const inverse = [d / k, -b / k, -c / k, a / k, (c * f - d * e) / k, (b * e - a * f) / k];
-        paint(this, ctx, {node, inverse, subtree});
+        paint(this, ctx, {node, inverse, subtree, hitTest});
     }
 
     ensure () {
         if (!this.dirty) return;
+        this.hitRevision++;
         layout(this);
         this.dirty = false;
         this.repaint = true;

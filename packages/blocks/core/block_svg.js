@@ -2556,7 +2556,7 @@ Blockly.BlockSvg.prototype.getConnections_ = function(all) {
     if (this.nextConnection) {
       myConnections.push(this.nextConnection);
     }
-    if (all || !this.collapsed_) {
+    if (all || (!this.collapsed_ && !this.gandiFolded_)) {
       for (var i = 0, input; input = this.inputList[i]; i++) {
         if (input.connection) {
           myConnections.push(input.connection);

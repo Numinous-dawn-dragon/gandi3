@@ -2,24 +2,8 @@ import {resolveCostume} from '@gandi-engine/fx-core/src/costume-sources.js';
 import {getImageResources} from '@gandi-engine/fx-core/src/image-resources.js';
 import {alphaContours} from './geometry.js';
 
-/** 等皮肤的图装好、轮廓像素能读（最多 10 秒）。 */
-const skinReady = skin =>
-    new Promise(resolve => {
-        let timer = null;
-        const done = () => {
-            clearTimeout(timer);
-            skin.off?.('WasAltered', check);
-            resolve();
-        };
-        const check = () => {
-            skin.updateSilhouette?.();
-            if (skin._silhouette?._colorData) done();
-        };
-        if (typeof skin.on !== 'function') return resolve();
-        skin.on('WasAltered', check);
-        timer = setTimeout(done, 10000);
-        check();
-    });
+/** 矢量造型转成几倍大的图来描轮廓。 */
+const SHARPNESS = 1;
 
 export class ShapeCache {
     constructor(runtime) {
@@ -80,17 +64,13 @@ export class ShapeCache {
         const promise = (async () => {
             let pixels, resource, images;
             try {
-                // Read the selected ordinary costume, never the sprite's live
-                // video skin. No GPU upload or readback is needed when ready.
-                skin?.updateSilhouette?.();
-                // 打包运行时里造型没有 asset（装完就丢了字节），只能从皮肤取：矢量皮肤的图还在异步装，
-                // 等它装好（WasAltered）再取一次
-                if (!costume.asset && skin && !skin._silhouette?._colorData) await skinReady(skin);
+                // 按原大（或者更清楚）的那一档取：不管角色此刻多大、画面多大，轮廓都一样。
+                // 读的是选中的那张造型，不是角色身上此刻的画面（可能是视频）
+                const {renderer} = this.runtime;
+                if (skin?.pending) await skin.whenReady(0);
                 if (this.disposed) throw Error('碰撞轮廓请求已取消');
-                const silhouette = skin?._silhouette;
-                if (silhouette?._colorData && silhouette._width > 0)
-                    pixels = {data: silhouette._colorData, width: silhouette._width, height: silhouette._height};
-                else {
+                pixels = skin && renderer.pictureOf(costume.skinId, SHARPNESS);
+                if (!pixels) {
                     images = getImageResources(this.runtime);
                     resource = images.acquire(shape.source || 'costume:current', target);
                     const result = await resource.promise;

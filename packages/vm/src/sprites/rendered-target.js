@@ -43,6 +43,7 @@ const drawableDescriptor = {
     set (id) {
         if (this.sprite && this.sprite._collisionCloneIndex) this.sprite._collisionCloneIndex = null;
         this._drawableID = id;
+        if (this.runtime) this.runtime._motionEpoch++;
     }
 };
 
@@ -101,7 +102,7 @@ class RenderedTarget extends Target {
          * changed by blocks.
          * @type {boolean}
          */
-        this.dragging = false;
+        this._dragging = false;
 
         /**
          * Map of current graphic effect values.
@@ -199,7 +200,7 @@ class RenderedTarget extends Target {
          * 动画属性轨道叠在画面上的量（engine/animation 写，`setAnimVisual`）。null 是没有。
          * @type {?object}
          */
-        this._animVis = null;
+        this._animVisual = null;
 
         /**
          * 动画的播放状态（engine/animation/manager.js），只在内存里。
@@ -224,7 +225,7 @@ class RenderedTarget extends Target {
          * Current rotation style.
          * @type {!string}
          */
-        this.rotationStyle = RenderedTarget.ROTATION_STYLE_ALL_AROUND;
+        this._rotationStyle = RenderedTarget.ROTATION_STYLE_ALL_AROUND;
 
         /**
          * Loudness for sound playback for this target, as a percentage.
@@ -271,8 +272,8 @@ class RenderedTarget extends Target {
 
         // Node-style event emitters have non-zero performance overhead compared to function calls, so we
         // replace some very high frequency events with these specific methods that are overridden elsewhere.
-        this.onTargetMoved = null;
-        this.onTargetVisualChange = null;
+        this._onTargetMoved = null;
+        this._onTargetVisualChange = null;
 
         this.interpolationData = null;
 
@@ -439,11 +440,63 @@ class RenderedTarget extends Target {
         this._collisionMoved();
     }
 
+    // 下面这几项一变，角色就可能不能再和别人一起整批移动（见 Runtime._motionEpoch）
+    get dragging () {
+        return this._dragging;
+    }
+
+    set dragging (value) {
+        if (this._dragging === value) return;
+        this._dragging = value;
+        if (this.runtime) this.runtime._motionEpoch++;
+    }
+
+    get _animVis () {
+        return this._animVisual;
+    }
+
+    set _animVis (value) {
+        if (this._animVisual === value) return;
+        this._animVisual = value;
+        if (this.runtime) this.runtime._motionEpoch++;
+    }
+
+    get rotationStyle () {
+        return this._rotationStyle;
+    }
+
+    set rotationStyle (value) {
+        if (this._rotationStyle === value) return;
+        this._rotationStyle = value;
+        if (this.runtime) this.runtime._motionEpoch++;
+    }
+
+    get onTargetMoved () {
+        return this._onTargetMoved;
+    }
+
+    set onTargetMoved (value) {
+        if (this._onTargetMoved === value) return;
+        this._onTargetMoved = value;
+        if (this.runtime) this.runtime._motionEpoch++;
+    }
+
+    get onTargetVisualChange () {
+        return this._onTargetVisualChange;
+    }
+
+    set onTargetVisualChange (value) {
+        if (this._onTargetVisualChange === value) return;
+        this._onTargetVisualChange = value;
+        if (this.runtime) this.runtime._motionEpoch++;
+    }
+
     get visible () {
         return this.isModule ? false : this._visible;
     }
 
     set visible (visible) {
+        if (this._visible !== visible && this.runtime) this.runtime._motionEpoch++;
         this._visible = visible;
     }
 
@@ -461,6 +514,7 @@ class RenderedTarget extends Target {
             // 扩展可直接写非数字，脱离数值列，保留另一个坐标。
             this._y = this._motionPage.y[this._motionRow];
             this._motionPage = null;
+            this.runtime._motionEpoch++;
         }
         this._x = x;
     }
@@ -478,6 +532,7 @@ class RenderedTarget extends Target {
             }
             this._x = this._motionPage.x[this._motionRow];
             this._motionPage = null;
+            this.runtime._motionEpoch++;
         }
         this._y = y;
     }
@@ -1518,7 +1573,7 @@ class RenderedTarget extends Target {
      */
     _clientToStage (x, y) {
         const renderer = this.renderer;
-        const canvas = renderer && renderer._gl && renderer._gl.canvas;
+        const canvas = renderer && renderer.canvas;
         if (canvas && canvas.clientWidth > 0 && canvas.clientHeight > 0 && renderer._nativeSize) {
             return [
                 renderer._xLeft + (x * renderer._nativeSize[0] / canvas.clientWidth),
@@ -1539,7 +1594,12 @@ class RenderedTarget extends Target {
     isTouchingPoint (x, y) {
         // 有形状的角色是一次点在不在形状里，比让渲染器去取一个像素便宜得多
         if (hasStore(this)) {
-            const stage = this._clientToStage(x, y);
+            let stage = this._clientToStage(x, y);
+            const {camera} = this.runtime;
+            if (camera && camera.active && !camera.depths.has(this)) {
+                const spot = camera.toWorld(stage[0], stage[1]);
+                stage = [spot.x, spot.y];
+            }
             const answer = this.runtime.getCollisionIndex().touchingPoint(this, stage[0], stage[1]);
             if (answer !== FALLBACK) return answer;
         }
@@ -1571,6 +1631,12 @@ class RenderedTarget extends Target {
             const stageWidth = this.runtime.stageWidth;
             const stageHeight = this.runtime.stageHeight;
             const bounds = this.getBounds();
+            const {camera} = this.runtime;
+            if (camera && camera.active && !camera.depths.has(this)) {
+                // 镜头会动：跟着世界走的角色按主画面此刻的边缘判断
+                const [left, bottom, right, top] = camera.bounds();
+                return bounds.left < left || bounds.right > right || bounds.top > top || bounds.bottom < bottom;
+            }
             if (bounds.left < -stageWidth / 2 ||
                 bounds.right > stageWidth / 2 ||
                 bounds.top > stageHeight / 2 ||

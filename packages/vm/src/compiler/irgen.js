@@ -2284,6 +2284,12 @@ class ScriptTreeGenerator {
             (blockInfo.info.func !== this.runtime.getOpcodeFunction(block.opcode) || !compile.isCurrent(block))) {
             compile = null;
         }
+        // 展开后必须经过作用对象分发，不能用只认识原参数的模板或融合表达式绕开它。
+        // 单值读数可能因多选而返回空串，此时也不再保证原来声明的返回类型。
+        if (compile && blockInfo.info.targetable && (block.inputs.AS1 || block.fields.AS1 ||
+            (blockInfo.info.actorOnly && this.target.isStage))) {
+            compile = compile.sync ? SYNC_COMPAT_SPEC : null;
+        }
         if (!compile && !blockInfo && SYNC_COMPAT_BLOCKS.has(block.opcode) && this.runtime._corePrimitives &&
             this.runtime._primitives[block.opcode] === this.runtime._corePrimitives[block.opcode]) {
             compile = SYNC_COMPAT_SPEC;

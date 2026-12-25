@@ -836,7 +836,7 @@ Blockly.Block.prototype.setConnectionsHidden = function(hidden) {
   var stack = [this];
   while (stack.length) {
     var block = stack.pop();
-    if (!hidden && block.isCollapsed()) {
+    if (!hidden && (block.isCollapsed() || block.gandiFolded_)) {
       if (block.outputConnection) {
         block.outputConnection.setHidden(hidden);
       }

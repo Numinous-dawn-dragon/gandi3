@@ -31,6 +31,8 @@ const {shapesTouch, shapeHasPoint} = require('./collision-narrow');
 const CELL = 48;
 /** 一个形状占超过这么多格就不入格，改放「大件」表，每次查询都过一遍。 */
 const MAX_CELLS = 64;
+// 密集桶额外维护一个实际包围盒。普通桶仍走原来的逐对短路。
+const DENSE_BUCKET = 128;
 
 /** 查询结果：这一对（或这一问）走不了快路径，交回像素判定。 */
 const FALLBACK = -1;
@@ -95,6 +97,8 @@ class SpriteRec {
         /** 克隆体表变过没有；变过就重新登记一遍。 */
         this.stale = true;
         this.buckets = null;
+        this.bounds = [];
+        this.revision = 0;
         /** 和 buckets 一一对应：桶里每个条目是它自己的第几个格子（反向索引的另一半）。 */
         this.bucketK = null;
         this.large = [];
@@ -102,15 +106,6 @@ class SpriteRec {
         this.slowCount = 0;
         this.slowIds = [];
         this.slowStale = true;
-    }
-
-    invalidateCircles () {
-        if (this.circleTable) {
-            const table = this.circleTable;
-            table.source.circleTable = table.destination.circleTable = null;
-            table.source.circleQueries = table.destination.circleQueries = 0;
-        }
-        this.circleQueries = 0;
     }
 }
 
@@ -220,7 +215,6 @@ class CollisionIndex {
         if (e === undefined) return;
         this.unbucket(e);
         e.rec.entries.delete(target);
-        e.rec.invalidateCircles();
         if (!e.fast) e.rec.slowCount--;
         e.rec.stale = true;
         e.rec.slowStale = true;
@@ -239,7 +233,7 @@ class CollisionIndex {
         this.stats.refreshes++;
         // 全局递增，缓存不持有对方克隆体的引用。任一方更新都会失效。
         e.revision = ++this.revision;
-        e.rec.invalidateCircles();
+        e.rec.revision = e.revision;
         e.lastOtherRevision = 0;
         const t = e.target;
         // 换造型、编辑器改了装配数据，形状表都会变 —— localShapesOf 自己带缓存，
@@ -450,6 +444,7 @@ class CollisionIndex {
         this.minY = -h / 2;
         for (const rec of this.recs.values()) {
             rec.buckets = null;
+            rec.bounds.length = 0;
             rec.bucketK = null;
             rec.large.length = 0;
             for (const e of rec.entries.values()) {
@@ -624,41 +619,6 @@ class CollisionIndex {
 
     /* ------------------------------------------------------------ 查询 */
 
-    // A worker can build this asynchronously. While it is pending the grid remains authoritative.
-    prepareCircles (rec, source) {
-        const n = rec.entries.size;
-        const rows = source.entries.size;
-        const input = new Int32Array((n + (source === rec ? 0 : rows)) * 4);
-        const targets = [];
-        let pos = 0;
-        for (const group of source === rec ? [rec] : [rec, source]) {
-            let row = 0;
-            for (const e of group.entries.values()) {
-                const s = e.world[0];
-                if (!e.fast || e.n !== 1 || s.t !== CIRCLE || !Number.isInteger(s.x) || !Number.isInteger(s.y) ||
-                    !Number.isInteger(s.r) || s.r < 0 || Math.max(Math.abs(s.x), Math.abs(s.y), s.r) > 8191) return;
-                if (group === source) e.circleRow = row++;
-                input[pos++] = s.x;
-                input[pos++] = s.y;
-                input[pos++] = s.r;
-                pos++;
-                if (group === rec) targets.push(e.target);
-            }
-        }
-        const table = {targets, source, destination: rec, words: Math.ceil(n / 32), bits: null};
-        rec.circleTable = source.circleTable = table;
-        this.runtime.circleCompute(input, n).then(bits => {
-            if (rec.circleTable !== table) return;
-            if (bits && bits.length === rows * table.words) table.bits = bits;
-            else {
-                rec.circleTable = source.circleTable = null;
-                rec.circleQueries = 0;
-            }
-        }).catch(() => {
-            if (rec.circleTable === table) rec.circleTable = source.circleTable = null;
-        });
-    }
-
     /**
      * 自己有没有碰到这个角色的任何一只克隆体。
      * @param {object} self 提问方。
@@ -679,28 +639,6 @@ class CollisionIndex {
         if (self.visible === false) return false;
         if (se.n === 0 && rec.slowCount === 0) return false;
         this.stats.fastQueries++;
-        if (this.runtime.circleCompute && !rec.slowCount && rec.entries.size >= 128 && se.rec.entries.size <= 2048 &&
-            rec.entries.size <= 2048) {
-            const table = rec.circleTable;
-            if (table && table.bits && table.source === se.rec && table.destination === rec) {
-                const base = se.circleRow * table.words;
-                for (let j = 0; j < table.words; j++) {
-                    let bits = table.bits[base + j];
-                    while (bits) {
-                        const k = 31 - Math.clz32(bits);
-                        const target = table.targets[32 * j + k];
-                        if (!target.dragging && target.visible !== false) return true;
-                        bits ^= 1 << k;
-                    }
-                }
-                return false;
-            }
-            if (!table && !se.rec.circleTable &&
-                (rec.circleQueries = (rec.circleQueries || 0) + 1) === rec.entries.size * 2) {
-                this.prepareCircles(rec, se.rec);
-            }
-        }
-
         const stamp = ++this.stamp;
         const cols = this.cols;
         const rows = this.rows;
@@ -723,6 +661,7 @@ class CollisionIndex {
                     const bucket = buckets[row + cx];
                     if (bucket === undefined || bucket.length === 0) continue;
                     this.stats.cellVisits++;
+                    if (bucket.length >= DENSE_BUCKET && this.outsideBucket(rec, row + cx, bucket, se)) continue;
                     for (let i = 0; i < bucket.length; i++) {
                         const e = bucket[i];
                         if (e.stamp === stamp) continue;
@@ -750,6 +689,33 @@ class CollisionIndex {
             }
         }
         return false;
+    }
+
+    // 当大量小物件挤在同一格的一侧，先用实体范围剔除擦边查询。
+    // 每批位姿更新后只在第一次读到密集桶时重算，移动未跨格也会失效。
+    // 单纯删除只会缩小范围，旧包围盒依旧保守。新加入的条目总会先 refresh。
+    outsideBucket (rec, at, bucket, se) {
+        let box = rec.bounds[at];
+        if (!box || box.revision !== rec.revision) {
+            let left = Infinity;
+            let right = -Infinity;
+            let top = -Infinity;
+            let bottom = Infinity;
+            for (let i = 0; i < bucket.length; i++) {
+                const e = bucket[i];
+                if (e.left < left) left = e.left;
+                if (e.right > right) right = e.right;
+                if (e.top > top) top = e.top;
+                if (e.bottom < bottom) bottom = e.bottom;
+            }
+            if (!box) box = rec.bounds[at] = {};
+            box.left = left;
+            box.right = right;
+            box.top = top;
+            box.bottom = bottom;
+            box.revision = rec.revision;
+        }
+        return box.left > se.right || box.right < se.left || box.bottom > se.top || box.top < se.bottom;
     }
 
     /**

@@ -139,6 +139,35 @@ Blockly.ScratchBlocks.ProcedureUtils.readAppearance_ = function(xmlElement) {
   // 「异步运行」也是这样一个可有可无的属性（只有命令积木会有），跟外观一起读写。
   // VM 只认原型块上那一份，调用块上这一份是照抄的副本（scratch-vm/src/engine/async-procedure.js）。
   this.async_ = xmlElement.getAttribute('async') == 'true';
+  // All callers, the definition prototype and the dialog use the same IDs.
+  // Old or damaged layouts must never prevent an otherwise valid call loading.
+  this.gandiLayout_ = null;
+  var layout = xmlElement.getAttribute('blocklayout');
+  if (layout) {
+    var parsed;
+    try {
+      parsed = JSON.parse(layout);
+    } catch (e) {
+      return;
+    }
+    if (parsed && Array.isArray(parsed.rows)) {
+      var ids = this.argumentIds_ || [];
+      var seen = Object.create(null);
+      var rows = [];
+      parsed.rows.forEach(function(row) {
+        if (!row || typeof row.before != 'string' || seen[row.before] ||
+            ids.indexOf(row.before) < 0) return;
+        seen[row.before] = true;
+        var item = {before: row.before};
+        if (typeof row.label == 'string' && row.label) item.label = row.label;
+        rows.push(item);
+      });
+      if (rows.length) {
+        this.gandiLayout_ = {rows: rows};
+        if (parsed.collapsed === true) this.gandiLayout_.collapsed = true;
+      }
+    }
+  }
 };
 
 /**
@@ -159,6 +188,9 @@ Blockly.ScratchBlocks.ProcedureUtils.writeAppearance_ = function(container) {
   }
   if (this.async_) {
     container.setAttribute('async', 'true');
+  }
+  if (this.gandiLayout_ && this.gandiLayout_.rows.length) {
+    container.setAttribute('blocklayout', JSON.stringify(this.gandiLayout_));
   }
 };
 
@@ -607,6 +639,7 @@ Blockly.ScratchBlocks.ProcedureUtils.callerMutationToDom = function() {
   container.setAttribute('argumentoptions',
       JSON.stringify(this.argumentOptions_ || []));
   Blockly.ScratchBlocks.ProcedureUtils.writeAppearance_.call(this, container);
+  if (this.gandiView_) container.setAttribute('gandiview', this.gandiView_);
   return container;
 };
 
@@ -636,6 +669,13 @@ Blockly.ScratchBlocks.ProcedureUtils.callerDomToMutation = function(xmlElement) 
    * 椭圆本身连名字一起存在作品里，用不着。
    */
   var names = xmlElement.getAttribute('argumentnames');
+  // Applying a changed definition to existing calls must not overwrite each
+  // caller's local display choice. Loading or undoing a call restores it.
+  var view = xmlElement.getAttribute('gandiview');
+  if (view || !names || !this.gandiView_) {
+    this.gandiView_ = view == 'rows' || view == 'compact' || view == 'folded' ?
+        view : '';
+  }
   try {
     this.argumentNames_ = names ? JSON.parse(names) : null;
   } catch (e) {

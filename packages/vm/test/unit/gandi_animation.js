@@ -459,12 +459,95 @@ test('积木：等待动画事件', async t => {
     t.end();
 });
 
-test('积木表：21 块，[参数] 先后中英文一样', async t => {
+test('攻击交会按两边的相对运动扫掠，窗口错过则不中，隐藏、无敌、其他场景或楼层不受击', async t => {
+    const {vm, hero, anim} = await load();
+    const clock = fakeClock(vm, 0.1);
+    const events = [];
+    vm.runtime.startHats = (op, fields, target, params) => events.push(params);
+    const enemy = {x: 100, y: 0, sceneId: hero.sceneId, getName: () => '敌'};
+    const hit = {RADIUS: 5, SECONDS: 0.2, DELAY: 0.02};
+    anim.combat.hurt(enemy, {RADIUS: 5});
+    anim.combat.attack(hero, hit);
+    anim.combat.guard(enemy, {MODE: 'guard', DELAY: 0.03, SECONDS: 0.03});
+    hero.x = 100;
+    enemy.x = 0;
+    steps(vm, clock, 1);
+    t.same(events.map(e => e.combat), ['blocked', 'guard']);
+    t.equal(events[0].OTHER, '敌');
+    t.equal(events[0].X, 45);
+    enemy.x = 100;
+    steps(vm, clock, 1);
+    t.equal(events.length, 2, '同一攻击只判一次');
+    anim.combat.attack(hero, hit);
+    enemy.x = -100;
+    steps(vm, clock, 1);
+    t.equal(events.length, 2, '经过时还在前摇');
+    anim.combat.guard(enemy, {MODE: 'invincible', SECONDS: 1});
+    enemy.x = 100;
+    steps(vm, clock, 1);
+    t.equal(events.length, 2);
+    anim.combat.guard(enemy, {SECONDS: 0});
+    anim.combat.attack(hero, {RADIUS: 5, SECONDS: 1});
+    enemy.sceneId = 'other';
+    steps(vm, clock, 1);
+    enemy.sceneId = hero.sceneId;
+    enemy.visible = false;
+    steps(vm, clock, 1);
+    enemy.visible = true;
+    const off = anim.registerProvider('elevation', target => ({z: target === hero ? 0 : 80, height: 48}));
+    steps(vm, clock, 1);
+    t.equal(events.length, 2);
+    off();
+    steps(vm, clock, 2);
+    t.same(events.map(e => e.combat), ['blocked', 'guard', 'hit', 'hurt']);
+    t.equal(anim.combat.value(hero, 'count'), 1);
+    anim.onDispose(enemy);
+    t.notOk(anim.combat.states.has(enemy));
+    vm.stopAll();
+    t.equal(anim.combat.states.size, 0);
+});
+
+for (const compiled of [false, true]) {
+    test('带参数战斗帽实际拿到命中点 ' + (compiled ? '编译' : '解释'), async t => {
+        const blocks = {
+            hat: {opcode: 'gandiAnimation_whenCombat', next: 'set', parent: null, inputs: {},
+                fields: {EVENT: ['hurt', null]}, shadow: false, topLevel: true, x: 0, y: 0},
+            set: {opcode: 'motion_setx', next: 'other', parent: 'hat', inputs: {X: [3, 'param', [4, '0']]},
+                fields: {}, shadow: false, topLevel: false},
+            param: {opcode: 'ccw_hat_parameter', next: null, parent: 'set', inputs: {},
+                fields: {VALUE: ['X', null]}, shadow: false, topLevel: false},
+            other: {opcode: 'motion_sety', next: null, parent: 'set', inputs: {Y: [3, 'id', [4, '0']]},
+                fields: {}, shadow: false, topLevel: false},
+            id: {opcode: 'gandiAnimation_combatValue', next: null, parent: 'other', inputs: {},
+                fields: {PROP: ['targetId', null]}, shadow: false, topLevel: false}
+        };
+        const {vm, hero, anim} = await load({blocks});
+        vm.setCompilerOptions({enabled: compiled});
+        const clock = fakeClock(vm, 0.05);
+        const enemy = hero.makeClone();
+        enemy.x = 12;
+        enemy.DollyPro = {ID: '73'};
+        vm.runtime.addTarget(enemy);
+        anim.combat.hurt(hero, {RADIUS: 10});
+        anim.combat.attack(enemy, {RADIUS: 5, SECONDS: 0.1});
+        steps(vm, clock, 1);
+        const thread = vm.runtime.threads.find(th => th.topBlock === 'hat' && th.target === hero);
+        t.ok(thread);
+        t.equal(thread && thread.isCompiled, compiled);
+        anim.combat.lastId.set(hero, '88');
+        vm.runtime._step();
+        t.equal(hero.x, 12);
+        t.equal(hero.y, 73, '帽子读取本次事件，不受另一场判定覆盖');
+        t.equal(anim.combat.value(hero, 'targetId'), '88');
+    });
+}
+
+test('积木表：27 块，[参数] 先后中英文一样', async t => {
     const {vm} = await load();
     vm.extensionManager.loadExtensionIdSync('gandiAnimation');
     const info = vm.runtime._blockInfo.find(x => x.id === 'gandiAnimation');
     const blocks = info.blocks.filter(b => b.info && b.info.opcode).map(b => b.info);
-    t.equal(blocks.length, 21);
+    t.equal(blocks.length, 27);
     const Ext = require('../../src/extensions/gandi_animation');
     const zh = new Ext(vm.runtime);
     for (const b of blocks) {

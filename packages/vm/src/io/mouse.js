@@ -176,6 +176,17 @@ class Mouse {
     }
 
     /**
+     * 鼠标对这个角色来说在哪：用了相机时，跟着世界走的角色看世界坐标，固定在屏幕上的看屏幕坐标。
+     * 「鼠标的 x 坐标」一直是屏幕坐标，不走这里。
+     * @param {Target} target 角色。
+     * @returns {Array<number>} [x, y]。
+     */
+    pointFor (target) {
+        const {camera} = this.runtime;
+        return (camera && camera.mouseFor(target)) || [this.getScratchX(), this.getScratchY()];
+    }
+
+    /**
      * Get the down state of the mouse.
      * @return {boolean} Is the mouse down?
      */

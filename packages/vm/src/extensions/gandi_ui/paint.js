@@ -2,6 +2,32 @@ const {font, inputBox} = require('./layout');
 const {clamp} = require('./schema');
 const coverage = require('./coverage');
 
+// Tint the source before fitting or slicing it. On the stage, source-atop
+// would also pick up opaque pixels from the layers behind the button.
+let tintBuffer;
+const tint = (src, color) => {
+    const w = src.naturalWidth || src.width;
+    const h = src.naturalHeight || src.height;
+    if (!w || !h || !color) return src;
+    const scale = Math.min(1, 2048 / Math.max(w, h));
+    const width = Math.ceil(w * scale);
+    const height = Math.ceil(h * scale);
+    if (!tintBuffer) tintBuffer = coverage.context(width, height);
+    const ctx = tintBuffer;
+    if (!ctx) return src;
+    if (ctx.canvas.width !== width) ctx.canvas.width = width;
+    if (ctx.canvas.height !== height) ctx.canvas.height = height;
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(src, 0, 0, width, height);
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = 'transparent';
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+    return ctx.canvas;
+};
+
 const box = (ctx, x, y, w, h, radius, fill) => {
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x, y, w, h, Math.min(radius, w / 2, h / 2));
@@ -36,10 +62,7 @@ const image = (ctx, src, w, h, edge, fit = 'stretch', p) => {
         }
         return;
     }
-    const cuts = (size, lo, hi) => {
-        const scale = Math.min(1, size / (lo + hi || 1));
-        return [0, lo * scale, size - hi * scale, size];
-    };
+    const {cuts} = coverage;
     const sx = cuts(sw, left, right);
     const sy = cuts(sh, top, bottom);
     const dx = cuts(w, sx[1], sw - sx[2]);
@@ -156,26 +179,31 @@ const draw = (ui, ctx, n, sx, sy, layer, frame) => {
     } else {
         ctx.setTransform(a * sx, b * sy, c * sx, d * sy, (e - (ui.view?.x || 0)) * sx, (f - (ui.view?.y || 0)) * sy);
     }
-    if (p.maskMode !== 'none' && frame?.masked !== n) {
-        coverage.masked(ui, ctx, n, layer, frame, draw);
+    const alphaButton = p.hit === 'alpha' && p.kind === 'button' && !n.image;
+    if (frame?.masked !== n && (p.maskMode !== 'none' || (!frame?.hitTest &&
+        (n.materials?.length || (alphaButton && (ui.hover === n || n.highlight || ui.pressed(n))))))) {
+        coverage.composite(ui, ctx, n, layer, frame, draw);
         ctx.restore();
         return;
     }
     if (p.fillMode !== 'none') coverage.clipFill(ctx, n);
     const auto = p.appearance === 'auto';
     const skins = n.skins || {};
-    ctx.globalAlpha *= p.opacity / 100 * Math.min(n.transition, 1) * (p.enabled || skins.disabledImage || !auto ? 1 : 0.5);
+    ctx.globalAlpha *= clamp(p.opacity * (n.pose?.opacity ?? 100) / 10000, 0, 1) * Math.min(n.transition, 1) * (p.enabled || skins.disabledImage || !auto ? 1 : 0.5);
     ctx.imageSmoothingEnabled = !p.pixelated;
     const focused = ui.focus === n;
     const hover = ui.hover === n || n.highlight;
     const pressed = ui.pressed(n);
     const r = auto && p.kind === 'toggle' ? h / 2 : p.radius;
-    if (p.appearance !== 'none') {
+    const omitSkin = frame?.omitSkin && frame.masked === n;
+    if (!omitSkin && p.appearance !== 'none') {
         ctx.save();
         const state = !n.active ? skins.disabledImage : (pressed && skins.pressedImage) ||
             (hover && skins.hoverImage) || (focused && skins.focusImage) || (p.kind === 'toggle' && p.value && skins.onImage);
         const src = state || n.image;
-        if (p.shadow) {
+        const highlight = !frame?.hitTest && !alphaButton && auto && p.kind === 'button' && !state &&
+            (pressed ? p.pressedColor : hover && p.hoverColor);
+        if (!frame?.hitTest && p.shadow) {
             ctx.shadowColor = 'rgba(4,12,32,0.32)';
             ctx.shadowBlur = Math.min(128, p.shadow * sx);
             ctx.shadowOffsetY = p.shadow * sy / 3;
@@ -189,14 +217,12 @@ const draw = (ui, ctx, n, sx, sy, layer, frame) => {
             if (n.member && (n.brightness || n.hue) && 'filter' in ctx) {
                 ctx.filter = `brightness(${clamp(100 + n.brightness, 0, 200)}%) hue-rotate(${n.hue * 1.8}deg)`;
             }
-            image(ctx, src, w, h, p.slice, p.imageFit, p);
+            image(ctx, highlight ? tint(src, highlight) : src, w, h, p.slice, p.imageFit, p);
             ctx.restore();
         }
         if (n.parts) drawParts(ctx, n, skins, auto && !(src && p.kind === 'toggle'));
-        if (auto && p.kind === 'button' && (pressed || hover) && !state) {
-            box(ctx, 0, 0, w, h, r, pressed ? p.pressedColor : p.hoverColor);
-        }
-        const ring = auto && focused && ui.keyboardFocus && !skins.focusImage;
+        if (highlight && !src) box(ctx, 0, 0, w, h, r, highlight);
+        const ring = !frame?.hitTest && auto && focused && ui.keyboardFocus && !skins.focusImage;
         if (p.border || ring) {
             box(ctx, 0, 0, w, h, r);
             ctx.strokeStyle = ring ? p.accent : p.stroke;
@@ -209,7 +235,7 @@ const draw = (ui, ctx, n, sx, sy, layer, frame) => {
         box(ctx, 0, 0, w, h, r);
         ctx.clip();
     }
-    for (const cmd of n.art) {
+    if (!omitSkin) for (const cmd of n.art) {
         const {x, y, width, height, color} = cmd;
         if (cmd.shape === 'line') {
             ctx.beginPath();
@@ -225,11 +251,15 @@ const draw = (ui, ctx, n, sx, sy, layer, frame) => {
             ctx.fill();
         } else box(ctx, x, y, Math.max(0, width), Math.max(0, height), cmd.size, color);
     }
+    if (frame?.skinOnly) {
+        ctx.restore();
+        return;
+    }
     if (p.appearance !== 'none' && (n.display || p.kind === 'input') && p.kind !== 'list') label(ctx, n, focused);
     if (!frame || frame.subtree) {
         for (const child of n.visible) draw(ui, ctx, child, sx, sy, layer, frame);
     }
-    if (n.waves?.length) {
+    if (!frame?.hitTest && n.waves?.length) {
         ctx.save();
         box(ctx, 0, 0, w, h, r);
         ctx.clip();
@@ -256,9 +286,10 @@ module.exports = (ui, ctx, frame) => {
     // includes its generated cells. Ordinary children have their own editable layers.
     if (frame) {
         const n = frame.node;
-        draw(ui, ctx, n, width / n.w, height / n.h, n, frame);
+        draw(ui, ctx, n, width / (frame.width || n.w), height / (frame.height || n.h), n, frame);
         return;
     }
+    if (!ui.preview) ui.host.runtime.renderer?.clearUIBackdrops?.();
     const sx = width / (ui.view?.width || ui.width);
     const sy = height / (ui.view?.height || ui.height);
     ctx.setTransform(1, 0, 0, 1, 0, 0);

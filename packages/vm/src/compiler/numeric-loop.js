@@ -19,8 +19,11 @@ const ops = new Map([
     ['op.divide', ['/', 0xa3, (a, b) => a / b]]
 ]);
 
+const comparisons = new Map([['op.greater', '>'], ['op.less', '<'], ['op.equals', '===']]);
+
 // 每次赋值产生一个新版本。表达式只引用版本号，循环结束时才并行写回。
-const analyze = body => {
+// branches：允许「如果」。两边都没有副作用，所以都算出来，再按条件选一个版本。只有逐行执行的 JS 后端认得。
+const analyze = (body, branches = false) => {
     if (!body || !body.length || body.length > 64) return null;
     const variables = [];
     const inputs = new Map();
@@ -114,14 +117,63 @@ const analyze = body => {
             expr.left.variable.id === expr.right.variable.id);
         return node;
     };
-    for (const cmd of body) {
-        if (cmd.kind !== 'var.set') return null;
-        const i = slot(cmd.variable);
-        const value = read(cmd.value);
-        if (i < 0 || !value || variables.length > 24) return null;
-        outputs.add(i);
-        current.set(i, value.op === 'constant' ? intern('copy' + value.id, 'copy', [value]) : value);
-    }
+    const certain = node => node.safe || node.op === 'constant';
+    // 和 JSGenerator 的比较逐条对应：至少一边肯定不是 NaN 才能直接比，其余走 Scratch 的字符串规则，不在这里做。
+    const test = expr => {
+        if (expr.kind === 'op.not') {
+            const value = test(expr.operand);
+            return value && intern('not' + value.id, ['not', null], [value]);
+        }
+        if (expr.kind === 'op.and' || expr.kind === 'op.or') {
+            const a = test(expr.left);
+            const b = a && test(expr.right);
+            const op = expr.kind === 'op.and' ? '&&' : '||';
+            return b && intern(a.id + op + b.id, [op, null], [a, b]);
+        }
+        const op = comparisons.get(expr.kind);
+        if (!op) return null;
+        for (const side of [expr.left, expr.right]) {
+            // 空串、"01" 这类常量按字符串比
+            if (side.kind === 'constant' && String(Number(side.value)) !== String(side.value)) return null;
+        }
+        const a = read(expr.left);
+        const b = a && read(expr.right);
+        if (!b || (!certain(a) && !certain(b))) return null;
+        const flip = (op === '>' && !certain(a)) || (op === '<' && !certain(b));
+        return intern(a.id + op + b.id + flip, ['compare', null], [a, b], [op, flip]);
+    };
+    const run = list => {
+        for (const cmd of list) {
+            if (branches && cmd.kind === 'control.if') {
+                const condition = test(cmd.condition);
+                if (!condition) return false;
+                const before = new Map(current);
+                if (!run(cmd.whenTrue)) return false;
+                const yes = new Map(current);
+                current.clear();
+                before.forEach((node, i) => current.set(i, node));
+                if (!run(cmd.whenFalse)) return false;
+                for (const i of new Set([...yes.keys(), ...current.keys()])) {
+                    const old = before.get(i) || intern('input' + i, 'input', [], i);
+                    const a = yes.get(i) || old;
+                    const b = current.get(i) || old;
+                    if (a === b) continue;
+                    const node = intern(`select${condition.id},${a.id},${b.id}`, ['select', null], [condition, a, b]);
+                    node.safe = certain(a) && certain(b);
+                    current.set(i, node);
+                }
+                continue;
+            }
+            if (cmd.kind !== 'var.set') return false;
+            const i = slot(cmd.variable);
+            const value = read(cmd.value);
+            if (i < 0 || !value || variables.length > 24 || nodes.length > 512) return false;
+            outputs.add(i);
+            current.set(i, value.op === 'constant' ? intern('copy' + value.id, 'copy', [value]) : value);
+        }
+        return true;
+    };
+    if (!run(body)) return null;
     const mark = node => {
         if (node.live) return;
         node.live = true;
@@ -201,6 +253,15 @@ const javascript = ({variables, nodes, current, outputs}, batch = false) => {
         else if (node.op[0] === 'motion.precision') {
             const a = ref(node.args[0]);
             expr = 'Math.abs(' + a + '-Math.round(' + a + '))<1e-9?Math.round(' + a + '):' + a;
+        } else if (node.op[0] === 'compare') {
+            const [a, b] = node.args.map(ref);
+            const [op, flip] = node.value;
+            // 一边可能是 NaN 时取反着比，NaN 的结果才和 Scratch 一样
+            expr = flip ? '!(' + a + (op === '>' ? '<=' : '>=') + b + ')' : a + op + b;
+        } else if (node.op[0] === 'not') {
+            expr = '!' + ref(node.args[0]);
+        } else if (node.op[0] === 'select') {
+            expr = node.args.map(ref).join('?').replace(/\?([^?]*)$/, ':$1');
         } else if (node.op[0] === 'motion.wrap') {
             const a = ref(node.args[0]);
             expr = 'Number.isFinite(' + a + ')?' + a + '-Math.floor((' + a + '+179)/360)*360:' + ref(node.args[1]);
@@ -379,10 +440,12 @@ const columnKernel = plan => {
 };
 
 const batch = (body, mode, pool) => {
-    if (body && body.some(cmd => cmd.kind.startsWith('motion.'))) {
+    const moves = list => list.some(cmd => cmd.kind.startsWith('motion.') ||
+        (cmd.kind === 'control.if' && (moves(cmd.whenTrue) || moves(cmd.whenFalse))));
+    if (body && moves(body)) {
         return require('./motion-batch')(body, mode, pool, analyze, javascript);
     }
-    const plan = analyze(body);
+    const plan = analyze(body, true);
     if (!plan || plan.variables.some(v => v.scope !== 'target')) return null;
     const kernel = {variables: plan.variables, run: null, bind (slots) {
         if (!slots.every(isNumberSlot) || (slots.length > 1 && new Set(slots).size !== slots.length)) return null;

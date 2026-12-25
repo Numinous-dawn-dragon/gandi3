@@ -694,6 +694,16 @@ class InputManager {
         return out;
     }
 
+    /** Mouse buttons currently claimed by the project, including player overrides. */
+    usesMouseButton (button) {
+        if (!this.active) return false;
+        const source = S.mouseSourceOf(button);
+        if (!source) return false;
+        if (this._listen?.device === 'key') return true;
+        return this._liveGroups().some(group => group.binds.some(c =>
+            c.main === source || c.mods.includes(source)));
+    }
+
     _modsOk (c, mainRec) {
         for (const m of c.mods) {
             const r = this._src.get(m);

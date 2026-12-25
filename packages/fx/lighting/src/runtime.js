@@ -16,7 +16,7 @@ import {hexToRgb, rgbToHex} from '@gandi-engine/fx-core/src/color.js';
 /**
  * VM 这边的光照：把物体上的灯、材质、场景设置汇总起来交给渲染器。
  *
- * 真正画光的是 scratch-render 的 `renderer.lighting`（lighting/LightingPipeline.js）。扩展每一步
+ * 真正画光的是渲染器的 `renderer.lighting`（packages/render 的 stage/StageLighting.js）。扩展每一步
  * （AFTER_EXECUTE，紧接着就是 renderer.draw）按顺序调：
  *
  *  1. `beginStep()`：跑渐变（写进积木的临时改动里）；
@@ -51,10 +51,11 @@ export const LIGHT_RANGES = {
 export const SCENE_RANGES = {
     exposure: [0, 1600], ambientIntensity: [0, 800], sunIntensity: [0, 800], skyIntensity: [0, 800], sunElevation: [1, 90],
     bloom: [0, 800], mist: [0, 800], vignette: [0, 100], saturation: [0, 400], contrast: [0, 400], warmth: [-100, 100],
-    relief: [0, 400], sunShadowSoftness: [10, 1500]
+    relief: [0, 400], bevel: [0, 64], specular: [0, 400], sunShadowSoftness: [10, 1500]
 };
 export const MATERIAL_RANGES = {
-    emission: [0, 800], receive: [0, 100], receiveLights: [0, 100], relief: [0, 400], lift: [0, 5000], height: [0, 5000]
+    emission: [0, 800], receive: [0, 100], receiveLights: [0, 100], relief: [0, 400], lift: [0, 5000], height: [0, 5000],
+    bevel: [-1, 64], specular: [-1, 400]
 };
 const ANGLE_KEYS = new Set(['direction', 'sunDirection']);
 /** 「渐变结束时切电影感」「整套风格渐变完了」借用的计时渐变的键（不是真的场景键）。 */
@@ -777,12 +778,18 @@ export class LightingRuntime {
             return;
         }
         const groups = d && groupWeights(d.lightGroups);
+        const surface = data => ({
+            receive: num(data.receive, 100) / 100,
+            relief: num(data.relief, 100) / 100,
+            emission: num(data.emission, 0) / 100,
+            local: num(data.receiveLights, 100) / 100,
+            surface: data.surface,
+            bevel: num(data.bevel, -1),
+            specular: num(data.specular, -1) < 0 ? -1 : num(data.specular, 0) / 100
+        });
         const params = d ? {
             groups: groups.size ? [...groups].sort(([a], [b]) => a < b ? -1 : 1) : null,
-            receive: num(d.receive, 100) / 100,
-            relief: num(d.relief, 100) / 100,
-            emission: num(d.emission, 0) / 100,
-            local: num(d.receiveLights, 100) / 100,
+            ...surface(d),
             shadow: d.shadow,
             back,
             upright,
@@ -790,7 +797,16 @@ export class LightingRuntime {
             normal: 1,
             flipY: Boolean(d.normalFlipY)
         } : null;
-        p.setDrawable(target.drawableID, params);
+        const entries = target.tilemapState?.entries;
+        if (entries?.length) {
+            for (const entry of entries) {
+                const override = d && Array.isArray(d.layerSurfaces) &&
+                    d.layerSurfaces.find(pair => pair[0] === entry.layer.id);
+                p.setDrawable(entry.drawableID, override ? {...params, ...surface({...d, ...override[1]})} : params);
+            }
+        } else {
+            p.setDrawable(target.drawableID, params);
+        }
         const canvas = canvasOf(target);
         if (Number.isInteger(canvas)) {
             // 画布覆盖整个舞台，逐像素接收，不能按角色脚下或画布左上角取光。
@@ -998,6 +1014,8 @@ export class LightingRuntime {
             warmth: num(s.warmth, 0) / 100,
             tonemap: s.film ? 'film' : 'keep',
             relief: num(s.relief, 100) / 100,
+            bevel: num(s.bevel, 5),
+            specular: num(s.specular, 35) / 100,
             resolution: QUALITY[s.quality] ?? 0.5,
             // 存档里俯视叫 topdown（和物理的走法同一个词），渲染器管线里叫 top
             view: view === 'topdown' ? 'top' : view
@@ -1042,10 +1060,14 @@ export class LightingRuntime {
         const next = shaderFileChanged(this.runtime, d.shaderFile, holder);
         if (next !== null) {
             const code = this.checkLightShader(next);
+            holder.problem = this.shaderProblem;
             if (code !== null) holder.code = code;
         }
-        this.lastShaderCode = holder.code;
         return holder.code;
+    }
+
+    shaderFileProblem (d) {
+        return d.shaderFile && this._shaderFiles?.get(d.shaderFile)?.problem || '';
     }
 
     collectLights (stage, s = this.scene(stage)) {
@@ -1064,7 +1086,7 @@ export class LightingRuntime {
                 softness: num(s.sunShadowSoftness, 100) / 50
             });
         }
-        const add = (d, x, y, size, direction, seed, owner, gain) => {
+        const add = (d, x, y, size, direction, seed, target, gain) => {
             out.push({
                 type: d.type === 'spot' ? 'spot' : 'point',
                 group: String(d.lightGroup || '').trim(),
@@ -1084,7 +1106,9 @@ export class LightingRuntime {
                 sourceRadius: (num(d.shadowSoftness, 100) / 10) * size,
                 shader: this.lightShaderOf(d),
                 shaderParams: d.shaderParams || null,
-                owner
+                owner: target && target.id,
+                // 挂在谁身上：镜头斜着看时灯跟着它站起来
+                drawable: target ? target.drawableID : null
             });
         };
         /** 开着的灯闪一下是 1 + 2e^…，关着的是 2e^…：闪完还是关着。 */
@@ -1112,7 +1136,7 @@ export class LightingRuntime {
             }
             const size = Math.abs(num(target.size, 100)) / 100;
             add(data, x, y, size, data.type === 'spot' ? spotDirection(target, data) : 90,
-                target.id.charCodeAt(target.id.length - 1) % 7, target.id, gain);
+                target.id.charCodeAt(target.id.length - 1) % 7, target, gain);
         }
         let seed = 0;
         for (const {name, data} of this.sceneLamps(stage)) {
@@ -1190,7 +1214,7 @@ export class LightingRuntime {
         const sig = this._sceneSignature;
         const now = [
             on, ...scene.ambient, ...scene.sky, scene.exposure, scene.bloom, scene.haze, scene.vignette, scene.saturation,
-            scene.contrast, scene.warmth, scene.tonemap, scene.relief, scene.resolution, scene.view
+            scene.contrast, scene.warmth, scene.tonemap, scene.relief, scene.bevel, scene.specular, scene.resolution, scene.view
         ];
         let same = sig.length === now.length;
         for (let i = 0; i < now.length; i++) {

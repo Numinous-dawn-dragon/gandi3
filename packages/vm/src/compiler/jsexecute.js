@@ -573,8 +573,7 @@ runtimeFunctions.distance = `const distance = menu => {
     let targetX = 0;
     let targetY = 0;
     if (menu === '_mouse_') {
-        targetX = thread.target.runtime.ioDevices.mouse.getScratchX();
-        targetY = thread.target.runtime.ioDevices.mouse.getScratchY();
+        [targetX, targetY] = thread.target.runtime.ioDevices.mouse.pointFor(thread.target);
     } else {
         const distTarget = thread.target.runtime.getSpriteTargetByName(menu);
         if (!distTarget) return 10000;

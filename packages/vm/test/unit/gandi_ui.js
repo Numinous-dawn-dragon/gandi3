@@ -19,6 +19,80 @@ const tree = (rows, variables = {}, scope = '') => {
     return ui;
 };
 
+test('物品图标清空后不显示图册当前造型，未绑定的角色图片仍跟随造型', t => {
+    const Manager = require('../../src/extensions/gandi_ui/manager');
+    const atlas = {currentCostume: 0, sprite: {costumes: [{name: '锄头'}, {name: '种子'}]}};
+    const host = Object.assign(Object.create(Manager.prototype), {
+        runtime: {getSpriteTargetByName: () => atlas}, assetPicture: (ui, c) => c
+    });
+    const n = {p: {sprite: '图标', image: ''}};
+    const ui = {};
+    host.updateSprite(ui, n);
+    t.equal(n.image, atlas.sprite.costumes[0]);
+    n.binding = {props: {image: '[1]'}};
+    n.p.image = '种子';
+    host.updateSprite(ui, n);
+    t.equal(n.image, atlas.sprite.costumes[1]);
+    n.p.image = '';
+    ui.dirty = false;
+    host.updateSprite(ui, n);
+    t.equal(n.image, null);
+    t.ok(ui.dirty);
+    delete n.binding;
+    n.p.itemCostume = true;
+    host.updateSprite(ui, n, '');
+    t.equal(n.image, null);
+    t.end();
+});
+
+test('单线程拖动使用本帧最后一个位置，每个指针独立，下一帧保留旧事件值', t => {
+    const ui = tree([{kind: 'canvas', name: 'chart', width: 300, height: 200, hit: 'block'}]);
+    const rt = ui.host.runtime;
+    rt.runtimeOptions = {hatsConcurrency: 1};
+    rt.projectMSecs = 10;
+    const drag = () => ui.events.filter(e => e.event === 'drag').map(e => [e.pointer, e.x, e.y]);
+    ui.pointer('down', 320, 180, 0);
+    ui.pointer('down', 320, 180, 1);
+    ui.pointer('move', 330, 180, 0);
+    ui.pointer('move', 310, 180, 1);
+    ui.pointer('move', 420, 150, 0);
+    t.same(drag(), [[0, 100, 30], [1, -10, 0]]);
+    rt.projectMSecs++;
+    ui.pointer('move', 410, 170, 0);
+    t.same(drag(), [[0, 100, 30], [1, -10, 0], [0, 90, 10]]);
+    ui.pointer('up', 410, 170, 0);
+    ui.pointer('down', 320, 180, 0);
+    ui.pointer('move', 321, 182, 0);
+    t.same(drag().slice(-1), [[0, 1, -2]]);
+    rt.runtimeOptions.hatsConcurrency = 3;
+    ui.pointer('move', 322, 181, 0);
+    ui.pointer('move', 324, 182, 0);
+    t.same(drag().slice(-2), [[0, 2, -1], [0, 4, -2]]);
+    t.end();
+});
+
+test('开关在短列表内轻微移动仍能切换，长列表竖向拖动只滚动', t => {
+    for (const height of [0, 100]) {
+        const ui = tree([
+            {kind: 'scroll', name: '页', width: 120, height: 60, layout: 'column', gap: 0},
+            {kind: 'toggle', name: '开关', parent: '页', width: 48, height: 28},
+            {kind: 'group', name: '内容', parent: '页', height: height || 1}
+        ]);
+        const n = ui.get('开关');
+        const [x, y] = point(n.matrix, n.w / 2, n.h / 2);
+        ui.pointer('down', x, y);
+        ui.pointer('move', x + 6, y - 1);
+        ui.pointer('up', x + 6, y - 1);
+        t.equal(n.p.value, 1);
+        ui.pointer('down', x, y);
+        ui.pointer('move', x, y - 6);
+        ui.pointer('up', x, y - 6);
+        t.equal(n.p.value, height ? 1 : 0);
+        t.equal(ui.get('页').p.scroll, height ? 6 : 0);
+    }
+    t.end();
+});
+
 test('JSON 分类、滑杆和下拉事件，重建按 id 保留值，异常回滚', t => {
     const ui = tree([{kind: 'group', name: '设置', width: 320, height: 240}]);
     const root = ui.get('设置');
@@ -487,6 +561,44 @@ for (const compiled of [false, true]) {
         rt._step();
         t.equal(stage.variables.output.value, 'play');
         rt.gameUI.pause(stage, false);
+        vm.quit();
+    });
+}
+
+for (const compiled of [false, true]) {
+    test((compiled ? '编译' : '解释') + '：拖出界面事件参数，引用和 0 值都来自本次点击', async t => {
+        const vm = await fixture(compiled);
+        const rt = vm.runtime;
+        const stage = rt.getTargetForStage();
+        const add = (id, opcode, parent, next, fields, inputs = {}, shadow = false) => {
+            stage.blocks.createBlock({id, opcode, parent, next, fields, inputs, topLevel: !parent, shadow});
+        };
+        const input = (name, id, shadow) => ({name, block: id, shadow});
+        add('name', 'text', 'hat', null, {TEXT: {name: 'TEXT', value: '*'}}, {}, true);
+        add('hat', 'gandiUI_when', null, 'setREF', {EVENT: {name: 'EVENT', value: 'click'}}, {
+            ID: input('ID', 'name', 'name'), REF: input('REF', 'ref', 'ref'), VALUE: input('VALUE', 'value', 'value')
+        });
+        for (const key of ['REF', 'VALUE']) {
+            stage.createVariable(key, key, '');
+            stage.variables[key].value = 'before';
+            const field = {VALUE: {name: 'VALUE', value: key}};
+            add(key.toLowerCase(), 'ccw_hat_parameter', 'hat', null, field, {}, true);
+            const parent = key === 'REF' ? 'hat' : 'setREF';
+            add('set' + key, 'data_setvariableto', parent, key === 'REF' ? 'setVALUE' : null,
+                {VARIABLE: {name: 'VARIABLE', value: key, id: key, variableType: ''}},
+                {VALUE: input('VALUE', 'read' + key, null)});
+            add('read' + key, 'ccw_hat_parameter', 'set' + key, null, field);
+        }
+        stage.blocks.resetCache();
+        const ui = rt.gameUI.tree();
+        const n = ui.add('button', 'play');
+        n.p.value = 0;
+        ui.step(0);
+        ui.activate(n);
+        t.ok(rt.threads.some(thread => thread.topBlock === 'hat' && !!thread.isCompiled === compiled));
+        rt._step();
+        t.equal(stage.variables.REF.value, n.ref);
+        t.equal(stage.variables.VALUE.value, 0);
         vm.quit();
     });
 }

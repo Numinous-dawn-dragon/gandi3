@@ -255,8 +255,7 @@ export class SoftTargets {
                     if (method === 'isTouchingPoint') {
                         if (world.config.space !== 'screen') return invoke.apply(this, args);
                         // G camera already chooses logical screen coordinates
-                        // for HUD mouse sensing. Optical/sprite queries still
-                        // use scene coordinates through Drawable.sampleColor4b.
+                        // for HUD mouse sensing.
                         const bounds = owner.controller.runtime.renderer.clientSpaceToScratchBounds(args[0], args[1]),
                             point = (e.mousePoint ||= new Float64Array(3)),
                             color = (e.mouseColor ||= new Uint8ClampedArray(4));

@@ -12,10 +12,13 @@ const OPEN_SETTINGS_EVENT = 'GANDI_INPUT_OPEN_SETTINGS';
 /** 「等待玩家改键」默认等几秒。 */
 const LISTEN_SECONDS = 10;
 
-// 积木左侧的图标：一个手柄
+const svgURI = svg => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+// 分类图标：一个手柄
 // eslint-disable-next-line max-len
-const ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><path d="M12 12h16c4.4 0 7.4 3.6 8 8l1 6.5c.5 3.3-3.6 5.3-6 3L27 26H13l-4 3.5c-2.4 2.3-6.5.3-6-3L4 20c.6-4.4 3.6-8 8-8z" fill="#3f8ee6"/><g fill="#e8f2ff"><rect x="10" y="17" width="2.6" height="8" rx="1"/><rect x="7.3" y="19.7" width="8" height="2.6" rx="1"/><circle cx="27" cy="18" r="1.9"/><circle cx="30.6" cy="21.6" r="1.9"/><circle cx="23.4" cy="21.6" r="1.9"/><circle cx="27" cy="25.2" r="1.9"/></g></svg>';
-const blockIconURI = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(ICON_SVG)}`;
+const menuIconURI = svgURI('<svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><path d="M12 8h16c4.6 0 7.2 3 8.1 7.4l2 10.4c.9 5-4.4 7.6-7.8 4.2L26.500 26h-13l-3.800 4c-3.400 3.400-8.700.8-7.800-4.200l2-10.400C4.800 11 7.400 8 12 8z" fill="#3F8EE6"/><path d="M13 12.500v9M8.500 17h9" stroke="#FFF" stroke-width="4" stroke-linecap="round"/><circle cx="25" cy="19.500" r="3" fill="#FFC94D"/><circle cx="30" cy="14.500" r="3" fill="#FF8792"/></svg>');
+// 积木底色也是蓝色，手柄换成白的才看得见
+// eslint-disable-next-line max-len
+const blockIconURI = svgURI('<svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><path d="M12 8h16c4.6 0 7.2 3 8.1 7.4l2 10.4c.9 5-4.4 7.6-7.8 4.2L26.500 26h-13l-3.800 4c-3.400 3.400-8.700.8-7.800-4.200l2-10.400C4.800 11 7.400 8 12 8z" fill="#FFF"/><path d="M13 12.500v9M8.500 17h9" stroke="#2B65A8" stroke-width="4" stroke-linecap="round"/><circle cx="25" cy="19.500" r="3" fill="#FFC94D"/><circle cx="30" cy="14.500" r="3" fill="#FF8792"/></svg>');
 
 /**
  * 文案表：[key, 中文, 英文]。
@@ -29,7 +32,7 @@ const STRINGS = [
     ['lang', 'zh', 'en'],
     ['button.manage', '管理动作…', 'Manage actions…'],
 
-    ['whenAction', '当 [ACTION] 被 [EVENT]', 'when [ACTION] [EVENT]'],
+    ['whenAction', '当 [ACTION] 被 [EVENT] [ACTION_ID]', 'when [ACTION] [EVENT] [ACTION_ID]'],
     ['whenAction.tooltip', '按一次只触发一次，按住不会像打字那样连发。要在按住期间一直做什么，用「重复执行」加「如果 [ ] 按住?」',
         'Runs once per press; holding does not auto-repeat like typing. To keep doing something while held, use "forever" with "if [ ] held?"'],
     ['actionIs', '[ACTION] [STATE]?', '[ACTION] [STATE]?'],
@@ -42,7 +45,7 @@ const STRINGS = [
     ['vector.tooltip', '老积木：改用「移动输入」。按老的方向动作拆出来的四个动作算，规则和「移动输入」一样',
         'Legacy block: use "move input" instead. Computed from the four actions the old direction action was split into, the same way as "move input"'],
 
-    ['group.read', '更多', 'More'],
+    ['group.read', '动作读数', 'Action readings'],
     ['axis', '输入轴 从 [NEG] 到 [POS]', 'input axis from [NEG] to [POS]'],
     ['axis.tooltip', '正方向动作的力度减负方向动作的力度，−1 到 1。比如从「左」到「右」', 'Strength of the positive action minus the negative one, from −1 to 1. For example from Left to Right'],
     ['value', '[ACTION] 的力度', 'strength of [ACTION]'],
@@ -56,7 +59,7 @@ const STRINGS = [
         'Follows the current device: "Space" on keyboard, "A" on Xbox, "✕" on PlayStation'],
     ['deviceIs', '当前设备是 [DEVICE]?', 'current device is [DEVICE]?'],
     ['deviceIs.tooltip', '玩家最近一次有效操作用的设备', 'The device the player used most recently'],
-    ['whenDeviceChanged', '当切换设备', 'when input device changes'],
+    ['whenDeviceChanged', '当设备切换到 [DEVICE]', 'when input device changes to [DEVICE]'],
 
     ['group.groups', '按键组', 'Input groups'],
     ['enableGroup', '启用按键组 [GROUP]', 'enable input group [GROUP]'],
@@ -181,6 +184,8 @@ class GandiInputBlocks {
     }
 
     getInfo () {
+        const en = this.t('lang') === 'en';
+        const tr = (cn, eng) => en ? eng : cn;
         const number = defaultValue => ({type: ArgumentType.NUMBER, defaultValue});
         const menu = (name, defaultValue) => ({type: ArgumentType.STRING, menu: name, defaultValue});
         const sync = returns => (returns ? {sync: true, returns} : 'sync');
@@ -219,11 +224,26 @@ class GandiInputBlocks {
             color1: '#3f8ee6',
             color2: '#3479c7',
             color3: '#2b65a8',
-            menuIconURI: blockIconURI,
+            menuIconURI,
             blockIconURI,
+            blockVariants: [
+                [
+                    {opcode: 'enableGroup', label: tr('启用', 'enable'),
+                        text: tr('[VARIANT] 按键组 [GROUP]', '[VARIANT] input group [GROUP]')},
+                    {opcode: 'disableGroup', label: tr('停用', 'disable'),
+                        text: tr('[VARIANT] 按键组 [GROUP]', '[VARIANT] input group [GROUP]')}
+                ],
+                [
+                    {opcode: 'simulate', label: tr('操作', 'action'),
+                        text: tr('模拟 [VARIANT] [ACTION] [MODE]', 'simulate [VARIANT] [ACTION] [MODE]')},
+                    {opcode: 'simulateTap', label: tr('点按', 'tap'),
+                        text: tr('模拟 [VARIANT] [ACTION]', 'simulate [VARIANT] [ACTION]')}
+                ]
+            ],
             blocks: [
                 {func: 'MANAGE', blockType: BlockType.BUTTON, text: this.t('button.manage')},
-                hat('whenAction', {ACTION: menu('actionsHat', button || ANY), EVENT: menu('events', 'press')}, tip('whenAction')),
+                hat('whenAction', {ACTION: menu('actionsHat', button || ANY), EVENT: menu('events', 'press'),
+                    ACTION_ID: {type: ArgumentType.CCW_HAT_PARAMETER}}, tip('whenAction')),
                 boolean('actionIs', {ACTION: menu('actionsAny', button || ANY), STATE: menu('states', 'held')}, tip('actionIs')),
                 reporter('moveInput', {AXIS: menu('moveAxes', 'x')}, 'number', tip('moveInput')),
                 // 老积木：方向动作没了，按迁移出来的四个动作算
@@ -236,8 +256,9 @@ class GandiInputBlocks {
                 reporter('heldTime', {ACTION: ACTION(button)}, 'number'),
                 command('consume', {ACTION: ACTION(button)}, tip('consume')),
                 reporter('keyName', {ACTION: ACTION(button)}, null, tip('keyName')),
+                '---' + tr('设备', 'Devices') + '|fold-closed',
                 boolean('deviceIs', {DEVICE: menu('devices', 'pad')}, tip('deviceIs')),
-                hat('whenDeviceChanged'),
+                hat('whenDeviceChanged', {DEVICE: {type: ArgumentType.CCW_HAT_PARAMETER}}),
 
                 `---${this.t('group.groups')}|fold-closed`,
                 command('enableGroup', {GROUP: menu('groups', group)}, tip('enableGroup')),
@@ -253,8 +274,8 @@ class GandiInputBlocks {
                 command('openSettings', {}, tip('openSettings')),
 
                 `---${this.t('group.touch')}|fold-closed`,
-                command('simulateTap', {ACTION: ACTION(button)}, tip('simulateTap')),
                 command('simulate', {ACTION: ACTION(button), MODE: menu('simModes', 'hold')}, tip('simulate')),
+                command('simulateTap', {ACTION: ACTION(button)}, tip('simulateTap')),
                 command('touchControls', {MODE: menu('showModes', 'show')}),
                 command('rumble', {STRENGTH: number(50), SECS: number(0.2)}, tip('rumble')),
 
@@ -335,10 +356,12 @@ class GandiInputBlocks {
         const event = keyOf('events', args.EVENT) || 'press';
         const want = Cast.toString(args.ACTION);
         // 「任意动作」只看真动作的事件，老方向动作的别名（`move`）不重复算
-        if (want === ANY) return events.some(e => e.event === event && !e.alias);
-        const id = this.input.refId(want);
-        if (!id) return false;
-        return events.some(e => e.event === event && e.action === id);
+        const id = want === ANY ? null : this.input.refId(want);
+        if (!id && want !== ANY) return false;
+        const hit = events.find(e => e.event === event && (id ? e.action === id : !e.alias));
+        if (!hit) return false;
+        util.thread.hatParam = {...util.thread.hatParam, ACTION_ID: hit.action};
+        return true;
     }
 
     actionIs (args) {
@@ -377,7 +400,8 @@ class GandiInputBlocks {
         return this.input.isDevice(keyOf('devices', args.DEVICE));
     }
 
-    whenDeviceChanged () {
+    whenDeviceChanged (args, util) {
+        if (util && util.thread) util.thread.hatParam = {...util.thread.hatParam, DEVICE: this.input.device};
         return true;
     }
 

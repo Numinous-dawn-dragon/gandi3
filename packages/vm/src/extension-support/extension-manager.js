@@ -8,6 +8,8 @@ const {withScratchAPI, createdScriptLoader, prepareExtensionScript,
     createExtensionLoadContext} = require('./extension-load-helper');
 const SecurityManager = require('./tw-security-manager');
 const {applyExpandable} = require('./expandable-blocks');
+const Targetable = require('./targetable-blocks');
+const prepareVariants = require('./block-variants');
 
 // These extensions are currently built into the VM repository but should not be loaded at startup.
 // TODO: move these out into a separate repository?
@@ -40,6 +42,9 @@ const defaultBuiltinExtensions = {
     // Gandi: animation blocks; clips and state machines live in the engine store, see engine/animation
     gandiAnimation: () => require('../extensions/gandi_animation'),
     gandiUI: () => require('../extensions/gandi_ui'),
+    gandiShader: () => require('../extensions/gandi_shader'),
+    // Gandi: camera blocks; cameras, views and follow layers live in runtime.camera, see engine/camera
+    gandiCamera: () => require('../extensions/gandi_camera'),
     // Gandi: input actions; actions, bindings and groups live in runtime.input, see engine/input
     gandiInput: () => require('../extensions/gandi_input')
 };
@@ -290,8 +295,10 @@ class ExtensionManager {
         try {
         guard();
         if (loadedExtServiceName && shouldReplace) {
-            const incomingBlocks = extensionInstance.getInfo().blocks;//It only gets block from extension without the menus.
-            const incomingMenus = Object.keys(extensionInstance.getInfo().menus || {});//This can get menus from extension. It's an array of menus' names.
+            const incomingInfo = extensionInstance.getInfo();
+            const incomingBlocks = incomingInfo.blocks;
+            const incomingMenus = Object.keys(incomingInfo.menus || {});
+            if (incomingBlocks.some(b => b.targetable)) incomingMenus.push('gandiActors');
             const incomingOpsSet = new Set(incomingBlocks.map(b => b.opcode).concat(incomingMenus.map(m =>`menu_${m}`)));
             const opsInUseSet = new Set(allProjectTargets(this.runtime)
                 .map(({blocks}) => Object.values(blocks._blocks).map(b => b.opcode))
@@ -817,6 +824,7 @@ class ExtensionManager {
                 profile = null;
             }
         }
+        const variants = prepareVariants(extensionInfo);
         extensionInfo.blocks = extensionInfo.blocks.reduce(
             (results, blockInfo) => {
                 try {
@@ -827,7 +835,7 @@ class ExtensionManager {
                     ) {
                         result = blockInfo;
                     } else {
-                        result = this._prepareBlockInfo(serviceName, blockInfo, extensionInfo, profile);
+                        result = this._prepareBlockInfo(serviceName, blockInfo, extensionInfo, profile, variants.get(blockInfo.opcode));
                     }
                     results.push(result);
                 } catch (e) {
@@ -842,6 +850,16 @@ class ExtensionManager {
             },
             []
         );
+        // 一项未成功注册时保留其余入口，不能让工具箱只剩一个无效的菜单。
+        if (variants.size) {
+            const installed = new Set(extensionInfo.blocks.map(b => b.opcode));
+            for (const block of extensionInfo.blocks) {
+                if (block.variantGroup?.some(item => !installed.has(item.opcode))) {
+                    delete block.variantGroup;
+                    delete block.variantText;
+                }
+            }
+        }
         extensionInfo.menus = extensionInfo.menus || {};
         extensionInfo.menus = this._prepareMenuInfo(
             serviceName,
@@ -944,10 +962,11 @@ class ExtensionManager {
      * @param {ExtensionBlockMetadata} blockInfo - the block info from the extension
      * @param {ExtensionInfo} extensionInfo - the extension this block belongs to; supplies id and menus
      * @param {?object} profile 通过版本检查的编译配置
+     * @param {Array<object>} [variantGroup] 此项可切换的同类操作
      * @returns {ExtensionBlockMetadata} - a new block info object which has values for all relevant optional fields.
      * @private
      */
-    _prepareBlockInfo (serviceName, blockInfo, extensionInfo, profile) {
+    _prepareBlockInfo (serviceName, blockInfo, extensionInfo, profile, variantGroup) {
         if (blockInfo.blockType === BlockType.XML) {
             blockInfo = Object.assign({}, blockInfo);
             blockInfo.xml = String(blockInfo.xml) || '';
@@ -961,6 +980,14 @@ class ExtensionManager {
             arguments: {}
         }, blockInfo);
         blockInfo.text = blockInfo.text || blockInfo.opcode;
+        delete blockInfo.variantGroup;
+        delete blockInfo.variantText;
+        if (variantGroup) {
+            blockInfo.variantGroup = variantGroup;
+            blockInfo.variantText = variantGroup.find(item => item.opcode === blockInfo.opcode).text || '[VARIANT] ' + blockInfo.text;
+        }
+        const targetable = blockInfo.targetable === true && !dispatch._isRemoteService(serviceName) &&
+            Targetable.prepare(this.runtime, extensionInfo, blockInfo);
 
         /*
          * 可扩展参数段（积木上那对 ➕➖）。
@@ -1097,11 +1124,14 @@ class ExtensionManager {
                 compileSpec.fuse = blockInfo.compile.fuse;
             }
             if (compileSpec) blockInfo.compileSpec = compileSpec;
+            const original = blockInfo.func;
             this._installFastPath(profile, blockInfo, serviceName);
             // 编辑器只补了同步声明时，仍可针对原方法做热点优化。扩展自己的声明和替身优先。
             const syncOnly = fromProfile && compileSpec && compileSpec.sync && !compileSpec.js &&
                 !compileSpec.fuse && !blockInfo.compile.fast;
-            if ((typeof blockInfo.compile === 'undefined' || syncOnly) && !blockInfo.isDynamic && !dispatch._isRemoteService(serviceName) &&
+            if (targetable) {
+                blockInfo.func = Targetable.wrap(this.runtime, blockInfo, original);
+            } else if ((typeof blockInfo.compile === 'undefined' || syncOnly) && !blockInfo.isDynamic && !dispatch._isRemoteService(serviceName) &&
                 (blockInfo.blockType === BlockType.REPORTER || blockInfo.blockType === BlockType.BOOLEAN)) {
                 ExtensionExpression.register(blockInfo.func, dispatch.services[serviceName], funcName);
             }

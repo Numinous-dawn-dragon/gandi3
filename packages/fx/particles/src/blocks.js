@@ -1,18 +1,21 @@
+import {variantFor, eventOutputs} from '@gandi-engine/fx-core/src/block-palette.js';
 import {hasEditor, anchorsOf, anchorOnStage, redrawAfterCommands} from '@gandi-engine/fx-core/src/host.js';
 import {pointerInWorld} from '@gandi-engine/fx-core/src/script/coordinates.js';
 import {parseColor} from '@gandi-engine/fx-core/src/color.js';
+import {appendSprites, explicitTarget, literalResource, markActorBlocks, resourceName, resourceValue, selectedTargets, targetId}
+    from '@gandi-engine/fx-core/src/targets.js';
 import {ID} from './config.js';
 import {effectOf, rootOf, amountOf, sizeOf, opacityOf, colorOf, emitterAngle, facesLeft, wantsEmitting, isScreenFixed, paramsFor, inScene} from './rig.js';
 import {normalizeEmitterItem} from './effect-doc.js';
 
 /**
- * 粒子的积木：21 块。
+ * 粒子的积木与双点轨迹。
  *
  * 发射器长什么样、什么时候发在界面上配（粒子编辑器、光与粒子页），积木只管运行起来以后的事：
  *
  * - **一次性的效果用「播放」**：不起名字、不用删、放完自己没。
  * - **发射器按名字找**，一个下拉：「我的发射器」（我身上全部）、「刚播放的」、我身上的名字、场景里的名字。
- *   同名的一起响应；说的都是「我」——要动别的角色身上的，发个广播让它自己来。
+ *   同名的一起响应；也可以给角色名、ID 或标签，控制这些角色身上全部发射器。
  * - **能改的只有五项和效果自己露出来的参数**：数量、大小、颜色、方向、不透明度。别的数是效果的性质，
  *   要在运行时改，就在粒子编辑器里把它挂到一个参数上。参数按名字认：同名就是同一个旋钮。
  * - 积木放的、改的都只管这一次运行：不进存档，停止就没了。
@@ -47,6 +50,7 @@ const finite = v => {
     return v === '' || v === null || v === undefined || typeof v === 'boolean' || !Number.isFinite(n) ? null : n;
 };
 const clampTo = (v, [a, b]) => Math.max(a, Math.min(b, v));
+const notifyNumber = value => typeof value === 'number' ? Math.round(value * 100) / 100 : value ?? '';
 /**
  * 颜色：四个引擎扩展认同一套写法（fx-core 的 parseColor，和 Scratch 的 Cast 一个认法）——`#rrggbb`、`#rgb`，
  * 或者颜色数（0xRRGGBB）。认不出给空串（这一块不做事）。
@@ -58,7 +62,7 @@ export function particleBlocks (ext) {
     const T = ext.text;
     // 等待播放和渐变会返回 Promise，显式保留调度器的等待路径。
     const wait = (opcode, text, args) => ({opcode, blockType: 'command', text: T(text), arguments: args});
-    const cmd = (opcode, text, args = {}) => ({...wait(opcode, text, args), compile: 'sync'});
+    const cmd = (opcode, text, args = {}, extra = {}) => ({...wait(opcode, text, args), compile: 'sync', ...extra});
     const rep = (opcode, text, args = {}) =>
         ({opcode, blockType: 'reporter', text: T(text), arguments: args, compile: 'sync', disableMonitor: true});
     const boo = (opcode, text, args = {}, extra = {}) =>
@@ -67,64 +71,94 @@ export function particleBlocks (ext) {
         isEdgeActivated: false, shouldRestartExistingThreads: false, ...extra});
     const fold = (title, closed) => `---${T(title)}|${closed ? 'fold-closed' : 'fold'}`;
     const items = list => list.map(([value, text]) => ({value, text: T(text)}));
-    // 说「我」的：舞台上没有「我」，不让它出现
+    // 只适用于角色。支持作用对象的宿主会自动开放舞台调用。
     const me = {filter: ['sprite']};
+    const trail = () => str(T('刀光'));
+    const trailLook = () => ({COLOR: {type: 'color', defaultValue: '#57dfff'}, SECONDS: num(.18)});
 
+    const variant = variantFor(T);
     const info = {
+        blockVariants: [
+            [
+                variant('play', '目标', '在 [VARIANT] [AT] 播放 [EFFECT]'),
+                variant('playAt', '坐标', '在 [VARIANT] x [X] y [Y] 播放 [EFFECT]')
+            ],
+            [
+                variant('setEmitter', '设为', '[NAME] 的 [PROP] [VARIANT] [VALUE]'),
+                variant('changeEmitter', '增加', '[NAME] 的 [PROP] [VARIANT] [VALUE]'),
+                variant('fadeEmitter', '渐变到', '在 [SECONDS] 秒内将 [NAME] 的 [PROP] [VARIANT] [VALUE]'),
+                variant('setEmitterColor', '设置颜色', '[NAME] [VARIANT] [PROP] 为 [COLOR]', {PROP: 'COLOR_PROP'})
+            ]
+        ],
         blocks: [
             ...(hasEditor() ? [
                 {blockType: 'button', text: T('粒子编辑器'), func: 'openEditor'},
                 {blockType: 'button', text: T('光与粒子'), func: 'openRig'}
             ] : []),
-            // 最常用的八块不进任何一节：一进分类先看到积木，不是一排标题
+            fold('常用', false),
             cmd('play', '在 [AT] 播放 [EFFECT]', {AT: menu('places', MYSELF), EFFECT: menu('effects', 'explosion')}),
             cmd('playAt', '在 x [X] y [Y] 播放 [EFFECT]', {X: num(0), Y: num(0), EFFECT: menu('effects', 'explosion')}),
             wait('playWait', '在 [AT] 播放 [EFFECT] 并等待', {AT: menu('places', MYSELF), EFFECT: menu('effects', 'explosion')}),
             cmd('controlEmitter', '让 [NAME] [ACTION]', {NAME: menu('emitters', MINE), ACTION: menu('actions', 'start')}),
             cmd('burstEmitter', '让 [NAME] 喷出 [COUNT] 颗', {NAME: menu('emitters', MINE), COUNT: num(30)}),
             cmd('setEmitter', '把 [NAME] 的 [PROP] 设为 [VALUE]', {NAME: menu('emitters', MINE), PROP: menu('props', 'amount'), VALUE: num(100)}),
-            cmd('setEmitterColor', '把 [NAME] 的 [PROP] 设为 [COLOR]', {NAME: menu('emitters', MINE), PROP: menu('colorProps', 'color'),
-                COLOR: {type: 'color', defaultValue: '#ff4d4d'}}),
-            boo('isTouching', '碰到 [EFFECT] 的粒子？', {EFFECT: menu('touchEffects', ANY)}, me),
-
-            fold('调整'),
             cmd('changeEmitter', '把 [NAME] 的 [PROP] 增加 [VALUE]', {NAME: menu('emitters', MINE), PROP: menu('props', 'amount'), VALUE: num(10)}),
             wait('fadeEmitter', '在 [SECONDS] 秒内把 [NAME] 的 [PROP] 变为 [VALUE]', {SECONDS: num(1), NAME: menu('emitters', MINE),
                 PROP: menu('props', 'amount'), VALUE: num(0)}),
+            cmd('setEmitterColor', '把 [NAME] 的 [PROP] 设为 [COLOR]', {NAME: menu('emitters', MINE), PROP: menu('colorProps', 'color'),
+                COLOR: {type: 'color', defaultValue: '#ff4d4d'}}),
             rep('emitterValue', '[NAME] 的 [PROP]', {NAME: menu('emitters', MINE), PROP: menu('values', 'amount')}),
+            boo('isTouching', '碰到 [EFFECT] 的粒子？', {EFFECT: menu('touchEffects', ANY)}, me),
+
+            fold('发射器', true),
             cmd('setEmitterEffect', '把 [NAME] 换成 [EFFECT]', {NAME: menu('emitters', MINE), EFFECT: menu('effects', 'fire')}),
             cmd('resetEmitter', '把 [NAME] 恢复原样', {NAME: menu('emitters', MINE)}),
 
-            fold('碰到与通知'),
+            fold('碰到与通知', true),
             cmd('removeTouching', '清掉碰到我的 [EFFECT] 粒子', {EFFECT: menu('touchEffects', ANY)}, me),
-            hat('whenNotify', '当粒子通知 [EVENT]', {EVENT: menu('notifies')}),
+            hat('whenNotify', '当粒子通知 [EVENT] [EXPAND]', {EVENT: menu('notifies')},
+                eventOutputs(['X', 'Y', 'ID', 'SPEED', 'DIR', 'EFFECT'], T('拖出粒子位置 X 和 Y、碰到的角色 ID、速度、方向与效果名。'))),
             rep('notifyValue', '这颗粒子的 [PROP]', {PROP: menu('particleValues', 'x')}),
 
-            fold('场景里的发射器', true),
+            fold('场景发射器', true),
             cmd('placeEmitter', '在 x [X] y [Y] 放一个 [EFFECT] 叫 [NAME]', {X: num(0), Y: num(0), EFFECT: menu('effects', 'fire'), NAME: str(T('火1'))}),
             cmd('moveEmitter', '把发射器 [NAME] 移到 x [X] y [Y]', {NAME: menu('sceneEmitters'), X: num(0), Y: num(0)}),
             cmd('removeEmitter', '删除发射器 [NAME]', {NAME: menu('removable')}),
 
-            fold('所有粒子', true),
+            fold('双点轨迹', true),
+            cmd('trailOn', '轨迹 [NAME] 跟随挂点 [ROOT] 到 [TIP] 颜色 [COLOR] 保留 [SECONDS] 秒',
+                {NAME: trail(), ROOT: menu('anchors', '_center_'), TIP: menu('anchors', '_tip_'), ...trailLook()},
+                {...me, layout: {summary: T('挂点轨迹'), rows: [{before: 'COLOR'}]}}),
+            cmd('trailAt', '轨迹 [NAME] 采样 x [X1] y [Y1] 到 x [X2] y [Y2] 颜色 [COLOR] 保留 [SECONDS] 秒',
+                {NAME: trail(), X1: num(0), Y1: num(0), X2: num(40), Y2: num(0), ...trailLook()},
+                {layout: {summary: T('采样双点轨迹'), rows: [{before: 'X1'}, {before: 'COLOR'}]}}),
+            cmd('controlTrail', '让轨迹 [NAME] [ACTION]', {NAME: trail(), ACTION: menu('trailActions', 'stop')}),
+
+            fold('全局', true),
             cmd('clearAll', '清空所有粒子'),
             cmd('setTimeScale', '把粒子的时间倍率设为 [VALUE]', {VALUE: num(1)})
         ],
         menus: {
             // 作品里起的名字、位置能塞积木；纯枚举定死
-            places: {acceptReporters: true, items: 'placeMenu'},
+            places: {acceptReporters: true, isTypeable: true, items: 'placeMenu'},
             effects: {acceptReporters: true, items: 'effectMenu'},
             touchEffects: {acceptReporters: true, items: 'touchEffectMenu'},
-            emitters: {acceptReporters: true, items: 'emitterMenu'},
+            emitters: {acceptReporters: true, isTypeable: true, items: 'emitterMenu'},
             sceneEmitters: {acceptReporters: true, items: 'sceneEmitterMenu'},
             removable: {acceptReporters: true, items: 'removableMenu'},
+            anchors: {acceptReporters: true, items: 'trailAnchorMenu'},
+            trailActions: {items: items([['stop', '停止'], ['cut', '断开'], ['clear', '清空']])},
             actions: {items: items([['start', '开始'], ['stop', '停止'], ['clear', '清空']])},
             props: {items: 'propMenu'},
             colorProps: {items: 'colorPropMenu'},
             values: {items: 'valueMenu'},
             notifies: {items: 'notifyMenu'},
-            particleValues: {items: items([['x', 'x'], ['y', 'y'], ['direction', '方向'], ['speed', '速度'], ['effect', '效果'], ['other', '碰到的角色']])}
+            particleValues: {items: items([['x', 'x'], ['y', 'y'], ['direction', '方向'], ['speed', '速度'],
+                ['effect', '效果'], ['other', '碰到的角色'], ['targetId', '碰到的角色 ID']])}
         }
     };
+    markActorBlocks(info.blocks, block => block.arguments.NAME?.menu === 'emitters' ||
+        block.opcode === 'trailAt' || block.opcode === 'controlTrail');
     redrawAfterCommands(ext, info.blocks);
     return info;
 }
@@ -162,6 +196,21 @@ class RigHandle {
 }
 
 export const particleMethods = {
+    trailOn (args, util) {
+        if (!util.target.isStage) this.trails.bind(util.target, args);
+    },
+    trailAt (args, util) {
+        this.trails.record(util.target, args);
+    },
+    controlTrail (args, util) {
+        this.trails.control(util.target, args.NAME, args.ACTION);
+    },
+    trailAnchorMenu () {
+        const target = this.runtime.getEditingTarget?.();
+        const anchors = target && !target.isStage ? anchorsOf(target) : [];
+        return [{value: '_center_', text: this.text('角色中心')}, {value: '_tip_', text: this.text('前方 36 步')},
+            ...anchors.map(a => ({value: a.id, text: a.name || a.id}))];
+    },
     openRig () {
         globalThis.__gandi3OpenBeside?.('rig', 'blocks');
     },
@@ -202,22 +251,39 @@ export const particleMethods = {
     },
     /**
      * 名字 → 把手们。`_mine_`：我身上全部（舞台 = 这个场景里全部）；`_last_`：这段脚本刚播放的；
-     * 其余按名字找：先我身上的，再场景里的。同名的都算。
+     * 其余按名字找：先我身上的，再场景里的，最后按角色、ID 或标签。显式对象选择只按要求的类型找。
      */
     emittersNamed (name, util, readKey = null) {
-        const key = String(name ?? MINE);
+        const key = String(resourceName(name) ?? MINE);
         const target = util?.target;
-        if (key === LAST) {
+        if (!literalResource(name) && key === LAST) {
+            if (util?.gandiOwner) return [];
             const handle = util?.thread?.[LAST_KEY];
+            if (Array.isArray(handle)) return handle.filter(h => h.alive);
             return handle && handle.alive ? [handle] : [];
         }
-        const all = key === MINE || key === '';
-        if (!target || target.isStage) {
-            return all ? this.sceneEmitters.find() : this.sceneEmitters.find(key);
+        const all = !literalResource(name) && (key === MINE || key === '');
+        // 交集语义。指定了作用对象后只找该对象身上的发射器，空选不会落到同名场景资源。
+        if (util?.gandiOwner) return explicitTarget(this.runtime, name) ? [] :
+            this.rigEmitters(target, all ? null : key, readKey);
+        if (!explicitTarget(this.runtime, name)) {
+            if (all && (!target || target.isStage)) return this.sceneEmitters.find();
+            const handles = this.rigEmitters(target, all ? null : key, readKey);
+            if (all || handles.length) return handles;
+            const scene = this.sceneEmitters.find(key, this.runtime.getStageForTarget?.(target));
+            if (scene.length || literalResource(name)) return scene;
         }
+        const batch = [];
+        for (const owner of selectedTargets(this.runtime, name, target)) {
+            for (const handle of this.rigEmitters(owner, null, readKey)) batch.push(handle);
+            if (batch.length && readKey !== null && readKey !== 'count') break;
+        }
+        return batch;
+    },
+    rigEmitters (target, key, readKey) {
         const handles = [];
         for (const item of this.myItems(target)) {
-            if (!all && this.emitterName(item) !== key) continue;
+            if (key !== null && this.emitterName(item) !== key) continue;
             // 同步读数直接使用这次遍历拿到的配置，避免每一条再回头扫描整组。
             // 只有粒子数需要累加，其他属性读第一条。命令和跨帧渐变仍使用实时把手。
             if (readKey === null) {
@@ -228,7 +294,7 @@ export const particleMethods = {
                 return [{kind: 'rig', data: item}];
             }
         }
-        return all || handles.length ? handles : this.sceneEmitters.find(key);
+        return handles;
     },
     /** 这一组还没建出来（这一帧刚放的）：等同步完再做。 */
     whenBuilt (handle, fn) {
@@ -245,27 +311,26 @@ export const particleMethods = {
 
     /* ---- 播放 ---- */
 
-    /** 「在哪」→ 舞台坐标，和要不要跟着我的朝向。 */
-    placeOf (at, util) {
+    /** 挂点优先于普通名字。指定角色或克隆时取发出命令这一刻的位置和朝向。 */
+    placesOf (at, util) {
         const key = String(at ?? MYSELF);
         const target = util?.target;
         if (key === MOUSE) {
             // 指着世界里的哪一点（用了镜头扩展的作品里，屏幕上的位置不等于世界里的位置）
-            return pointerInWorld(this.runtime) ?? {x: 0, y: 0};
+            return [pointerInWorld(this.runtime) ?? {x: 0, y: 0}];
         }
-        if (!target || target.isStage) {
-            return {x: 0, y: 0};
+        if (key === MYSELF || key === '') return [this.spritePlace(target)];
+        if (target && !target.isStage && !explicitTarget(this.runtime, at)) {
+            const anchorName = resourceName(key);
+            const anchor = anchorsOf(target).find(a => a.name === anchorName || a.id === anchorName);
+            if (anchor) return [this.spritePlace(target, anchor.id)];
         }
-        let x = target.x, y = target.y;
-        if (key !== MYSELF && key !== '') {
-            // 我的挂点：按名字（或 id）找；这张造型上没有就落在我这里
-            const anchor = anchorsOf(target).find(a => a.name === key || a.id === key);
-            if (anchor) {
-                const p = anchorOnStage(target, anchor.id);
-                x = p.x;
-                y = p.y;
-            }
-        }
+        if (literalResource(at)) return [];
+        return selectedTargets(this.runtime, at, target).map(owner => this.spritePlace(owner));
+    },
+    spritePlace (target, anchor) {
+        if (!target || target.isStage) return {x: 0, y: 0};
+        const {x, y} = anchor ? anchorOnStage(target, anchor) : target;
         // 和挂在我身上的发射器一个规矩：任意旋转的跟着转，左右翻转的朝左时镜像；画在我前面；我不随镜头它也不随
         const mirror = facesLeft(target);
         return {x, y, turn: mirror ? 0 : emitterAngle(target, true), mirror, after: target.id, fixed: isScreenFixed(this.runtime, target)};
@@ -276,25 +341,38 @@ export const particleMethods = {
             return null;
         }
         this.controller.wake();
-        const handle = this.sceneEmitters.place({...place, effect: id, name});
+        const stage = this.runtime.getStageForTarget?.(util?.target);
+        const handle = this.sceneEmitters.place({...place, effect: id, name, stage});
         if (util?.thread) {
             util.thread[LAST_KEY] = handle;
         }
         return handle;
     },
+    playBatch (a, util) {
+        const handles = [];
+        for (const place of this.placesOf(a.AT, util)) {
+            const handle = this.playEffect(a.EFFECT, place, util);
+            if (handle) handles.push(handle);
+        }
+        // 一块「播放」对应一次「刚播放的」，空选也要清除前一批，防止误操作旧粒子。
+        if (util?.thread) util.thread[LAST_KEY] = handles;
+        return handles;
+    },
     play (a, util) {
-        this.playEffect(a.EFFECT, this.placeOf(a.AT, util), util);
+        this.playBatch(a, util);
     },
     playAt (a, util) {
         this.playEffect(a.EFFECT, {x: Number(a.X) || 0, y: Number(a.Y) || 0}, util);
     },
     playWait (a, util) {
-        const handle = this.playEffect(a.EFFECT, this.placeOf(a.AT, util), util);
-        // 一直发的效果没有「放完」：不等
-        if (!handle || !this.controller.isFinite(handle.asset)) {
-            return undefined;
+        const waits = [];
+        for (const handle of this.playBatch(a, util)) {
+            // 一直发的效果没有「放完」：不等
+            if (this.controller.isFinite(handle.asset)) {
+                waits.push(new Promise(resolve => this.waiting.push({handle, resolve})));
+            }
         }
-        return new Promise(resolve => this.waiting.push({handle, resolve}));
+        return waits.length > 1 ? Promise.all(waits).then(() => undefined) : waits[0];
     },
 
     /* ---- 开始 / 停止 / 喷 ---- */
@@ -568,8 +646,7 @@ export const particleMethods = {
         if (!ev) {
             return '';
         }
-        const value = ev[String(a.PROP)];
-        return typeof value === 'number' ? Math.round(value * 100) / 100 : value ?? '';
+        return notifyNumber(ev[String(a.PROP)]);
     },
     /** 控制器这一帧攒下的通知 → 起帽子。碰到的是一个角色时，只在它（那一只）身上起。 */
     dispatchNotify (list) {
@@ -582,12 +659,17 @@ export const particleMethods = {
                 // Scratch 的方向：0 朝上，顺时针
                 direction: ev.vx || ev.vy ? Math.atan2(ev.vx, ev.vy) * 180 / Math.PI : 0,
                 effect: effectOf(this.controller, ev.effect)?.name ?? ev.effect ?? '',
-                other: ev.target ? (ev.target.isStage ? '' : ev.target.sprite?.name || '') : ''
+                other: ev.target ? (ev.target.isStage ? '' : ev.target.sprite?.name || '') : '',
+                targetId: targetId(this.runtime, ev.target)
             });
             try {
                 // 只在粒子所在的场景里起（没记场景的算前台）
                 const sceneId = (ev.stage || this.controller.foregroundStage())?.sceneId || undefined;
-                this.runtime.startHats(`${ID}_whenNotify`, null, ev.target || null, {particles: payload}, sceneId);
+                this.runtime.startHats(`${ID}_whenNotify`, null, ev.target || null, {
+                    particles: payload, X: notifyNumber(payload.x), Y: notifyNumber(payload.y),
+                    ID: payload.targetId, SPEED: notifyNumber(payload.speed), DIR: notifyNumber(payload.direction),
+                    EFFECT: payload.effect
+                }, sceneId);
             } catch (error) {
                 console.warn('[particles] 通知积木出错', error);
             }
@@ -624,6 +706,7 @@ export const particleMethods = {
     /** 清空的是说话的这个场景里的粒子：别的场景（在后台跑着的）不动。 */
     clearAll () {
         const stage = this.runtime.getTargetForStage?.() || null;
+        this.trails?.clear(stage);
         const front = this.controller.foregroundStage();
         this.sceneEmitters.clearPlays(stage || undefined);
         for (const [id, e] of [...this.controller.emitters]) {
@@ -696,6 +779,7 @@ export const particleMethods = {
      * 它那里正在走的渐变。别的场景（在后台跑着的）不动。积木放的、播放的由场景发射器那边清（rig.js）。
      */
     restartScene (stage) {
+        this.trails?.clear(stage);
         this.emitterRig.clearOverridesWhere?.(target => inScene(target, stage));
         if (this.fades.length) {
             const keep = [];
@@ -711,6 +795,7 @@ export const particleMethods = {
     },
     /** 停止：渐变作废，等着的脚本放行（它们的线程已经被停掉了）。 */
     stopRuntime () {
+        this.trails?.clear();
         for (const f of this.fades) {
             f.done();
         }
@@ -736,8 +821,8 @@ export const particleMethods = {
     placeMenu () {
         const target = this.runtime.getEditingTarget?.();
         const anchors = target && !target.isStage ? anchorsOf(target).map(a => a.name || a.id).filter(Boolean) : [];
-        return [{value: MYSELF, text: this.text('我')}, {value: MOUSE, text: this.text('鼠标指针')},
-            ...[...new Set(anchors)].map(name => ({value: name, text: name}))];
+        return appendSprites(this.runtime, [{value: MYSELF, text: this.text('我')}, {value: MOUSE, text: this.text('鼠标指针')},
+            ...[...new Set(anchors)].map(name => ({value: resourceValue(this.runtime, name), text: name}))], this.text('角色'));
     },
     /** 积木「放一个 … 叫 [名字]」里直接写的名字（塞了变量的不知道值，不猜）。 */
     placedNames () {
@@ -771,7 +856,9 @@ export const particleMethods = {
         const target = this.runtime.getEditingTarget?.();
         const mine = this.myItems(target).map(it => this.emitterName(it)).filter(Boolean);
         const names = [...new Set([...mine, ...this.sceneNames()])];
-        return [{value: MINE, text: this.text('我的发射器')}, {value: LAST, text: this.text('刚播放的')}, ...names.map(name => ({value: name, text: name}))];
+        return appendSprites(this.runtime, [{value: MINE, text: this.text('我的发射器')}, {value: LAST, text: this.text('刚播放的')},
+            ...names.map(name => ({value: resourceValue(this.runtime, name), text: name}))], this.text('角色'),
+            owner => this.myItems(owner).length > 0);
     },
     sceneEmitterMenu () {
         // 一个都没有时给那个默认名字（和「放一个 … 叫 [火1]」对上），不给空串

@@ -131,13 +131,14 @@ const outerSpans = polygons => {
 };
 
 /**
- * 一个层给渲染器看的样子（TilemapSkin 的 source，约定见 scratch-render 的 tilemap/TilemapSkin.js）。
+ * 一个层给渲染器看的样子（约定见渲染器的 stage/tilemap/TileSkin.js）。
  * 一只角色（或克隆体）的一个层一份。属性都是现读的，改了层上的值下一帧就生效。
  */
 class LayerView {
-    constructor (map, layer, store) {
+    constructor (map, layer, store, sprite) {
         this.map = map;
         this.layer = layer;
+        this.sprite = sprite || null;
         this.store = store || null;
         this.solidMask = 1;
         this.snap = true;
@@ -198,6 +199,40 @@ class LayerView {
         return (live && live.parallax) || this.layer.parallax;
     }
 
+    get height () {
+        const live = this.layer.live;
+        return live && typeof live.height === 'number' ? live.height : this.layer.height;
+    }
+
+    get side () {
+        return this.layer.side;
+    }
+
+    /** 侧面用的造型，没指定（或者已经删了）是 null。 */
+    get sideSkin () {
+        const {side} = this.layer;
+        const costume = side && this.sprite && this.sprite.costumes.find(item => item.name === side);
+        return costume && typeof costume.skinId === 'number' ? costume.skinId : null;
+    }
+
+    get reflect () {
+        return this.layer.reflect / 100;
+    }
+
+    /** 格子变没变。 */
+    get stamp () {
+        const data = this.layer.data();
+        return `${data === this.layer ? 0 : 1}.${data.version}`;
+    }
+
+    cellAt (c, r) {
+        return this.layer.data().get(c, r);
+    }
+
+    get transforms () {
+        return this.layer.live && this.layer.live.transforms;
+    }
+
     /** 逐格染色的调色板，128 个 rgba。 */
     get palette () {
         return this.store ? this.store.palette() : null;
@@ -226,6 +261,11 @@ class LayerView {
         b.c1 = used ? Math.max(map.cols, used.c1) : map.cols;
         b.r1 = used ? Math.max(map.rows, used.r1) : map.rows;
         return b;
+    }
+
+    // Large visual offsets can put a very sparse region inside the culling bounds.
+    occupiedChunks () {
+        return this.layer.data().chunks.values();
     }
 
     getChunk (cx, cy) {
@@ -287,7 +327,7 @@ class World {
 }
 
 /**
- * 迷雾给渲染器看的样子（TilemapSkin 的 source，带 fog）。它不是瓦片层：没有格子，只有一张
+ * 迷雾给渲染器看的样子（带 fog）。它不是瓦片层：没有格子，只有一张
  * 每格一个像素的遮罩，画成盖在地图上的一层黑。
  */
 class FogView {
@@ -554,7 +594,7 @@ class TilemapManager {
                 skinId = prev.skinId;
             } else {
                 if (prev) renderer.destroySkin(prev.skinId);
-                view = new LayerView(map, layer, target.sprite.tilemap);
+                view = new LayerView(map, layer, target.sprite.tilemap, target.sprite);
                 skinId = tm.createSkin(view);
             }
             let drawableID;
@@ -1066,7 +1106,7 @@ class TilemapManager {
         // 先问范围：擦掉边上的格子后要重算，重算了版本才变
         view.bounds; // eslint-disable-line no-unused-expressions
         const boundsKey = data.boundsVersion;
-        const look = `${view.visible}|${view.opacity}|${view.tint.join(',')}|${layer.collide}|${view.parallax.join(',')}|${layer.sort}|${layer.receive}|${view.map.orientation}`;
+        const look = `${view.visible}|${view.opacity}|${view.tint.join(',')}|${layer.collide}|${view.parallax.join(',')}|${layer.sort}|${layer.receive}|${view.height}|${layer.side}|${layer.reflect}|${view.map.orientation}`;
         if (force || view._seenData !== data || view._seenBounds !== boundsKey) {
             skin.refresh();
         }
@@ -1705,6 +1745,16 @@ class TilemapManager {
             this.tilesetChanged(target.sprite, tileset);
         }
         this._changed(target, 'tileset', {tileset});
+    }
+
+    /** 一批大瓦片共用脚底与偏移，整批只重建一次图集。 */
+    setTileOrigins (target, tileset, edits) {
+        if (!edits.length) return;
+        for (const [index, origin] of edits) {
+            tileset.setTile(index, {origin: origin && origin.slice()});
+        }
+        this.tilesetChanged(target.sprite, tileset);
+        this.runtime.emitProjectChanged();
     }
 
     /**
@@ -2468,8 +2518,10 @@ class TilemapManager {
         // 哪几块变了
         const dirty = [];
         for (const [key, chunk] of from.chunks) {
-            if (state.seen.get(key) !== chunk.version) {
-                state.seen.set(key, chunk.version);
+            // 同一笔里擦空再画会创建新块。即使版本号相同也必须重算周边规则。
+            const seen = state.seen.get(key);
+            if (!seen || seen.chunk !== chunk || seen.version !== chunk.version) {
+                state.seen.set(key, {chunk, version: chunk.version});
                 dirty.push(chunk);
             }
         }
@@ -2571,6 +2623,7 @@ class TilemapManager {
         for (const key of ['name', 'visible', 'opacity', 'tint', 'collide', 'parallax', 'locked', 'above', 'sort']) {
             if (key in patch) layer[key] = patch[key];
         }
+        layer.setRelief(patch);
         // 受光是 0–100（真假也收）；挡光叫 cast（旧名 shadow 也收）
         if ('receive' in patch) layer.receive = receiveOf(patch.receive);
         if ('cast' in patch || 'shadow' in patch) layer.cast = Boolean('cast' in patch ? patch.cast : patch.shadow);
@@ -2888,7 +2941,9 @@ class TilemapManager {
     targetFor (target) {
         if (target && this.mapOf(target)) return target;
         const chosen = target && target.tilemapUse;
-        if (chosen && chosen.sprite && chosen.sprite.clones.includes(chosen) && this.mapOf(chosen)) return chosen;
+        if (chosen && chosen.sprite && !chosen.DollyPro?.isDeleting && chosen.sprite.clones.includes(chosen) &&
+            (!target.sceneId || !chosen.sceneId || target.sceneId === '*' || chosen.sceneId === '*' || chosen.sceneId === target.sceneId) &&
+            this.mapOf(chosen)) return chosen;
         // 几个场景同时在场时各找各的：不然后台场景的角色会问到别的场景的地图上去。
         // 跨场景角色（'*'）哪个场景的都认；它自己问时照老办法取最靠前的。
         const scenes = this.runtime.scenes;
@@ -3019,6 +3074,46 @@ class TilemapManager {
     cellToStage (mapTarget, map, c, r, out = [0, 0], fx = 0.5, fy = 0.5) {
         grid.centreOf(map, c, r, out, fx, fy);
         return this.toStage(mapTarget, map, out[0], out[1], out);
+    }
+
+    // 用舞台半径画圆，先逆变换四角确定候选，再在舞台上检查中心。这样等距、旋转、
+    // 镜像、非等比缩放都共用一个落点规则。小圆至少覆盖命中的那格。
+    paintCircle (target, map, layer, x, y, radius, value) {
+        if (![x, y, radius].every(Number.isFinite) || radius < 0 || value < 0) return 0;
+        if (target._getRenderedDirectionAndScale().scale.some(n => !Number.isFinite(n) || n === 0)) return 0;
+        let left = Infinity;
+        let top = Infinity;
+        let right = -Infinity;
+        let bottom = -Infinity;
+        const p = [0, 0];
+        for (const dx of [-radius, radius]) {
+            for (const dy of [-radius, radius]) {
+                this.cellAtStage(target, map, x + dx, y + dy, p);
+                left = Math.min(left, p[0] - 2);
+                right = Math.max(right, p[0] + 2);
+                top = Math.min(top, p[1] - 2);
+                bottom = Math.max(bottom, p[1] + 2);
+            }
+        }
+        // 在分配副本前拒绝过大的笔画和超出坐标精度的循环。
+        if (![left, top, right, bottom].every(Number.isSafeInteger) ||
+            (right - left + 1) * (bottom - top + 1) > MAX_CELLS) return 0;
+        const [hitC, hitR] = this.cellAtStage(target, map, x, y);
+        let data = layer.data();
+        let changed = 0;
+        for (let r = top; r <= bottom; r++) {
+            for (let c = left; c <= right; c++) {
+                if (data.get(c, r) === value) continue;
+                if (c !== hitC || r !== hitR) {
+                    this.cellToStage(target, map, c, r, p);
+                    if (((p[0] - x) ** 2) + ((p[1] - y) ** 2) > radius * radius) continue;
+                }
+                if (data === layer) data = this.writable(layer);
+                if (data.set(c, r, value)) changed++;
+            }
+        }
+        if (changed) this.layerChanged(target.sprite, layer);
+        return changed;
     }
 
     /**

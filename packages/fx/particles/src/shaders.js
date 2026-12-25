@@ -17,7 +17,7 @@
  *   - 编译不过就退回默认外观（粒子照样画），错误带行号给编辑器；
  *   - 运行时太慢（GPU 计时持续超预算）由渲染器熔断，退回默认外观。
  */
-import {VERTEX, FRAGMENT} from './renderer.js';
+import {VERTEX, FRAGMENT} from './instances.js';
 import {createProgram} from '@gandi-engine/fx-core/src/gl-state.js';
 import {SHADER_LIMIT, lintUserShader, parseShaderLog, shaderQuarantined, quarantineShader, releaseShader} from '@gandi-engine/fx-core/src/shader-check.js';
 import {builtinFire} from './fire-appearance.js';
@@ -28,7 +28,7 @@ export const SHADER_EXTRA_STRIDE = 12;
 
 /**
  * 顶点着色器：原来那份，再多收三组每颗粒子的数据，原样交给片元（flat）。
- * 用到时才拼（renderer.js 和这里互相 import，模块刚加载时 VERTEX 可能还没定义）。
+ * 用到时才拼（instances.js 和这里互相 import，模块刚加载时 VERTEX 可能还没定义）。
  */
 const shaderVertex = () => VERTEX
     .replace('layout(location=4) in vec4 a_join;', `layout(location=4) in vec4 a_join;

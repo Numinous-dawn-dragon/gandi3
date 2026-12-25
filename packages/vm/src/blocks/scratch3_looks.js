@@ -19,7 +19,7 @@ const VIDEO_ANY = '_any_';
  */
 const MAX_VIDEO_INSTANCES = 32;
 
-/** 对话框样式的预设名。和 scratch-render TextBubbleSkin 的 BUBBLE_PRESETS 对应。 */
+/** 对话框样式的预设名。和 渲染器 stage/bubble.js 的预设 对应。 */
 const BUBBLE_PRESETS = ['default', 'rounded', 'square', 'borderless', 'dark'];
 
 /** 「将对话框 [ ] 颜色设为」下拉的值 -> bubbleStyle 上的键。 */
@@ -212,6 +212,8 @@ class Scratch3LooksBlocks {
             top: stageSize[1] / 2,
             bottom: -stageSize[1] / 2
         };
+        const {camera} = this.runtime;
+        if (camera && camera.active) [stageBounds.left, stageBounds.bottom, stageBounds.right, stageBounds.top] = camera.bounds();
         if (bubbleState.onSpriteRight && bubbleWidth + targetBounds.right > stageBounds.right &&
             (targetBounds.left - bubbleWidth > stageBounds.left)) { // Only flip if it would fit
             bubbleState.onSpriteRight = false;
@@ -269,6 +271,7 @@ class Scratch3LooksBlocks {
             bubbleState.drawableId = this.runtime.renderer.createDrawable(StageLayering.SPRITE_LAYER);
             bubbleState.skinId = this.runtime.renderer.createTextSkin(type, text, bubbleState.onSpriteRight, [0, 0]);
             this.runtime.renderer.updateDrawableSkinId(bubbleState.drawableId, bubbleState.skinId);
+            if (this.runtime.renderer.setDrawablePosture) this.runtime.renderer.setDrawablePosture(bubbleState.drawableId, {of: target.drawableID, shadow: false});
         }
         if (this.runtime.renderer.updateTextSkinStyle) {
             this.runtime.renderer.updateTextSkinStyle(bubbleState.skinId, target.bubbleStyle);

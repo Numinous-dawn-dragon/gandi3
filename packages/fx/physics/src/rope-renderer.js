@@ -1,46 +1,20 @@
 import {getImageResources} from '@gandi-engine/fx-core/src/image-resources.js';
-import {watchContext} from '@gandi-engine/fx-core/src/context-state.js';
-import {withGLState} from '@gandi-engine/fx-core/src/gl-state.js';
 import {RopeGeometry} from './rope-geometry.js';
 
 export class RopeRenderer {
     constructor(controller) {
         this.controller = controller;
         this.renderer = controller.runtime.renderer;
-        this.gl = this.renderer?._gl;
         this.entries = new Map();
-        this.error = controller.softRenderer.error;
-        if (this.error) return;
+        this.error = '';
         this.images = getImageResources(controller.runtime);
-        this.bridge = controller.softRenderer.bridge;
-        this.before = this.bridge.before(() => this.sync());
-        this.context = watchContext(controller.runtime, {
-            priority: 27,
-            lost: () => {
-                this.lost = true;
-            },
-            restored: () => {
-                this.lost = false;
-                for (const e of this.entries.values()) {
-                    const old = e.white;
-                    this.makeWhite(e);
-                    e.render.restoreSkin = this.renderer._allSkins[e.white];
-                    if (e.wrapper.texture?.ready) this.setSource(e.wrapper);
-                    else controller.softRenderer.setSource(e.render, this.renderer._allSkins[e.white]);
-                    this.renderer.destroySkin(old);
-                }
-                controller.requestDraw();
-            }
-        });
+        this.off = this.renderer?.beforeDraw?.(() => this.sync());
     }
     makeWhite(e) {
-        e.white = withGLState(this.gl, () =>
-            this.renderer.createBitmapSkin(new ImageData(new Uint8ClampedArray([255, 255, 255, 255]), 1, 1), 1)
-        );
+        e.white = this.renderer.createBitmapSkin(new ImageData(new Uint8ClampedArray([255, 255, 255, 255]), 1, 1), 1);
     }
     async load(source, target) {
         if (!source) return null;
-        if (this.error) throw Error(this.error);
         const resource = this.images.acquire(source, target);
         try {
             const result = await resource.promise;
@@ -106,7 +80,7 @@ export class RopeRenderer {
         return out;
     }
     sync() {
-        if (this.error || this.lost || this.controller.disposed) return;
+        if (this.controller.disposed) return;
         this.controller.ropes.sync();
         const expected = new Set();
         for (const wrapper of this.controller.ropes.entries.values()) {
@@ -165,54 +139,6 @@ export class RopeRenderer {
         }
         for (const key of this.entries.keys()) if (!expected.has(key)) this.remove(key);
     }
-    surfaces() {
-        if (this.error || this.lost || this.context?.state?.blocked) return [];
-        this.sync();
-        return [...this.entries.values()].flatMap(e => {
-            const {world, record} = e.wrapper,
-                c = record.config;
-            if (!c.enabled || !c.appearance.visible || !c.appearance.alpha || !this.controller.state.enabled) return [];
-            if (
-                world.config.space === 'screen' &&
-                this.controller.registry.getCapability('lighting')?.fxScreenSurfacesVersion !== 1
-            )
-                return [];
-            const target = (e.surfaceTarget ||= {
-                id: 'physics-rope:' + e.key,
-                isStage: false,
-                isOriginal: true,
-                visible: true,
-                drawableID: e.drawableID,
-                effects: {},
-                sprite: {name: c.name},
-                getName: () => e.wrapper.record.config.name
-            });
-            target.currentCostume = [
-                e.geometry.prepare().revision,
-                e.render.sourceRevision,
-                ...(world.config.space === 'screen' ? this.renderer._projection : [])
-            ].join(':');
-            target.fxSurface = {
-                revision: target.currentCostume,
-                material: {
-                    enabled: c.lighting.occlude,
-                    participatesInLighting: c.lighting.receive,
-                    affectsLayers: c.lighting.affectsLayers,
-                    transmission: c.lighting.transmission / 100,
-                    staticOccluder: false
-                },
-                textureLight: {
-                    enabled: c.lighting.glow > 0,
-                    intensity: c.lighting.glow,
-                    coreVisibility: 1,
-                    layer: c.lighting.layer
-                },
-                prepareFallback: () => e.render.sampling.prepare(),
-                normal: false
-            };
-            return [target];
-        });
-    }
     remove(key) {
         const e = this.entries.get(key);
         if (!e) return;
@@ -235,8 +161,7 @@ export class RopeRenderer {
         };
     }
     dispose() {
-        this.before?.();
-        this.context?.release();
+        this.off?.();
         for (const key of this.entries.keys()) this.remove(key);
     }
 }

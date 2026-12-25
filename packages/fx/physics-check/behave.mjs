@@ -2,6 +2,10 @@
 import {PhysicsWorld} from '@gandi-engine/physics/src/world.js';
 import {normalizeWorld, normalizeBody, UNIT_SCALE as SC} from '@gandi-engine/physics/src/config.js';
 import {Characters} from '@gandi-engine/physics/src/characters.js';
+import {physicsBlocks, physicsMethods} from '@gandi-engine/physics/src/blocks.js';
+import {DepthSorter} from '@gandi-engine/physics/src/depth-sort.js';
+import {configureSurface, configureElevation, changeElevation, projection, overlapZ, nextElevationStep}
+    from '@gandi-engine/physics/src/elevation.js';
 import {Platformer} from '@gandi-engine/physics/src/platformer.js';
 import {WaterBodies} from '@gandi-engine/physics/src/water.js';
 import {FlowGrid} from '@gandi-engine/physics/src/water-flow.js';
@@ -44,6 +48,101 @@ const mk = (shapes, {x = -100, y = 20, shape = 'rect', hz = 60, cfg = {}, view =
     return S;
 };
 const J = JSON.stringify;
+{
+    const {blocks, menus} = physicsBlocks({runtime: {}});
+    const ops = new Set(['setSurface', 'setElevation', 'changeElevation', 'elevationValue', 'walkElevation']);
+    const added = blocks.filter(b => ops.has(b.opcode));
+    ok('高度积木与菜单接通', added.length === 5 && added.every(b =>
+        typeof physicsMethods[b.opcode] === 'function' &&
+        Object.entries(b.arguments).every(([k, v]) => b.text.includes('[' + k + ']') && (!v.menu || menus[v.menu]))));
+}
+// 桥下通行、坡道衔接和腾空全都走实际的角色控制器。
+const bridge = (x, y, z, size, hz = 60) => {
+    const s = mk([], {view: 'oblique', shape: 'circle', x, y, hz, extra: [
+        {id: 'bridge', type: 'static', shapes: [poly('b', -64, -32, 64, 32)]},
+        {id: 'ramp', type: 'static', shapes: [poly('r', -224, -32, -64, 32)]}
+    ]});
+    configureSurface(s.world, s.world.bodies.get('bridge'), 'flat', 80, 80, 12);
+    configureSurface(s.world, s.world.bodies.get('ramp'), 'right', 0, 80, 12);
+    configureElevation(s.world, s.body, z, size);
+    return s;
+};
+for (const hz of [30, 60, 120]) {
+    const small = bridge(0, -90, 0, 48, hz), tall = bridge(0, -90, 0, 72, hz);
+    ok('身体扫掠与实际桥下净空一致 ' + hz,
+        !small.world.sweep(small.body, 0, 180).object && tall.world.sweep(tall.body, 0, 180).object === 'bridge');
+    const p = small.run(.8, 0, false, 1), q = tall.run(.8, 0, false, 1);
+    ok('净空 68，身高 48 通过、72 被挡 ' + hz, p.y > 32 && q.y < -32 && q.y > -56, J([p,q]));
+    const up = bridge(-245, 0, 0, 72, hz), a = up.body.elevation;
+    let highest = 0;
+    up.run(1.45, 1, false, 0, () => { highest = Math.max(highest, a.z); });
+    ok('从低端连续走上桥 ' + hz, highest === 80, J([up.pos(), highest, a]));
+    const s = bridge(0, 0, 0, 48, hz);
+    changeElevation(s.world, s.body, 'jump', 90);
+    let peak = 0, bump = false;
+    s.run(.8, 0, false, 0, () => {
+        peak = Math.max(peak, s.body.elevation.z);
+        bump ||= s.ch.state('hero').ceiling;
+    });
+    ok('起跳顶到桥底、落地、XY 不变 ' + hz, peak === 20 && bump && s.body.elevation.grounded &&
+        s.body.elevation.z === 0 && s.pos().x === 0 && s.pos().y === 0, J([s.body.elevation,peak,s.pos()]));
+}
+{
+    const s = bridge(0, 0, 80, 48), a = s.body.elevation;
+    ok('脚下是桥、已投影', a.support === 'bridge' && projection(a) === 80, J(a));
+    changeElevation(s.world, s.body, 'painted', 1);
+    ok('美术已绘高差可免投影', projection(a) === 0);
+    const below = bridge(0, 0, 0, 48);
+    ok('相同位置的不同高度不相撞', !overlapZ(s.body, below.body));
+    const turn = nextElevationStep(s.world, s.body, 0, 0, 0);
+    ok('同 XY 去桥下须先向左下坡', turn?.x === -1, J(turn));
+    s.world.removeBody('bridge');
+    s.run(.1);
+    ok('拆桥即下落', !a.grounded && !a.support && a.z < 80 && a.z > 0, J(a));
+    s.run(.5);
+    ok('拆桥落地', a.grounded && a.z === 0, J(a));
+    configureSurface(below.world, below.world.bodies.get('bridge'), 'water', 36, 36, 0);
+    changeElevation(below.world, below.body, 'swim', 18);
+    below.run(.2);
+    const b = below.body.elevation;
+    ok('液面和脚高独立', b.depth === 36 && b.immersed === 18 && b.swimming && b.z === 18, J(b));
+}
+{
+    const short = bridge(0, -90, 0, 48), tall = bridge(0, -90, 0, 72);
+    short.world.moveAndSlide('hero', 0, 180);
+    tall.world.moveAndSlide('hero', 0, 180);
+    ok('滑动积木按高度进出桥洞', short.pos().y > 32 && tall.pos().y < -32, J([short.pos(), tall.pos()]));
+    const s = bridge(-220, 0, 2, 48);
+    const roof = s.world.createBody(normalizeBody({id:'roof', type:'static',
+        shapes:[poly('roof', -260, -32, -64, 32)]}), {});
+    configureSurface(s.world, roof, 'flat', 80, 80, 12);
+    s.run(.8, 1);
+    ok('上坡时头顶剩余空间不足就停在临界点',
+        Math.abs(s.body.elevation.z - 20) < 1e-6 && s.body.elevation.grounded,
+        J([s.pos(),s.body.elevation]));
+}
+{
+    const s = bridge(0, 0, 80, 48);
+    const targets = [0,1,2,3].map(id => ({id, drawableID: id}));
+    const renderer = {_drawList: [0,1,2,3], _allDrawables: targets.map(t => ({
+        getAABB: () => ({bottom: t.id * -100})
+    })), getDrawableOrder(id) { return this._drawList.indexOf(id); }};
+    const lower = bridge(0, 0, 0, 48);
+    const sorter = new DepthSorter({runtime: {targets, renderer}, targets: new Map([
+        [0, {record: s.body, projected: 80}], [2, {record: s.world.bodies.get('bridge')}], [3, {record: lower.body}]
+    ]), worlds: new Map([['default', s.world]])});
+    sorter.sort();
+    ok('桥下、固定 UI 槽、桥面、桥上顺序', renderer._drawList.join() === '3,1,2,0', J(renderer._drawList));
+    const ext = {...physicsMethods, controller: {characters: s.ch}, safe: fn => fn(),
+        mine: () => ({world: s.world, record: s.body, id: s.body.id})};
+    for (let i = 0; i < 5 * s.hz; i++) {
+        ext.walkElevation({X: 0, Y: 0, Z: 0});
+        s.world.advance(1 / s.hz, {single: true});
+        if (s.body.elevation.z === 0 && Math.hypot(s.pos().x, s.pos().y) < 3) break;
+    }
+    ok('沿地面走向积木实际下桥再绕回桥下', s.body.elevation.z === 0 &&
+        Math.hypot(s.pos().x, s.pos().y) < 3, J([s.body.elevation, s.pos()]));
+}
 for (const hz of [30, 60, 120]) for (const shape of ['rect', 'capsule', 'circle']) {
     const t = `${shape}/${hz}Hz`, o = {shape, hz};
     // 平地：匀速、不抖、接缝不卡
@@ -213,6 +312,33 @@ for (const hz of [30, 60, 120]) for (const shape of ['rect', 'capsule', 'circle'
         const a = mk([poly('w', 200, -200, 240, 100)], {...o, x: 0, y: 50, view: 'topdown'});
         const e = a.run(2, 1);
         ok('俯视被墙挡/' + t, e.x < 200, J(e));
+        const ramp = {id: 'bank', type: 'polygon', vertices: [[-100, -80], [500, -80], [500, 50], [-100, -10]]};
+        const bank = mk([ramp], {...o, x: 0, y: 22, view: 'topdown'});
+        const along = bank.run(1.4, 1);
+        ok('俯视浅角贴边不能穿墙/' + t, along.x > 240 && along.y > along.x / 10 + 10, J(along));
+        const corner = mk([poly('v', 100, -20, 160, 200), poly('h', -20, 100, 200, 160)],
+            {...o, x: 0, y: 0, view: 'topdown'});
+        const stopped = corner.run(1.2, 1, false, 1);
+        const away = corner.run(.5, -1, false, -1);
+        ok('俯视直角停住并能离开/' + t, stopped.x < 90 && stopped.y < 90 && away.x < 40 && away.y < 40, J({stopped, away}));
+    }
+    // 连成弧线的斜墙。贴着东侧往右下走，应沿内壁滑过多段，脚心始终在岸内。
+    if (shape === 'circle') {
+        const point = (i, scale) => {
+            const a = (i % 64) * Math.PI / 32;
+            return [192 * scale * Math.cos(a), 128 * scale * Math.sin(a)];
+        };
+        const arc = Array.from({length: 64}, (_, i) => ({
+            id: 'rim' + i, type: 'polygon',
+            vertices: [point(i, 1), point(i, 1.2), point(i + 1, 1.2), point(i + 1, 1)]
+        }));
+        const s = mk(arc, {...o, x: 160, y: 5, view: 'oblique'});
+        s.run(.35, 1);
+        let radius = 0;
+        const end = s.run(1.5, 1, false, -1, p => {
+            radius = Math.max(radius, Math.hypot(p.x / 192, p.y / 128));
+        });
+        ok('俯视贴弧线滑行/' + t, end.y < -43 && radius < .95, J({end, radius}));
     }
     // 刹车调得比加速度小：松手照样滑一段，往回按要按加速度掉头（反馈：按了反方向键还一直往前滑）
     {

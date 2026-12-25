@@ -26,8 +26,13 @@ const fakePlayer = id => {
             this.disposed = true;
         },
         finished () {
+            // 和真的 SoundPlayer 一样，可以有好几个在等
+            const before = this._resolve;
             return new Promise(resolve => {
-                this._resolve = resolve;
+                this._resolve = () => {
+                    if (before) before();
+                    resolve();
+                };
             });
         }
     };
@@ -131,4 +136,40 @@ test('停某个角色的声音，只停它自己摘出来的那些', t => {
     t.equal(fromA.stopped, true);
     t.equal(fromC.stopped, false, '别的角色的声部不受影响');
     t.end();
+});
+
+test('播放声音直到播完：别的角色也播这个声音时，接着等自己那一份播完', async t => {
+    const blocks = make();
+    const bank = fakeBank('snd', null);
+    const player = bank.soundPlayers.snd;
+    player.isPlaying = false;
+    bank.getSoundPlayer = () => player;
+    // 真的 SoundPlayer 让出去的时候会发 stop，finished() 跟着就完成了
+    const {take} = player;
+    player.take = function () {
+        const taken = take.call(this);
+        this._resolve();
+        return taken;
+    };
+    bank.playSound = (target, id) => {
+        bank.playerTargets.set(id, target);
+        player.isPlaying = true;
+        return player.finished();
+    };
+    blocks._hookTagVolume = () => {};
+    const sprite = {soundBank: bank, sounds: [{name: '雨', soundId: 'snd'}]};
+    const a = {id: 'a', sprite};
+    const b = {id: 'b', sprite};
+    let done = false;
+    blocks.playSoundAndWait({SOUND_MENU: '雨'}, {target: a}).then(() => {
+        done = true;
+    });
+    blocks.playSoundAndWait({SOUND_MENU: '雨'}, {target: b});
+    await new Promise(resolve => setTimeout(resolve, 5));
+    t.equal(done, false, 'a 的那份还在响，脚本不能往下走');
+
+    const [taken] = blocks._detachedPlayers.get(a);
+    taken.stop();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    t.equal(done, true, '播完了才往下走');
 });

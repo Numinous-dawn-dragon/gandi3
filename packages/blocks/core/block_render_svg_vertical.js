@@ -847,8 +847,10 @@ Blockly.BlockSvg.prototype.render = function(opt_bubble) {
       -Blockly.BlockSvg.GRID_UNIT : Blockly.BlockSvg.GRID_UNIT;
   }
 
+  if (this.gandiLayout_ || this.gandiFolded_) this.updateParameterVisibility_();
   var inputRows = this.renderCompute_(cursorX);
   this.renderDraw_(cursorX, inputRows);
+  if (inputRows.gandiRows || this.gandiTools_) this.drawParameterTools_(inputRows);
   this.renderMoveConnections_();
 
   this.renderClassify_();
@@ -913,11 +915,12 @@ Blockly.BlockSvg.prototype.render = function(opt_bubble) {
  * @param {!Array.<!Blockly.Field>} fieldList List of fields.
  * @param {number} cursorX X-coordinate to start the fields.
  * @param {number} cursorY Y-coordinate around which fields are centered.
+ * @param {boolean=} opt_body Below the top connection notch.
  * @return {number} X-coordinate of the end of the field row (plus a gap).
  * @private
  */
 Blockly.BlockSvg.prototype.renderFields_ = function(fieldList, cursorX,
-    cursorY) {
+    cursorY, opt_body) {
   if (this.RTL) {
     cursorX = -cursorX;
   }
@@ -929,7 +932,7 @@ Blockly.BlockSvg.prototype.renderFields_ = function(fieldList, cursorX,
     // In blocks with a notch, fields should be bumped to a min X,
     // to avoid overlapping with the notch. Label and image fields are
     // excluded.
-    if (this.previousConnection && !(field instanceof Blockly.FieldLabel) &&
+    if (!opt_body && this.previousConnection && !(field instanceof Blockly.FieldLabel) &&
         !(field instanceof Blockly.FieldImage)) {
       cursorX = this.RTL ?
         Math.min(cursorX, -Blockly.BlockSvg.INPUT_AND_FIELD_MIN_X) :
@@ -1042,6 +1045,7 @@ Blockly.BlockSvg.prototype.renderCompute_ = function(iconWidth) {
 
     // Compute minimum dimensions for this input.
     input.renderHeight = this.computeInputHeight_(input, row, previousRow);
+    if (this.gandiLayout_) input.bodyHeight = 0;
     input.renderWidth = this.computeInputWidth_(input);
 
     // If the input is a statement input, determine if a notch
@@ -1078,6 +1082,7 @@ Blockly.BlockSvg.prototype.renderCompute_ = function(iconWidth) {
         }
       }
       input.renderHeight = Math.max(input.renderHeight, paddedHeight);
+      if (this.gandiLayout_) input.bodyHeight = paddedHeight;
       input.renderWidth = Math.max(input.renderWidth, paddedWidth);
     }
     row.height = Math.max(row.height, input.renderHeight);
@@ -1151,7 +1156,394 @@ Blockly.BlockSvg.prototype.renderCompute_ = function(iconWidth) {
   inputRows.hasValue = hasValue;
   inputRows.hasStatement = hasStatement;
   inputRows.hasDummy = hasDummy;
+  if (this.gandiPalette_) {
+    this.layoutPaletteSummary_(inputRows, iconWidth);
+  } else if (this.gandiLayout_ && Array.isArray(this.gandiLayout_.rows) && !this.isCollapsed()) {
+    if (this.gandiFolded_) {
+      var foldedRow = this.createRowForInput_({type: Blockly.DUMMY_INPUT});
+      foldedRow.height = Blockly.BlockSvg.MIN_BLOCK_Y;
+      inputRows.push(foldedRow);
+    }
+    this.layoutParameterRows_(inputRows, iconWidth);
+  }
   return inputRows;
+};
+
+/**
+ * 分行只是参数的显示方式。保持 inputList、连接、字段和求值顺序不变，
+ * 只把同一段 INLINE 的绘制记录分行，C 口仍走原有路径。
+ */
+Blockly.BlockSvg.prototype.layoutParameterRows_ = function(rows, iconWidth) {
+  var layout = this.gandiLayout_;
+  var B = Blockly.BlockSvg;
+  var gap = B.SEP_SPACE_X;
+  var compact = this.gandiView_ == 'compact';
+  var widthLimit = layout.wrap === false ? Infinity :
+      Math.max(160, Number(layout.wrap) || 540);
+  var lines = [];
+  var labelWidth = 0;
+  var caption = function(text) {
+    return typeof text == 'string' ? text.slice(0, 36) : '';
+  };
+  var findRule = function(name) {
+    if (!name) return null;
+    for (var k = 0; k < layout.rows.length; k++) {
+      var rule = layout.rows[k];
+      if (!rule || typeof rule.before != 'string') continue;
+      if (!rule.repeat && rule.before === name) return rule;
+      if (rule.repeat && name.indexOf(rule.before) === 0 &&
+          /^[1-9][0-9]*$/.test(name.slice(rule.before.length))) return rule;
+    }
+    return null;
+  };
+  // 与 renderFields_ 使用同一套间距。测量所有行之后才画右侧轮廓。
+  var hasNotch = !!this.previousConnection;
+  var measure = function(input, opt_start) {
+    var w = 0;
+    for (var j = 0, f; f = input.fieldRow[j]; j++) {
+      // renderFields_ 会把可编辑字段和加减按钮推到顶端凹槽之后。
+      // 第二列的起点也要包含这段留白，否则菜单一长，后面的值就错列。
+      if (opt_start !== undefined && hasNotch && !(f instanceof Blockly.FieldLabel) &&
+          !(f instanceof Blockly.FieldImage)) {
+        w = Math.max(w, B.INPUT_AND_FIELD_MIN_X - opt_start);
+      }
+      if (f.renderWidth) w += f.renderWidth + f.renderSep + gap;
+    }
+    return w;
+  };
+  for (var y = 0; y < rows.length; y++) {
+    var base = rows[y];
+    if (base.type != B.INLINE) {
+      lines.push(base);
+      continue;
+    }
+    // C 口两边的参数必须各自起行，不能把口后的字段接回口前。
+    var line = null;
+    var used = 0;
+    var starts = [];
+    for (var i = 0; i < base.length; i++) {
+      var input = base[i];
+      var rule = findRule(input.name);
+      for (var j = 0; !rule && j < input.fieldRow.length; j++) {
+        rule = findRule(input.fieldRow[j].name);
+      }
+      if (rule) {
+        // 过程的标签是单独的 dummy input，它和后面的参数属于同一行。
+        var previous = base[i - 1];
+        var moveLabel = i > 1 && this.type.indexOf('procedures_') === 0 &&
+            previous.type == Blockly.DUMMY_INPUT && !starts[i - 1];
+        starts[moveLabel ? i - 1 : i] = rule;
+      }
+    }
+    for (var i = 0; i < base.length; i++) {
+      var input = base[i];
+      var rule = starts[i];
+      // Blockly 会把固定下拉和后面的文字一起挂到下一个值槽上。按值槽换行时，
+      // 属于上一行的菜单留在原位，只给绘制用的视图切片，字段所有者不变。
+      if (line && rule && !compact && findRule(input.name) === rule) {
+        var end = 0;
+        for (var j = 0; j < input.fieldRow.length; j++) {
+          if (input.fieldRow[j].name) end = j + 1;
+        }
+        if (end) {
+          line.push({type: Blockly.DUMMY_INPUT, fieldRow: input.fieldRow.slice(0, end)});
+          var view = Object.create(input);
+          view.fieldRow = input.fieldRow.slice(end);
+          input = view;
+        }
+      }
+      // 重复行的增删按钮使用右侧操作列。只改变绘制视图，保留原字段的事件和所有者。
+      var repeated = rule ? rule.repeat : line && line.repeated;
+      var actions = [];
+      if (!compact && repeated && input.fieldRow.length) {
+        var fields = input.fieldRow.filter(function(field) {
+          if (!(field instanceof Blockly.FieldPlus)) return true;
+          actions.push(field);
+          return false;
+        });
+        if (actions.length) {
+          var view = Object.create(input);
+          view.fieldRow = fields;
+          input = view;
+        }
+      }
+      var length = measure(input) +
+          (input.type == Blockly.INPUT_VALUE ? input.renderWidth + gap : 0);
+      var wrap = used + length > widthLimit && input.type == Blockly.INPUT_VALUE &&
+          (!i || base[i - 1].type != Blockly.DUMMY_INPUT);
+      // 自制积木的说明文字单独占一个 dummy input。预量下一槽，避免留下孤立的标签。
+      var next = base[i + 1];
+      if (input.type == Blockly.DUMMY_INPUT && next && next.type == Blockly.INPUT_VALUE &&
+          this.type.indexOf('procedures_') === 0 && used && !starts[i + 1]) {
+        wrap = used + length + measure(next) + next.renderWidth + gap > widthLimit;
+      }
+      if (!line || (!compact && (rule || wrap))) {
+        line = this.createRowForInput_(input);
+        line.height = B.MIN_BLOCK_Y;
+        line.repeated = !!repeated;
+        lines.push(line);
+        used = 0;
+        if (rule && !compact) {
+          line.caption = caption(rule.label);
+          line.columnGroup = rule.repeat ? 'repeat:' + rule.before : 'detail';
+          if (line.caption) {
+            labelWidth = Math.max(labelWidth, Blockly.Field.getTextWidth(line.caption, 'blocklyText') + gap);
+          }
+        }
+      }
+      if (actions.length) line.actions = (line.actions || []).concat(actions);
+      line.push(input);
+      // 扩展图标只在首行，后续行按实际嵌套高度留白。
+      line.height = Math.max(line.height, lines.length > 1 ? input.bodyHeight || 0 : input.renderHeight);
+      for (var j = 0; j < input.fieldRow.length; j++) {
+        line.height = Math.max(line.height, input.fieldRow[j].getSize().height);
+      }
+      used += length;
+    }
+  }
+  var split = lines.length > rows.length;
+  if (!split && !compact && !this.gandiFolded_ && !labelWidth) return;
+  if (split || labelWidth) {
+    rows.length = 0;
+    for (var y = 0; y < lines.length; y++) rows.push(lines[y]);
+  }
+  var canChange = !this.isInFlyout && !this.isInsertionMarker() &&
+      this.type != 'procedures_declaration' && this.type != 'procedures_prototype';
+  rows.gandiTools = canChange;
+  rows.gandiRows = true;
+  rows.bottomEdge = 0;
+  for (var y = 0; y < rows.length; y++) rows.bottomEdge += rows[y].height;
+  var edge = this.outputConnection && this.getOutputShape() ? rows.bottomEdge / 2 : 0;
+  var groups = Object.create(null);
+  // 先按列求字段与插槽宽度。标题行保留自然宽度，长表达式不撑宽其它行。
+  for (var y = 0; y < rows.length; y++) {
+    var line = rows[y];
+    if (line.type != B.INLINE) continue;
+    // 位置、尺寸和颜色等不同结构的行各自排版，避免长标签撑开无关的列。
+    var key = line.columnGroup || 'detail';
+    if (!line.repeated) {
+      key += ':' + line.filter(function(input) {return input.type == Blockly.INPUT_VALUE;}).length;
+    }
+    line.columns = groups[key] || (groups[key] = []);
+    line.paddingStart = gap + edge + (y || line.caption ? gap : 0) + (line.caption ? labelWidth : 0);
+    line.paddingEnd = gap + edge;
+    var fields = 0, col = 0;
+    for (var i = 0; i < line.length; i++) {
+      var input = line[i];
+      fields += measure(input);
+      if (input.type == Blockly.INPUT_VALUE) {
+        if (y && layout.align !== false && fields < 115) {
+          var cell = line.columns[col] || (line.columns[col] = {left: 0, width: 0});
+          cell.left = Math.max(cell.left, fields);
+          // 重复的菜单宽度会随选项文字变化，给相邻的值列保留共同起点。
+          cell.width = Math.max(cell.width, Math.min(input.renderWidth, line.columnGroup &&
+              line.columnGroup.indexOf('repeat:') === 0 ? 220 : 126));
+        }
+        fields = 0;
+        col++;
+      }
+    }
+  }
+  for (var y = 0; y < rows.length; y++) {
+    var line = rows[y];
+    if (line.type != B.INLINE) continue;
+    line.slotX = [];
+    line.fieldX = [];
+    var x = line.paddingStart + (y ? 0 : Math.abs(iconWidth));
+    var origin = x, col = 0;
+    for (var i = 0; i < line.length; i++) {
+      var input = line[i];
+      // 将重复的「=」「到」连同后面的值一起对齐。
+      if (line.repeated && col && input.type == Blockly.INPUT_VALUE) {
+        x = Math.max(x, origin);
+        line.fieldX[i] = x;
+      }
+      x += measure(input, y ? undefined : x);
+      if (input.type == Blockly.INPUT_VALUE) {
+        var cell = y && line.columns[col++];
+        // 即便两行槽数相同，也不能把文字和它的值隔开一大段。
+        if (cell && (line.repeated || origin + cell.left - x <= gap * 2.5)) {
+          x = Math.max(x, origin + cell.left);
+        }
+        if (!y && this.previousConnection) x = Math.max(x, B.INPUT_AND_FIELD_MIN_X);
+        line.slotX[i] = x;
+        origin = x + (cell ? cell.width : input.renderWidth) + gap;
+        x += input.renderWidth + gap;
+      }
+    }
+    if (!y && canChange) x += rows.hasStatement || this.gandiFolded_ ? 30 : 58;
+    if (line.actions) x += 58;
+    if (!y && this.gandiFolded_) {
+      var name = caption(layout.summary) || caption((this.procCode_ || '').split('%')[0].trim()) ||
+          caption(this.toString(36));
+      var count = this.inputList.filter(function(item) {
+        return item.type == Blockly.INPUT_VALUE;
+      }).length;
+      rows.summary = name + '  ·  ' + (Blockly.Msg.GANDI_PARAM_COUNT || '%1 inputs').replace('%1', count);
+      x += Blockly.Field.getTextWidth(rows.summary, 'blocklyText') + 2 * gap;
+    }
+    rows.rightEdge = Math.max(rows.rightEdge, x + line.paddingEnd);
+  }
+};
+
+/**
+ * 积木栏只画短名称、扩展图标和切换操作的菜单。字段仍属于原输入，
+ * 拖出时复制的 XML 保留全部参数，工作区不继承这个展示状态。
+ */
+Blockly.BlockSvg.prototype.layoutPaletteSummary_ = function(rows, iconWidth) {
+  var B = Blockly.BlockSvg, gap = B.SEP_SPACE_X;
+  var row = this.createRowForInput_({type: Blockly.DUMMY_INPUT});
+  row.height = B.MIN_BLOCK_Y + (this.isScratchExtension && this.previousConnection ? gap : 0);
+  var edge = this.outputConnection ? row.height / 2 : 0;
+  row.paddingStart = gap + edge;
+  row.paddingEnd = gap + edge;
+  var fields = [];
+  var x = row.paddingStart + Math.abs(iconWidth);
+  for (var i = 0, input; input = this.inputList[i]; i++) {
+    for (var j = 0, field; field = input.fieldRow[j]; j++) {
+      var variant = field.name == 'VARIANT';
+      if (!variant && !(field instanceof Blockly.FieldVerticalSeparator) &&
+          !(i === 0 && field instanceof Blockly.FieldImage)) continue;
+      field.setVisible(true);
+      field.renderWidth = field.getSize().width;
+      field.renderSep = 0;
+      if (variant) {
+        rows.paletteVariant = field;
+      } else {
+        fields.push(field);
+        x += field.renderWidth + gap;
+      }
+    }
+  }
+  row.push({type: Blockly.DUMMY_INPUT, fieldRow: fields});
+  rows.push(row);
+  rows.gandiRows = true;
+  rows.summary = this.gandiLayout_.summary;
+  rows.summaryX = x;
+  x += Blockly.Field.getTextWidth(rows.summary, 'blocklyText') + gap;
+  if (rows.paletteVariant) {
+    rows.variantX = x;
+    x += rows.paletteVariant.renderWidth + gap;
+  }
+  rows.rightEdge = Math.max(rows.rightEdge, x + row.paddingEnd);
+  rows.bottomEdge = row.height;
+};
+
+/** 只隐藏折起的输入，脚本、表达式及其连接保持在原处。 */
+Blockly.BlockSvg.prototype.updateParameterVisibility_ = function() {
+  var layout = this.gandiLayout_;
+  var eligible = layout && this.type != 'procedures_declaration' && this.type != 'procedures_prototype' &&
+      !this.inputList.some(function(input) {return input.type == Blockly.NEXT_STATEMENT;});
+  this.gandiPalette_ = !!(eligible && this.isInFlyout && typeof layout.summary == 'string' &&
+      layout.summary.trim() && !this.isShadow() && !this.isCollapsed());
+  var folded = this.gandiPalette_ || (eligible && !this.isInFlyout &&
+      (this.gandiView_ ? this.gandiView_ == 'folded' : layout.collapsed));
+  if (!folded && !this.gandiFolded_) return;
+  this.gandiFolded_ = !!folded;
+  for (var i = 0, input; input = this.inputList[i]; i++) {
+    if (folded && input.isVisible()) {
+      input.gandiHidden_ = true;
+      input.setVisible(false);
+      if (input.outlinePath) input.outlinePath.style.visibility = 'hidden';
+    } else if (!folded && input.gandiHidden_) {
+      input.gandiHidden_ = false;
+      input.setVisible(true);
+      var child = input.connection && input.connection.targetBlock();
+      if (child) child.render(false);
+    }
+  }
+};
+
+/** 切换显示不重建积木，借用原生 mutation 事件处理复制、重开、撤销。 */
+Blockly.BlockSvg.prototype.setParameterView = function(view) {
+  if (!this.workspace || !this.gandiLayout_ || this.isInFlyout ||
+      !this.isEditable() || this.workspace.isDragging() ||
+      ['folded', 'rows', 'compact'].indexOf(view) < 0) return;
+  var snapshot = function(block) {
+    var xml = block.mutationToDom && block.mutationToDom();
+    return xml ? Blockly.Xml.domToText(xml) : '<mutation></mutation>';
+  };
+  var old = snapshot(this);
+  this.gandiView_ = view;
+  this.render();
+  var next = snapshot(this);
+  if (old != next) Blockly.Events.fire(new Blockly.Events.BlockChange(
+      this, 'mutation', null, old, next));
+};
+
+/** 标题与开关放在独立的 SVG 组，不产生字段、伪插槽或运行参数。 */
+Blockly.BlockSvg.prototype.drawParameterTools_ = function(rows) {
+  if (this.gandiTools_) {
+    goog.dom.removeNode(this.gandiTools_);
+    this.gandiTools_ = null;
+  }
+  if (!rows.gandiRows || this.isInsertionMarker()) return;
+  var svg = Blockly.utils.createSvgElement;
+  var layer = this.gandiTools_ = svg('g', {'class': 'gandiParameterRows'}, this.svgGroup_);
+  var sign = this.RTL ? -1 : 1;
+  var text = function(x, y, value) {
+    var t = svg('text', {'class': 'blocklyText', 'x': sign * x, 'y': y,
+      'dominant-baseline': 'central', 'text-anchor': sign < 0 ? 'end' : 'start',
+      'pointer-events': 'none'}, layer);
+    t.textContent = value;
+  };
+  var B = Blockly.BlockSvg, gap = B.SEP_SPACE_X;
+  var cy = 0;
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (row.caption) text(this.edgeShapeWidth_ + gap * 2, cy + row.height / 2, row.caption);
+    if (i && row.type == B.INLINE && rows[i - 1].type == B.INLINE &&
+        (i == 1 || (row.repeated && !rows[i - 1].repeated))) {
+      var margin = this.edgeShapeWidth_ + gap * 2;
+      svg('path', {d: 'M' + sign * margin + ' ' + cy + 'H' + sign * (rows.rightEdge - margin),
+        stroke: '#fff', 'stroke-opacity': i == 1 ? 0.24 : 0.15, 'pointer-events': 'none'}, layer);
+    }
+    cy += row.height;
+  }
+  if (rows.summary) text(rows.summaryX || this.edgeShapeWidth_ + gap * 2, rows[0].height / 2, rows.summary);
+  if (rows.paletteVariant) {
+    this.renderFields_([rows.paletteVariant], rows.variantX, rows[0].height / 2, true);
+  }
+  if (!rows.gandiTools) return;
+  var block = this;
+  var button = function(index, mode, path, title) {
+    var x = sign * (rows.rightEdge - block.edgeShapeWidth_ - 20 - index * 28);
+    var g = svg('g', {'transform': 'translate(' + x + ',' + rows[0].height / 2 + ')',
+      'data-parameter-view': mode, 'role': 'button', 'tabindex': 0, 'aria-label': title,
+      'style': 'cursor:pointer;touch-action:none'}, layer);
+    svg('title', {}, g).textContent = title;
+    var bg = svg('rect', {x: -13, y: -13, width: 26, height: 26, rx: 7, fill: '#000', opacity: 0.08}, g);
+    svg('path', {d: path, stroke: '#fff', 'stroke-width': 2, 'stroke-linecap': 'round',
+      'stroke-linejoin': 'round', fill: 'none'}, g);
+    var stop = function(e) {e.stopPropagation();};
+    var apply = function(e) {
+      stop(e);
+      e.preventDefault();
+      block.setParameterView(mode);
+    };
+    g.addEventListener('mousedown', stop);
+    g.addEventListener('pointerdown', stop);
+    g.addEventListener('touchstart', stop);
+    g.addEventListener('click', apply);
+    g.addEventListener('keydown', function(e) {
+      if (e.key == 'Enter' || e.key == ' ') apply(e);
+    });
+    g.addEventListener('mouseenter', function() {bg.setAttribute('opacity', '0.28');});
+    g.addEventListener('mouseleave', function() {bg.setAttribute('opacity', '0.08');});
+  };
+  var msg = Blockly.Msg;
+  if (!rows.hasStatement) {
+    if (this.gandiFolded_) button(0, 'rows', 'M-3 -5L3 0L-3 5', msg.GANDI_ROWS || 'Expand parameters');
+    else button(0, 'folded', 'M-5 -2L0 3L5 -2', msg.GANDI_FOLD || 'Fold parameters');
+  }
+  if (!this.gandiFolded_) {
+    var index = rows.hasStatement ? 0 : 1;
+    if (this.gandiView_ == 'compact') {
+      button(index, 'rows', 'M-6 -4H6M-6 0H6M-6 4H2', msg.GANDI_ROWS || 'Expand parameters');
+    } else {
+      button(index, 'compact', 'M-6 0H6M-4 -6L0 -3L4 -6M-4 6L0 3L4 6', msg.GANDI_COMPACT || 'Single line');
+    }
+  }
 };
 
 /**
@@ -1631,14 +2023,17 @@ Blockly.BlockSvg.prototype.renderDrawRight_ = function(steps,
         var fieldX = Blockly.BlockSvg.getAlignedCursor_(cursorX, input,
             inputRows.rightEdge);
 
-        cursorX = this.renderFields_(input.fieldRow, fieldX, fieldY);
+        if (row.fieldX && row.fieldX[x] != null) fieldX = Math.max(fieldX, row.fieldX[x]);
+        var body = inputRows.gandiRows && y > 0;
+        cursorX = this.renderFields_(input.fieldRow, fieldX, fieldY, body);
         if (input.type == Blockly.INPUT_VALUE) {
           // Create inline input connection.
           // In blocks with a notch, inputs should be bumped to a min X,
           // to avoid overlapping with the notch.
-          if (this.previousConnection) {
+          if (!body && this.previousConnection) {
             cursorX = Math.max(cursorX, Blockly.BlockSvg.INPUT_AND_FIELD_MIN_X);
           }
+          if (row.slotX) cursorX = Math.max(cursorX, row.slotX[x]);
           connectionX = this.RTL ? -cursorX : cursorX;
           // Attempt to center the connection vertically.
           var connectionYOffset = row.height / 2;
@@ -1646,6 +2041,13 @@ Blockly.BlockSvg.prototype.renderDrawRight_ = function(steps,
           input.connection.setOffsetInBlock(connectionX, connectionY);
           this.renderInputShape_(input, cursorX, cursorY + connectionYOffset);
           cursorX += input.renderWidth + Blockly.BlockSvg.SEP_SPACE_X;
+        }
+      }
+      if (row.actions) {
+        for (var k = 0, action; action = row.actions[k]; k++) {
+          var cx = inputRows.rightEdge - this.edgeShapeWidth_ - (action.isMinus_ ? 48 : 20);
+          this.renderFields_([action], cx - action.renderWidth / 2 - action.renderSep,
+              cursorY + row.height / 2, true);
         }
       }
       // Remove final separator and replace it with right-padding.
@@ -1657,7 +2059,12 @@ Blockly.BlockSvg.prototype.renderDrawRight_ = function(steps,
       // Move to the right edge
       cursorX = Math.max(cursorX, inputRows.rightEdge);
       this.width = Math.max(this.width, cursorX);
-      if (!this.edgeShape_) {
+      // 连续行共用同一条右边，不在两行之间画圆角或缺口。
+      var firstInline = !y || inputRows[y - 1].type != Blockly.BlockSvg.INLINE;
+      var lastInline = y + 1 == inputRows.length || inputRows[y + 1].type != Blockly.BlockSvg.INLINE;
+      if (!firstInline) {
+        // 右边已在上一行开始。
+      } else if (!this.edgeShape_) {
         // Include corner radius in drawing the horizontal line.
         steps.push('H', cursorX - Blockly.BlockSvg.CORNER_RADIUS - this.edgeShapeWidth_);
         steps.push(Blockly.BlockSvg.TOP_RIGHT_CORNER);
@@ -1668,7 +2075,8 @@ Blockly.BlockSvg.prototype.renderDrawRight_ = function(steps,
       // Subtract CORNER_RADIUS * 2 to account for the top right corner
       // and also the bottom right corner. Only move vertically the non-corner length.
       if (!this.edgeShape_) {
-        steps.push('v', row.height - Blockly.BlockSvg.CORNER_RADIUS * 2);
+        steps.push('v', row.height - Blockly.BlockSvg.CORNER_RADIUS *
+            ((firstInline ? 1 : 0) + (lastInline ? 1 : 0)));
       }
     } else if (row.type == Blockly.NEXT_STATEMENT) {
       // Nested statement.
@@ -2077,7 +2485,7 @@ Blockly.BlockSvg.prototype.renderMoveConnections_ = function() {
 
   for (var i = 0; i < this.inputList.length; i++) {
     var conn = this.inputList[i].connection;
-    if (conn) {
+    if (conn && !this.inputList[i].gandiHidden_) {
       conn.moveToOffset(blockTL);
       if (conn.isConnected()) {
         conn.tighten_();

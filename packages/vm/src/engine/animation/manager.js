@@ -26,6 +26,8 @@ const {
     emptyVisual, addTracks, mixVisual, isEmptyVisual, sameVisual, blendPick
 } = machineLib;
 const {sceneClockOf} = require('./scene-clock');
+const Combat = require('./combat');
+const SoundTransport = require('../../util/sound-transport');
 
 const EXT_ID = 'gandiAnimation';
 const NS = 'animation';
@@ -201,6 +203,7 @@ class AnimationManager {
         this.active = new Set();
         /** 别的模块给的参数来源：名字 → (target) => {键: 值}。物理扩展登记 'physics'。 */
         this.providers = Object.create(null);
+        this.combat = new Combat(this);
         /** 作品在跑（绿旗之后、停止之前）：这段时间里有动画机的角色自动建播放状态。 */
         this.running = false;
         this._anyMachine = false;
@@ -349,6 +352,7 @@ class AnimationManager {
     }
 
     _stopAll () {
+        this.combat.clear();
         for (const t of this.active) {
             if (t._anim) {
                 t._anim = null;
@@ -444,6 +448,7 @@ class AnimationManager {
 
     /** 克隆的那一刻抄一份本体的播放状态（rendered-target 的 makeClone 调）。 */
     onClone (parent, clone) {
+        this.combat.clone(parent, clone);
         const a = parent && parent._anim;
         if (!a) return;
         const copy = Object.assign({}, a, {events: Object.assign({}, a.events), layerWeights: Object.assign({}, a.layerWeights),
@@ -466,6 +471,7 @@ class AnimationManager {
 
     /** 角色、克隆体被删（rendered-target 的 dispose 调）。 */
     onDispose (target) {
+        this.combat.dispose(target);
         if (target && target._anim) {
             target._anim = null;
             this.active.delete(target);
@@ -484,6 +490,7 @@ class AnimationManager {
     /* ------------------------------------------------------------------ 每一步 */
 
     step () {
+        this.combat.step();
         if (this.running && this._anyMachine) this._adoptMachines();
         this._transitions = 0;
         if (this.active.size === 0) {
@@ -518,6 +525,9 @@ class AnimationManager {
         const d = this.describe(target);
         if (!d) return;
         const dt = target._animSandbox ? target._animDt : this.clock.deltaFor(target);
+        if (!target._animSandbox && !dt && this.clock.remaining &&
+            (this.clock.remaining(this.runtime.getStageForTarget(target)) > 0 ||
+                this.clock.rate(this.runtime.getStageForTarget(target)) === 0)) return;
         // 位移算出来的速度：没装物理也能用（俯视角的 Scratch 运动积木）
         if (dt > 0) {
             a.vx = (target.x - a.px) / dt;
@@ -898,6 +908,9 @@ class AnimationManager {
             const sound = sounds.find(x => x.name === s.sound);
             if (sound && target.sprite.soundBank) {
                 try {
+                    if (target.sprite.soundBank.getSoundPlayer) {
+                        SoundTransport.track(target.sprite.soundBank.getSoundPlayer(sound.soundId));
+                    }
                     target.sprite.soundBank.playSound(target, sound.soundId);
                 } catch (e) {
                     // 声音没解出来：不影响动画

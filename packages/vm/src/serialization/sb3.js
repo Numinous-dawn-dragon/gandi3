@@ -71,6 +71,8 @@ const addRigExtensionDependencies = (target, extensions) => {
             if (Array.isArray(items.emitter) && items.emitter.length) extensions.add('gandiParticles');
             // 动画是 VM 内置的，积木扩展跟着数据走（同瓦片地图），作品里没用积木也装上
             if (record(data.animation)) extensions.add('gandiAnimation');
+            // 立体造型要相机斜着看才有用
+            if (record(data.solid)) extensions.add('gandiCamera');
         }
     }
 };
@@ -555,6 +557,7 @@ const serializeCostume = function (costume) {
     obj.assetId = costume.assetId;
     obj.name = costume.name;
     if (costume.gandiUI?.version === 1) obj.gandiUI = costume.gandiUI;
+    if (costume.solid?.version === 1) obj.solid = costume.solid;
     // 文件夹是独立字段，名字是纯名字；不认识它的编辑器只是看不到文件夹。没放进文件夹就不写
     if (typeof costume.folder === 'string' && costume.folder) obj.folder = costume.folder;
 
@@ -1911,6 +1914,7 @@ const parseScratchAssets = function (object, runtime, zip) {
         if (costumeSource.gandiUI?.version === 1 && Array.isArray(costumeSource.gandiUI.nodes)) {
             costume.gandiUI = costumeSource.gandiUI;
         }
+        if (costumeSource.solid?.version === 1 && Array.isArray(costumeSource.solid.parts)) costume.solid = costumeSource.solid;
         if (typeof costumeSource.folder === 'string' && normalizePath(costumeSource.folder)) {
             costume.folder = normalizePath(costumeSource.folder);
         }

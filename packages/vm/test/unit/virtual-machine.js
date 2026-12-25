@@ -70,7 +70,7 @@ test('addSprite throws on invalid string', t => {
 
 test('renameSprite throws when there is no sprite with that id', t => {
     const vm = new VirtualMachine();
-    vm.runtime.getTargetById = () => null;
+    vm.runtime.getNativeTargetById = () => null;
     t.throws(
         (() => vm.renameSprite('id', 'name')),
         new Error('No target with the provided id.')
@@ -83,7 +83,7 @@ test('renameSprite throws when used on a non-sprite target', t => {
     const fakeTarget = {
         isSprite: () => false
     };
-    vm.runtime.getTargetById = () => (fakeTarget);
+    vm.runtime.getNativeTargetById = () => (fakeTarget);
     t.throws(
         (() => vm.renameSprite('id', 'name')),
         new Error('Cannot rename non-sprite targets.')
@@ -97,7 +97,7 @@ test('renameSprite throws when there is no sprite for given target', t => {
         sprite: null,
         isSprite: () => true
     };
-    vm.runtime.getTargetById = () => (fakeTarget);
+    vm.runtime.getNativeTargetById = () => (fakeTarget);
     t.throws(
         (() => vm.renameSprite('id', 'name')),
         new Error('No sprite associated with this target.')
@@ -111,7 +111,7 @@ test('renameSprite sets the sprite name', t => {
         sprite: {name: 'original'},
         isSprite: () => true
     };
-    vm.runtime.getTargetById = () => (fakeTarget);
+    vm.runtime.getNativeTargetById = () => (fakeTarget);
     vm.renameSprite('id', 'not-original');
     t.equal(fakeTarget.sprite.name, 'not-original');
     t.end();
@@ -123,7 +123,7 @@ test('renameSprite does not set sprite names to an empty string', t => {
         sprite: {name: 'original'},
         isSprite: () => true
     };
-    vm.runtime.getTargetById = () => (fakeTarget);
+    vm.runtime.getNativeTargetById = () => (fakeTarget);
     vm.renameSprite('id', '');
     t.equal(fakeTarget.sprite.name, 'original');
     t.end();
@@ -135,9 +135,29 @@ test('renameSprite does not set sprite names to reserved names', t => {
         sprite: {name: 'original'},
         isSprite: () => true
     };
-    vm.runtime.getTargetById = () => (fakeTarget);
+    vm.runtime.getNativeTargetById = () => (fakeTarget);
     vm.renameSprite('id', '_mouse_');
     t.equal(fakeTarget.sprite.name, 'original');
+    t.end();
+});
+
+test('重命名使用原生 ID，不会改到扩展同名虚拟 ID 指向的另一个角色', t => {
+    const vm = new VirtualMachine();
+    vm.emitTargetsUpdate = () => {};
+    const first = new Sprite(null, vm.runtime).createClone();
+    const other = new Sprite(null, vm.runtime).createClone();
+    first.sprite.name = 'first';
+    other.sprite.name = 'other';
+    other.DollyPro = {ID: first.id};
+    vm.runtime.targets = [first, other];
+    // 多莉 Pro 接管 getTargetById 后，优先查扩展登记表。
+    const table = {[other.DollyPro.ID]: other};
+    const lookup = vm.runtime.getTargetById.bind(vm.runtime);
+    vm.runtime.getTargetById = id => Object.prototype.hasOwnProperty.call(table, id) ? table[id] : lookup(id);
+    t.equal(vm.runtime.getTargetById(first.id), other);
+    vm.renameSprite(first.id, 'renamed');
+    t.equal(first.sprite.name, 'renamed');
+    t.equal(other.sprite.name, 'other');
     t.end();
 });
 

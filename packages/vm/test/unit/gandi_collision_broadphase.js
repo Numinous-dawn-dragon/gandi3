@@ -64,6 +64,38 @@ const brute = (index, self, sprite) => {
     return false;
 };
 
+test('密集桶剔除擦边未中，未跨格的移动、缩放和新克隆仍能命中', t => {
+    const {index, sprite, spawn, runtime} = makeWorld([{source: 'circle', radius: 2}]);
+    const source = spawn(5, 1);
+    for (let i = 1; i < 190; i++) spawn(5 + i % 5, 1);
+    const ownSprite = {name: 'Q', clones: [], costumes: [{name: 'c'}]};
+    const query = {...source, sprite: ownSprite, y: 12};
+    ownSprite.clones.push(query);
+    index.onCloneAdded(ownSprite);
+    let calls = 0;
+    const pair = index.pairTouches;
+    index.pairTouches = function (a, b) {
+        calls++;
+        return pair.call(this, a, b);
+    };
+    t.equal(index.touchingSprite(query, sprite), false);
+    t.equal(calls, 0);
+    source.y = 8;
+    index.markMoved(source);
+    t.equal(index.touchingSprite(query, sprite), true);
+    source.size = 49;
+    index.markMoved(source);
+    t.equal(index.touchingSprite(query, sprite), false);
+    const last = spawn(5, 12);
+    t.equal(index.touchingSprite(query, sprite), true);
+    last.visible = false;
+    t.equal(index.touchingSprite(query, sprite), false);
+    runtime.stageWidth = 510;
+    last.visible = true;
+    t.equal(index.touchingSprite(query, sprite), true);
+    t.end();
+});
+
 const mulberry = seed => () => {
     seed = (seed + 0x6D2B79F5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -400,7 +432,7 @@ test('RenderedTarget.isTouchingPoint 收的是画布像素，要先换成舞台�
 
     // 画布显示成两倍大（全屏、大窗口）：960×720 的像素对 480×360 的舞台
     a.renderer = {
-        _gl: {canvas: {clientWidth: 960, clientHeight: 720}},
+        canvas: {clientWidth: 960, clientHeight: 720},
         _nativeSize: [480, 360], _xLeft: -240, _yTop: 180,
         drawableTouching: () => false
     };
@@ -472,59 +504,6 @@ test('同一对形状复用窄相，移动和可见性变化仍生效', t => {
     index.markMoved(a);
     t.equal(index.touchingSprite(a, sprite), true);
     t.end();
-});
-
-test('异步圆形碰撞表检查可见性，移动时丢弃旧结果', async t => {
-    const {runtime, index, sprite, spawn} = makeWorld([{source: 'circle', radius: 1}]);
-    const a = spawn(0, 0);
-    const b = spawn(2, 0);
-    for (let i = 2; i < 128; i++) spawn(100, i);
-    let finish;
-    runtime.circleCompute = () => new Promise(resolve => {
-        finish = resolve;
-    });
-    for (let i = 0; i < 256; i++) index.touchingSprite(a, sprite);
-    const bits = new Uint32Array(128 * 4);
-    bits[0] = 2;
-    finish(bits);
-    await Promise.resolve();
-    t.equal(index.recOf(sprite).circleTable.bits, bits);
-    t.equal(index.touchingSprite(a, sprite), true);
-    b.dragging = true;
-    t.equal(index.touchingSprite(a, sprite), false);
-    b.dragging = false;
-    b.x = 10;
-    index.markMoved(b);
-    t.equal(index.touchingSprite(a, sprite), false);
-    for (let i = 0; i < 255; i++) index.touchingSprite(a, sprite);
-    b.x = 11;
-    index.markMoved(b);
-    index.touchingSprite(a, sprite);
-    finish(bits);
-    await Promise.resolve();
-    t.equal(index.recOf(sprite).circleTable, null);
-    t.equal(index.touchingSprite(a, sprite), false);
-});
-
-test('不同角色的圆形碰撞表在提问方移动后失效', async t => {
-    const {runtime, index, sprite, spawn} = makeWorld([{source: 'circle', radius: 2}]);
-    const source = makeWorld([{source: 'circle', radius: 1}]);
-    const a = source.spawn(0, 0);
-    a.runtime = runtime;
-    for (let i = 0; i < 128; i++) spawn(i + 3, 0);
-    runtime.circleCompute = async (data, n) => {
-        t.equal(n, 128);
-        t.equal(data.length, 129 * 4);
-        return new Uint32Array([1, 0, 0, 0]);
-    };
-    for (let i = 0; i < 256; i++) index.touchingSprite(a, sprite);
-    await Promise.resolve();
-    t.ok(index.recOf(sprite).circleTable.bits);
-    t.equal(index.touchingSprite(a, sprite), true);
-    a.x = -5;
-    index.markMoved(a);
-    t.equal(index.touchingSprite(a, sprite), false);
-    t.equal(index.recOf(sprite).circleTable, null);
 });
 
 test('密集克隆改变格子尺寸，舞台边界外也能相互检测', t => {

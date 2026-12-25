@@ -222,3 +222,40 @@ test('跨页面 WASM 字节码命中和错误内容回退', async t => {
         require.cache[path] = original;
     }
 });
+
+test('带分支的批量循环和逐个执行一致', t => {
+    const {batch} = require('../../src/compiler/numeric-loop');
+    const {promote} = require('../../src/compiler/numeric-variables');
+    const when = (condition, whenTrue, whenFalse = []) => ({kind: 'control.if', condition, whenTrue, whenFalse});
+    const limit = {kind: 'op.greater', left: {kind: 'op.abs', value: get('x')}, right: literal(10)};
+    const body = [
+        set('x', op('add', get('x'), get('v'))),
+        when(limit, [set('v', op('subtract', literal(0), get('v')))], [set('hits', op('add', get('hits'), literal(1)))]),
+        when({kind: 'op.less', left: get('v'), right: literal(0)}, [when({kind: 'op.not', operand: limit}, [set('x', op('multiply', get('x'), literal(0.5)))])])
+    ];
+    const kernel = batch(body, 'js');
+    t.ok(kernel);
+    const names = kernel.variables.map(v => v.id);
+    const starts = [[0, 3, 0], [9, 4, 0], [-9, -4, 0], [NaN, 2, 0], [2, NaN, 5], [-0, 0, 1], [Infinity, -1, 0]];
+    const rows = Array.from({length: 200}, (_, i) => starts[i % starts.length]);
+    const threads = rows.map(row => ({generator: {slots: names.map(id => {
+        const v = {id, value: row[['x', 'v', 'hits'].indexOf(id)]};
+        promote(v, null);
+        return v._slot;
+    })}}));
+    const clean = n => n || 0;
+    const expected = rows.map(([x, v, hits]) => {
+        for (let n = 0; n < 40; n++) {
+            x = clean(x) + clean(v);
+            const far = Math.abs(clean(x)) > 10;
+            if (far) v = 0 - clean(v);
+            else hits = clean(hits) + 1;
+            if (v < 0 && !(Math.abs(clean(x)) > 10)) x = clean(x) * 0.5;
+        }
+        return {x, v, hits};
+    });
+    for (let n = 0; n < 40; n++) kernel.run(threads, 0, threads.length);
+    t.ok(threads.every((thread, i) => names.every((id, j) => Object.is(thread.generator.slots[j].v, expected[i][id]))));
+    t.equal(batch([when({kind: 'op.greater', left: get('x'), right: get('v')}, [set('x', literal(1))])], 'js'), null, '两边都可能是 NaN 时不批量');
+    t.end();
+});

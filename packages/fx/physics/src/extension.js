@@ -1,6 +1,6 @@
 import {PhysicsController} from './controller.js';
 import {ID} from './config.js';
-import {icon} from './icon.js';
+import {icon, blockIcon} from './icon.js';
 import {physicsBlocks, physicsMethods} from './blocks.js';
 import {createPhysicsRig, createWorldSync} from './rig.js';
 import {agentInspectMethods} from './agent-inspect.js';
@@ -24,6 +24,13 @@ export class PhysicsExtension {
         this.placedRopes = new Map();
         this.physicsRig = createPhysicsRig(runtime, this.controller);
         this.worldSync = createWorldSync(runtime, this.controller);
+        // 控制器的 PROJECT_START 先恢复世界；绿旗积木随后即可查询几何体、
+        // 读取或设置速度。这里不提前步进，接触与碰撞帽仍来自首个真实物理步。
+        const onProjectStart = () => {
+            this.worldSync.refresh();
+            this.physicsRig.start();
+        };
+        runtime.on('PROJECT_START', onProjectStart);
         // 积木建的东西是哪个场景的积木建的：`种类:id` → 场景 id（见 blocks.js 的 sceneSwitched）
         this.madeIn = new Map();
         // 控制器每步把世界事件交给 onEvent（它是一个属性，不是方法），这里翻成帽子
@@ -33,10 +40,16 @@ export class PhysicsExtension {
         runtime.on?.('SCENE_SWITCHED', onSceneSwitched);
         // 动画机的参数能直接读物理角色的状态（VM 的 engine/animation，参数来源 physics）
         const offAnimation = runtime.animation?.registerProvider?.('physics', target => this.animationState(target)) ?? null;
+        const offElevation = runtime.animation?.registerProvider?.('elevation', target => {
+            const e = this.controller.targets.get(target.id)?.record?.elevation;
+            return e?.kind === 'actor' ? e : null;
+        });
         const dispose = this.controller.dispose.bind(this.controller);
         this.controller.dispose = () => {
+            runtime.off('PROJECT_START', onProjectStart);
             runtime.off?.('SCENE_SWITCHED', onSceneSwitched);
             offAnimation?.();
+            offElevation?.();
             this.physicsRig.dispose();
             this.worldSync.dispose();
             dispose();
@@ -82,16 +95,17 @@ export class PhysicsExtension {
     }
 
     getInfo() {
-        const {blocks, menus} = physicsBlocks(this);
+        const {blocks, menus, blockVariants} = physicsBlocks(this);
         return {
             id: ID,
             // 积木栏里的分类名；扩展库卡片上的全名在 index.js 的 l10n 里
             name: this.t('物理'),
             ...ENGINE_COLOURS,
             menuIconURI: icon,
-            blockIconURI: icon,
+            blockIconURI: blockIcon,
             blocks,
-            menus
+            menus,
+            blockVariants
         };
     }
 }

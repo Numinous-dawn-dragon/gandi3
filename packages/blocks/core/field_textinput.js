@@ -2744,7 +2744,7 @@ Blockly.FieldTextInput.prototype.showEditor_ = function(
    * 字段自己的 <foreignObject> 里：它是积木 SVG 的一部分，积木怎么变换它就怎么变换，
    * 没有「追」这回事。见 showInlineEditor_。
    */
-  if (!opt_readOnly && !opt_withArrow && this.workspace_ &&
+  if (!opt_readOnly && !opt_withArrow && !this.dropdownFirst_ && this.workspace_ &&
       this.workspace_.config && this.workspace_.config.inlineFieldEditor) {
     this.showInlineEditor_(opt_quietInput);
     return;
@@ -2900,7 +2900,7 @@ Blockly.FieldTextInput.prototype.showEditor_ = function(
   htmlInput.style.fontSize = Blockly.BlockSvg.FIELD_TEXTINPUT_FONTSIZE_FINAL + 'pt';
   div.style.boxShadow = '0px 0px 0px 4px ' + Blockly.Colours.fieldShadow;
   // Show drop-down box in the main workspace
-  if (this.workspace_ &&
+  if (!this.dropdownFirst_ && this.workspace_ &&
   this.workspace_.config &&
   this.workspace_.config.useInputDropdown &&
   Blockly.showDropdownSearchableDataType) {

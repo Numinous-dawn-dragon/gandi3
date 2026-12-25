@@ -240,8 +240,13 @@ class Scratch3SoundBlocks {
                 this._detachOverlapping(sprite.soundBank, target, soundId);
                 this._hookTagVolume(sprite.soundBank);
                 // 装上暂停要用的那一层（只装一次），见 util/sound-transport
-                SoundTransport.track(sprite.soundBank.getSoundPlayer(soundId));
-                return sprite.soundBank.playSound(target, soundId);
+                if (sprite.soundBank.getSoundPlayer) SoundTransport.track(sprite.soundBank.getSoundPlayer(soundId));
+                const ended = sprite.soundBank.playSound(target, soundId);
+                if (storeWaiting !== STORE_WAITING || !sprite.soundBank.getSoundPlayer) return ended;
+                // 等着的时候别的克隆体也播了这个声音，这一份会被摘出去接着放，要等的是摘出去的那份
+                const voice = {rest: null};
+                sprite.soundBank.getSoundPlayer(soundId)._gandiVoice = voice;
+                return ended.then(() => voice.rest);
             }
         }
     }
@@ -294,7 +299,7 @@ class Scratch3SoundBlocks {
         const byPath = findIndexByPath(sounds, soundName);
         if (byPath !== -1) return byPath;
         // 精确匹配失败才查别名表：老作品迁移时去掉了名字里的文件夹前缀，写死的旧全名靠它找得到
-        const fresh = resolveAlias(this.runtime.treeAliases, 'sound', util.target.originalTargetId, soundName);
+        const fresh = resolveAlias(this.runtime && this.runtime.treeAliases, 'sound', util.target.originalTargetId, soundName);
         if (fresh !== null && fresh !== soundName) {
             for (let i = 0; i < sounds.length; i++) {
                 if (sounds[i].name === fresh) {
@@ -330,7 +335,12 @@ class Scratch3SoundBlocks {
             player.stop();
             return;
         }
+        const cursor = SoundTransport.position(player);
         const taken = player.take();
+        SoundTransport.track(taken);
+        taken._gandiPosition = cursor;
+        if (player._gandiVoice) player._gandiVoice.rest = taken.finished();
+        player._gandiVoice = null;
         let owned = this._detachedPlayers.get(owner);
         if (!owned) {
             owned = new Set();
@@ -407,6 +417,8 @@ class Scratch3SoundBlocks {
             if (this.waitingSounds[target.id]) {
                 for (const soundId of this.waitingSounds[target.id].values()) {
                     target.sprite.soundBank.stop(target, soundId);
+                    const detached = this._detachedPlayers.get(target);
+                    if (detached) detached.forEach(player => player.id === soundId && player.stop());
                 }
                 this.waitingSounds[target.id].clear();
             }

@@ -90,7 +90,7 @@ export const normalizeForces=v=>uniqueItems(listOf(v,16).filter(f=>FORCE_TYPES.i
     x:clamp(number(f.x),-100000,100000),y:clamp(number(f.y),-100000,100000),
     radius:clamp(number(f.radius,f.type==='curl'?0:160),0,100000),falloff:enumValue(f.falloff,['none','linear','smooth'],'linear'),
     scale:clamp(number(f.scale,.02),.0001,10),speed:clamp(number(f.speed,.5),0,100),pull:clamp(number(f.pull),-100000,100000),
-    target:enumValue(f.target,['point','mouse','sprite'],'point'),sprite:String(f.sprite||'').slice(0,80),
+    target:enumValue(f.target,['point','mouse','sprite'],'point'),sprite:String(f.sprite??'').slice(0,80),
     source:String(f.source||'').slice(0,20000),width:clamp(number(f.width,480),1,100000),height:clamp(number(f.height,360),1,100000),
     seed:(number(f.seed,7)>>>0)||1})));
 export const SETTER_TARGETS=['size','opacity','color','speed','rotation','spin','vx','vy','life'];

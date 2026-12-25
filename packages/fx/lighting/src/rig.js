@@ -64,6 +64,9 @@ export const MATERIAL_DEFAULTS = {
     receiveLights: 100,     // 受灯光 %：远景调低，只吃环境光和日月光，不被前景的火把照亮
     emission: 0,            // 自发光 %：黑暗里也亮，超过 100 会泛光
     relief: 100,            // 立体感 %：边缘被侧光照亮 / 背光变暗的程度；有法线贴图时就是贴图的强度
+    surface: 'auto',        // auto 旧行为 | flat 平面 | normal 只用法线贴图 | bevel 只用自动浮雕
+    bevel: -1,              // -1 继承场景，0 禁用自动浮雕
+    specular: -1,           // -1 继承场景，0 哑光
     normalMap: '',          // 法线贴图（data URL，以后可以是资源引用）。一般写在某一张造型那一层
     normalFlipY: false,     // 绿通道朝下的法线贴图（DirectX 习惯）
     shadow: 'pixel',        // 受阴影：pixel 逐像素 | whole 整个角色取一个值 | none 不受阴影
@@ -99,6 +102,8 @@ export const SCENE_DEFAULTS = {
     warmth: 0,
     film: false,
     relief: 100,
+    bevel: 5,               // 自动浮雕的采样距离（舞台单位），0 关闭，保留手绘法线
+    specular: 35,           // 边缘高光强度 %
     quality: 'balanced',    // performance | balanced | quality
     lights: Object.freeze([]),      // 场景里摆的灯：{v, id, name, x, y, 其余同 SCENE_LIGHT_DEFAULTS}
     styles: Object.freeze([])       // 自己存的风格：{v, id, name, values}
@@ -223,14 +228,16 @@ export function createMaterialRig (runtime, lighting) {
              * 把这只角色的贴图重新对一遍（播放器里版本恒 0，等于只在第一次对）。
              */
             const key = `${d.receive}|${d.relief}|${d.emission}|${d.receiveLights}|${d.cast}|${d.shape}|${d.lift}|${d.height}|` +
-                `${d.stand}|${d.shadow}|${d.normalFlipY}|${target.drawableID}|${target.currentCostume}|` +
+                `${d.surface}|${d.bevel}|${d.specular}|${d.stand}|${d.shadow}|${d.normalFlipY}|${target.drawableID}|${target.currentCostume}|` +
                 `${storeVersionOf(target)}|${String(d.normalMap || '').length}`;
             const canvas = canvasOf(target);
             const last = applied.get(target);
-            if (!changed && last && last.key === key && last.canvas === canvas) {
+            const layers = target.tilemapState?.entries;
+            if (!changed && last && last.key === key && last.canvas === canvas && last.layers === layers &&
+                last.surfaces === d.layerSurfaces) {
                 return;
             }
-            applied.set(target, {key, canvas});
+            applied.set(target, {key, canvas, layers, surfaces: d.layerSurfaces});
             lighting.setMaterial(target, d);
         },
         remove (target) {

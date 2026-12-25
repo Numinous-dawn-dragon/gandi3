@@ -1,14 +1,13 @@
 # 物理系统 · 积木
 
-63 块，扩展 id `gandiPhysics`。用户文档是 `packages/editor/docs/features/physics.md`；这里列 opcode、
+86 个 opcode，77 个入口，扩展 id `gandiPhysics`。用户文档是 `packages/editor/docs/features/physics.md`；这里列 opcode、
 参数名和旧积木的去向，给写演示作品生成器、代码模式、智能体指南的人查。
 
 opcode、参数名（`arguments` 的键和键序）、菜单的键、存档键上线后不能改，只能加。
 
 ## 规矩
 
-- **说的都是「我」**：执行积木的那个角色（克隆体是它自己那一只）。积木上没有「对象」参数；要动别的
-  角色，发广播让它自己执行。物体一律报角色名，不报内部 id。
+- **默认操作自己**。标记了 `targetable: true` 的积木可展开末尾的 `AS1`，在舞台或角色上指定原件、ID、多莉标签或范围选择。命令对每个命中的实例执行，布尔值取任一，数值及文本要求唯一目标。碰撞事件仍在实际触发者上执行。
 - **设置在装配里配**（类型、质量、材质、碰撞层、手感……），积木只管运行起来以后的事。世界的设置在
   舞台的「物理世界」一节；视角在场景公共节 `scene.world.view`，物理不存。
 - **积木不写进作品**：建的、改的、删的都只管这一次运行，没在运行时单击积木也一样。
@@ -20,12 +19,21 @@ opcode、参数名（`arguments` 的键和键序）、菜单的键、存档键�
   `setVel` `changeVel` `push` `setSpin` `teleportTo` `slide` `startForce` `connect` 遇到身体还在建也等。
 - **参数缺了就不做事**（旧作品里上一版的同名积木）：命令不动任何东西，读数是空的，帽子不触发，不抛错。
 - 特殊菜单值：`_any_`（任意物体 / 任意液体）、`_myself_`（我）、`_world_`（世界）。
+- `isTouching`、`whenHit` 的 `OTHER` 支持角色名及其克隆、ID 或多莉标签，`connect` 的另一端要求唯一目标。共用 VM 的 `name:`、`id:`、`tag:` 解析规则。
 
 ## 积木
 
-「我」一栏打勾的只出现在角色的积木栏里（`filter: ['sprite']`）。
+「我」一栏打勾的是需要角色上下文的积木。VM 自动给标有 `targetable` 的积木增加「作用对象」并开放舞台使用。以下表格省略可选的 `AS1`。
 
-### 最上面八块
+默认展开「基础」的 10 个入口。方向冲刺、坐标冲刺和定时控速共用一个下拉。速度增量和按质量施加冲量仍是两种独立操作。下表按原始 opcode 分列，切换操作不改变调用签名。事件帽子可点「＋」逐个显示参数，拖出后读取该次事件的值。
+
+- `whenHit` 的参数顺序为 `ID`、`NAME`、`X`、`Y`、`NX`、`NY`。拖出对方的角色或克隆体 ID、名称、接触点 X 和 Y、法线 NX 和 NY。无接触点时坐标与法线为空。
+- `whenImpact` 的参数顺序为 `ID`、`IMPULSE`、`X`、`Y`、`NX`、`NY`。拖出对方 ID、冲量、撞击点 X 和 Y、法线 NX 和 NY。
+- `whenJointBreak` 的参数顺序为 `FORCE`、`TORQUE`。拖出断裂时的力和扭矩。
+- `whenLiquid` 的参数顺序为 `WATER`、`RATIO`、`PREV`。拖出水体名称、当前与上次的浸没比例。
+- `whenSoftTear` 的参数顺序为 `EDGES`、`NODES`。拖出断开的边数与新增节点数。
+
+### 基础
 
 | opcode（参数） | 积木 | 我 | 说明 |
 |:--|:--|:-:|:--|
@@ -36,47 +44,76 @@ opcode、参数名（`arguments` 的键和键序）、菜单的键、存档键�
 | `isOnGround()` | 站在地面上？ | ✓ | 「角色」类型问角色系统，其余问刚体接触 |
 | `isTouching(OTHER)` | 碰到 [OTHER]？ | ✓ | `who`：`_any_` 或角色名 |
 | `whenHit(EVENT, OTHER)` | 当我 [EVENT] [OTHER] | ✓ | 帽子。`hitEvents`：`touch` `leave` `stomp` `stomped` `head` `headed` `side` `sided` `interacted` |
-| `hitValue(PROP)` | 碰到的 [PROP] | | 帽子脚本里读。`hitValues`：`other` `x` `y` `nx` `ny` `impulse` `shape` `otherShape` |
+| `hitValue(PROP)` | 碰到的 [PROP] | | 帽子脚本里读。`hitValues`：`other` `x` `y` `nx` `ny` `impulse` `shape` `otherShape` `targetId` |
+| `myValue(PROP)` | 我的 [PROP] | ✓ | `myValues`：`vx` `vy` `speed` `spin` `mass` `friction` `restitution` `gravityScale` `kind`。`kind` 读到的是键：`dynamic` `static` `kinematic` `character` `off` |
+| `driveVelocity(MODE, X, Y, SECONDS)` | [MODE] 速度 x [X] y [Y] 持续 [SECONDS] 秒 | ✓ | `straight` 控制双轴，`horizontal` 或 `vertical` 控制单轴。0 秒取消，结束保留惯性。用 `myValue("driveRemaining")` 查看剩余秒数 |
+| `moveWithInput(MODE, SPEED)` | 按输入 [MODE] 速度 [SPEED] | ✓ | 放入循环，每帧读取输入。平台走跳用 `platformer`，俯视用 `topdown`，左右行走用 `walk` |
+| `dash(AIM, SPEED, SECONDS)` | 朝 [AIM] 冲刺 速度 [SPEED] 持续 [SECONDS] 秒 | ✓ | 按一次触发。读取指定方向、鼠标或当前输入，无方向时用面向 |
+| `dashXY(MODE, X, Y, SPEED, SECONDS)` | [MODE] x [X] y [Y] 冲刺 速度 [SPEED] 时间 [SECONDS] 秒 | ✓ | `point` 朝向坐标，`through` 自动延长时间直到能通过目标，`vector` 只取向量方向。墙仍能挡住冲刺 |
 
-### 身体
+### 身体参数
 
 | opcode（参数） | 积木 | 我 | 说明 |
 |:--|:--|:-:|:--|
 | `setMine(PROP, VALUE)` | 把我的 [PROP] 设为 [VALUE] | ✓ | `props`：`friction` `restitution` `mass` `linearDamping` `gravityScale` `layer` `footprint` |
 | `changeMine(PROP, VALUE)` | 把我的 [PROP] 增加 [VALUE] | ✓ | 同上 |
 | `setFlag(FLAG, ONOFF)` | 把我的 [FLAG] 设为 [ONOFF] | ✓ | `flags`：`oneWay` `fixedRotation` `sensor` `bullet` `depthSort`；`onOffs`：`on` `off` |
-| `myValue(PROP)` | 我的 [PROP] | ✓ | `myValues`：`vx` `vy` `speed` `spin` `mass` `friction` `restitution` `gravityScale` `kind`。`kind` 读到的是键：`dynamic` `static` `kinematic` `character` `off` |
-| `otherValue(PROP)` | 碰到的角色的 [PROP] | | `otherProps`（收积木）：`x` `y` `direction` `costume` `name`；别的字当对方的变量名读 |
-| `whenImpact(VALUE)` | 当我被撞的力度超过 [VALUE] | ✓ | 帽子 |
 
-### 运动
+### 碰撞进阶
 
 | opcode（参数） | 积木 | 我 | 说明 |
 |:--|:--|:-:|:--|
+| `otherValue(PROP)` | 碰到的角色的 [PROP] | | `otherProps`（收积木）：`x` `y` `direction` `costume` `name`；别的字当对方的变量名读 |
+| `whenImpact(VALUE)` | 当我被撞的力度超过 [VALUE] | ✓ | 帽子 |
+| `setContactMode(OTHER, MODE)` | 与 [OTHER] [MODE] | ✓ | `dash` 只在直线冲刺时穿过，`pass` 只检测不阻挡，`normal` 恢复原碰撞规则 |
+
+### 施力与位移
+
+| opcode（参数） | 积木 | 我 | 说明 |
+|:--|:--|:-:|:--|
+| `blast(TARGET, X, Y, RADIUS, POWER)` | 把 [TARGET] 从 x [X] y [Y] 向外推 半径 [RADIUS] 力度 [POWER] | | 只作用于已启用的动态刚体。按中心距离线性衰减，负值向内吸 |
 | `setSpin(VALUE)` | 把转速设为 [VALUE] | ✓ | 度/秒 |
 | `teleportTo(X, Y)` | 传送到 x [X] y [Y] | ✓ | 速度保留 |
 | `slide(DX, DY)` | 移动 x [DX] y [DY]，碰到东西沿表面滑 | ✓ | |
 | `startForce(NAME, X, Y)` | 一直推我 [NAME] x [X] y [Y] | ✓ | 有名字的持续力 |
 | `stopForce(NAME)` | 停止推我 [NAME] | ✓ | |
 
-### 角色
+### 角色控制
 
 | opcode（参数） | 积木 | 我 | 说明 |
 |:--|:--|:-:|:--|
 | `platformer(DIR, JUMP)` | 按平台角色走：左右 [DIR] 跳 [JUMP] | ✓ | 每帧执行。动态物体也能用 |
 | `topdown(X, Y)` | 按俯视角走 x [X] y [Y] | ✓ | 每帧执行。只管「角色」类型 |
+| `climb(Y)` | 按爬梯走：上下 [Y] | ✓ | 控制沿梯子上下移动 |
 | `walkPatrol(SPEED, LEDGE)` | 巡逻：速度 [SPEED]，到边缘 [LEDGE] | ✓ | `ledgeModes`：`fall` `turn` |
 | `setFacing(FACE)` | 让我 [FACE] | ✓ | `faceModes`：`turn` `left` `right` |
 | `charValue(PROP)` | 角色的 [PROP] | ✓ | `charValues`：`wall` `ceiling` `inWater` `facing` `face4` `faceX` `faceY` `moving`。`face4` 读到方向：0 上、90 右、180 下、-90 左 |
 | `setFeel(PROP, VALUE)` | 把手感的 [PROP] 设为 [VALUE] | ✓ | `feels`：`maxSpeed` `acceleration` `deceleration` `jumpHeight` `fallGravity` `maxFallSpeed` `stepHeight` `bounce` |
-| `interactFront(DISTANCE)` | 和面前 [DISTANCE] 以内的东西交互 | ✓ | 对方收到 `whenHit` 的 `interacted` |
-| `objectAhead(DISTANCE)` | 面前 [DISTANCE] 以内的物体 | ✓ | 读角色名 |
 
-### 查询
+### 前方交互
 
 | opcode（参数） | 积木 | 我 | 说明 |
 |:--|:--|:-:|:--|
-| `rayValue(X1, Y1, X2, Y2, PROP)` | 从 x [X1] y [Y1] 到 x [X2] y [Y2] 的射线碰到的 [PROP] | | `rayValues`：`object` `x` `y` `distance` `nx` `ny`。同一步里同一条射线只算一次 |
+| `interactFront(DISTANCE)` | 和面前 [DISTANCE] 以内的东西交互 | ✓ | 对方收到 `whenHit` 的 `interacted` |
+| `objectAhead(DISTANCE)` | 面前 [DISTANCE] 以内的物体 | ✓ | 读角色名 |
+
+### 高度与坡道
+
+| opcode（参数） | 积木 | 我 | 说明 |
+|:--|:--|:-:|:--|
+| `setSurface(TYPE, FROM, TO, THICKNESS)` | 用我的轮廓做 [TYPE] 起高 [FROM] 终高 [TO] 厚 [THICKNESS] | ✓ | 定义地面、斜坡和桥面的高度及厚度 |
+| `setElevation(Z, HEIGHT)` | 设我的脚底高度 [Z] 身高 [HEIGHT]（0 关） | ✓ | 设置立体碰撞范围，身高填 0 关闭 |
+| `changeElevation(PROP, VALUE)` | 设我的 [PROP] 为 [VALUE] | ✓ | 设置高度或起跳速度 |
+| `elevationValue(PROP)` | 我的高度信息 [PROP] | ✓ | 查询支撑面、脚底高度等 |
+| `walkElevation(X, Y, Z)` | 沿地面走向 x [X] y [Y] 高度 [Z] | ✓ | 目标为指定高度上的一点 |
+
+### 空间查询
+
+| opcode（参数） | 积木 | 我 | 说明 |
+|:--|:--|:-:|:--|
+| `inRadius(TARGET, X, Y, RADIUS)` | 从 [TARGET] 选出 x [X] y [Y] 半径 [RADIUS] 内的角色 | | `actors` 菜单默认 `_all_`，含所有本场景角色及克隆。按中心距离筛选，包含圆周。返回可传给 `AS1` 的运行时选择快照 |
+| `rayValue(X1, Y1, X2, Y2, PROP)` | 从 x [X1] y [Y1] 到 x [X2] y [Y2] 的射线碰到的 [PROP] | | `rayValues`：`object` `x` `y` `distance` `nx` `ny` `targetId`。同一步里同一条射线只算一次 |
+| `sweepValue(DX, DY, PROP)` | 我往 x [DX] y [DY] 走会碰到的 [PROP] | ✓ | 同用 `rayValues`。没有角色时 ID 为空串 |
 | `objectsIn(TYPE, X, Y, WIDTH, HEIGHT)` | [TYPE] x [X] y [Y] 宽 [WIDTH] 高 [HEIGHT] 里的物体 | | `regionTypes`：`rectangle` `circle`。x、y 是中心；圆的直径是 `WIDTH`。读到名字表（JSON 数组） |
 | `touchers()` | 碰着我的物体 | ✓ | 名字表 |
 
@@ -90,13 +127,36 @@ opcode、参数名（`arguments` 的键和键序）、菜单的键、存档键�
 | `removeJoint(NAME)` | 断开关节 [NAME] | | |
 | `whenJointBreak(NAME)` | 当关节 [NAME] 断裂 | | 帽子 |
 
-### 液体
+### 粒子液体
 
 | opcode（参数） | 积木 | 我 | 说明 |
 |:--|:--|:-:|:--|
 | `fillLiquid(TYPE, X, Y, WIDTH, HEIGHT, NAME)` | 在 [TYPE] x [X] y [Y] 宽 [WIDTH] 高 [HEIGHT] 里灌满 [NAME] | | 没有这种液体就新建。同一块区域再灌先清再灌 |
-| `injectLiquid(NAME, COUNT, X, Y, VX, VY)` | 往 [NAME] 注入 [COUNT] 滴，在 x [X] y [Y]，速度 x [VX] y [VY] | | 没有就新建 |
+| `injectLiquid(NAME, COUNT, X, Y, VX, VY)` | 往 [NAME] 注入滴数 [COUNT] 位置 x [X] y [Y] 初速度 x [VX] y [VY] | | 没有就新建 |
+
+### 水体外观
+
+| opcode（参数） | 积木 | 我 | 说明 |
+|:--|:--|:-:|:--|
 | `setLiquid(NAME, PROP, VALUE)` | 把 [NAME] 的 [PROP] 设为 [VALUE] | | `liquidProps`：`viscosity` `damping` `density` `surfaceTension` `spacing` `gravityScale` `color` `opacity`（0–100） |
+| `setLiquidTexture(NAME, SLOT, COSTUME)` | 把 [NAME] 的 [SLOT] 纹理设为造型 [COSTUME] | ✓ | 按纹理槽选择造型 |
+| `setWaterShader(NAME, CODE)` | 把 [NAME] 的着色器设为 [CODE] | | 应用水面着色器 |
+| `setWaterParam(NAME, INDEX, VALUE)` | 把 [NAME] 的着色器参数 [INDEX] 设为 [VALUE] | | 按索引设置水面着色器参数 |
+
+### 水面与流动
+
+| opcode（参数） | 积木 | 我 | 说明 |
+|:--|:--|:-:|:--|
+| `makeWater(NAME, WIDTH, HEIGHT)` | 把我变成水面 [NAME] 宽 [WIDTH] 高 [HEIGHT] | ✓ | 带波动的表面 |
+| `splashWater(NAME, X, POWER)` | 在 [NAME] 的 x [X] 溅起水花，力度 [POWER] | | 扰动指定横坐标处的水面 |
+| `waterLevel(NAME, X)` | [NAME] 在 x [X] 的水面高度 | | 读取局部水面高度 |
+| `makeFlowWater(NAME, WIDTH, HEIGHT, CELL)` | 把我变成流动的水 [NAME] 宽 [WIDTH] 高 [HEIGHT] 格子 [CELL] | ✓ | 按格子模拟流动，格子越小，模拟成本越高 |
+| `pourWater(NAME, X, Y, AMOUNT, RADIUS)` | 往 [NAME] 的 x [X] y [Y] 倒水 [AMOUNT] 半径 [RADIUS] | | 向流动网格添加水量 |
+
+### 水体交互
+
+| opcode（参数） | 积木 | 我 | 说明 |
+|:--|:--|:-:|:--|
 | `liquidValue(NAME, PROP)` | [NAME] 的 [PROP] | | `liquidValues`：上面八项加 `count` |
 | `liquidAction(ACTION, NAME)` | [ACTION] [NAME] | | `liquidActions`：`clear` `delete` |
 | `isInLiquid(X, Y, NAME)` | x [X] y [Y] 在 [NAME] 里？ | | |
@@ -111,9 +171,20 @@ opcode、参数名（`arguments` 的键和键序）、菜单的键、存档键�
 | `placeRope(NAME, X1, Y1, X2, Y2, SEGMENTS)` | 拉一根绳 [NAME]，从 x [X1] y [Y1] 到 x [X2] y [Y2]，分 [SEGMENTS] 段 | | |
 | `placeBridge(NAME, X1, Y1, X2, Y2, SAG)` | 搭一座吊桥 [NAME]，从 x [X1] y [Y1] 到 x [X2] y [Y2]，下垂 [SAG] | | 固定 20 段，两端钉住 |
 | `softAction(NAME, ACTION)` | 让 [NAME] [ACTION] | | `softNames`：`_myself_` 或绳的名字。`softActions`：`reset` `remove` `delete`（`remove` 变回普通角色，只对变软的角色起作用；绳、吊桥用 `delete`） |
+| `softValue(NAME, PROP)` | [NAME] 的 [PROP] | | `softValues`：上面八项加 `nodes` |
+
+### 软体外观
+
+| opcode（参数） | 积木 | 我 | 说明 |
+|:--|:--|:-:|:--|
 | `setSoft(NAME, PROP, VALUE)` | 把 [NAME] 的 [PROP] 设为 [VALUE] | | `softProps`：`damping` `shapeStiffness` `stretchCompliance` `bendCompliance` `mass` `friction` `tearThreshold` `width`（`width` 只对绳、吊桥） |
 | `setSoftColor(NAME, COLOR)` | 把 [NAME] 的颜色设为 [COLOR] | | 只对绳、吊桥。默认指着「绳1」 |
-| `softValue(NAME, PROP)` | [NAME] 的 [PROP] | | `softValues`：上面八项加 `nodes` |
+| `setRopeTexture(NAME, COSTUME, MODE)` | 把 [NAME] 的纹理设为造型 [COSTUME] [MODE] | ✓ | 可选择纹理的铺设方式 |
+
+### 软体节点
+
+| opcode（参数） | 积木 | 我 | 说明 |
+|:--|:--|:-:|:--|
 | `pinNodes(NAME, TYPE, X, Y, WIDTH, HEIGHT, ACTION)` | 把 [NAME] 在 [TYPE] x [X] y [Y] 宽 [WIDTH] 高 [HEIGHT] 里的节点 [ACTION] | | `pins`：`pinWorld` `pinMe` `unpin` |
 | `nodeValue(NAME, NODE, PROP)` | [NAME] 第 [NODE] 个节点的 [PROP] | | `nodeValues`：`x` `y` `vx` `vy` `mass` `radius` `fixed` |
 | `whenSoftTear(NAME)` | 当 [NAME] 撕裂 | | 帽子 |
@@ -127,7 +198,7 @@ opcode、参数名（`arguments` 的键和键序）、菜单的键、存档键�
 | `objectsInField(NAME)` | 力场 [NAME] 里的物体 | | 名字表 |
 | `removeField(NAME)` | 删除力场 [NAME] | | |
 
-### 世界
+### 物理世界
 
 | opcode（参数） | 积木 | 我 | 说明 |
 |:--|:--|:-:|:--|
@@ -138,7 +209,7 @@ opcode、参数名（`arguments` 的键和键序）、菜单的键、存档键�
 | `snapshot()` | 世界存档 | | 一串 JSON，`format: 'gandi.physics.checkpoint'` |
 | `restore(DATA)` | 读取世界存档 [DATA] | | |
 
-能塞积木的菜单有 8 张：`who` `jointOthers` `jointNames` `liquidNames` `liquidAny` `softNames` `fieldNames`
+能塞积木的菜单有 `who` `actors` `aims` `jointOthers` `jointNames` `liquidNames` `shaderFiles` `myCostumes` `liquidAny` `softNames` `fieldNames`
 `otherProps`。它们在存档里是影子积木 `gandiPhysics_menu_<菜单名>`，字段名同菜单名；别的菜单是字段，
 字段名就是参数名。写代码时用键；`kinds` `props` `flags` `feels` `otherProps` `worldProps` `worldValues`
 七张填中文名、英文名也认。
@@ -160,8 +231,8 @@ opcode、参数名（`arguments` 的键和键序）、菜单的键、存档键�
 | 旧 | 新 | 说明 |
 |:--|:--|:--|
 | `bodyOn(ONOFF)` | `setKind` | 「关」= `off`；「开」要写成具体的类型，或者在装配里选好 |
-| `setBody(OBJECT, PROPERTY, VALUE)` | `setMine` / `setFlag` / `setKind` | 只管「我」；属性是类型用 `setKind`，是开关用 `setFlag`；不常用的属性在装配里 |
-| `changeBody(OBJECT, PROPERTY, VALUE)` | `changeMine` | 只管「我」 |
+| `setBody(OBJECT, PROPERTY, VALUE)` | `setMine` / `setFlag` / `setKind` | 用末尾的 `AS1` 指定对象。属性是类型用 `setKind`，是开关用 `setFlag`。不常用的属性在装配里 |
+| `changeBody(OBJECT, PROPERTY, VALUE)` | `changeMine` | 用末尾的 `AS1` 指定对象 |
 | `bodyValue(OBJECT, PROPERTY)` | `myValue` | 只读「我」的 |
 | `bodyExists(OBJECT)` | — | 没有对应的积木（`myValue` 的 `kind` 读到 `off` 就是没开） |
 | `touching(OBJECT, OTHER)` | `isTouching` | 只问「我」 |

@@ -18,7 +18,7 @@ const nowMs = () => (typeof performance !== 'undefined' && performance.now ? per
 const createClock = runtime => {
     const times = new WeakMap();
     const bare = {t: 0, dt: 0, at: 0};
-    let last = 0;
+    let last = null;
     let step = 0;
 
     const entry = stage => {
@@ -31,8 +31,12 @@ const createClock = runtime => {
         return e;
     };
     const advance = (e, d) => {
-        e.dt = d;
-        e.t += d;
+        e.realDt = d;
+        e.real = (e.real || 0) + d;
+        const held = Math.min(d, e.hold || 0);
+        e.hold = Math.max(0, (e.hold || 0) - held);
+        e.dt = Math.min(MAX_STEP, d - held) * (e.rate === undefined ? 1 : e.rate);
+        e.t += e.dt;
         e.at = step;
     };
     const deltaOf = e => (e.at === step ? e.dt : 0);
@@ -50,7 +54,7 @@ const createClock = runtime => {
 
     const tick = () => {
         const now = nowMs();
-        const dt = last ? Math.min((now - last) / 1000, MAX_STEP) : 0;
+        const dt = last === null ? 0 : Math.max(0, (now - last) / 1000);
         last = now;
         step++;
         advance(bare, dt);
@@ -76,9 +80,65 @@ const createClock = runtime => {
             if (stage) advance(entry(stage), dt);
         }
     };
+    const shake = () => {
+        const renderer = runtime.renderer;
+        if (!renderer || !renderer.updateWorldShake) return;
+        const e = entry(foreground());
+        const t = (e.real || 0) - e.start;
+        if (t >= 0 && t < e.duration) {
+            const a = e.amplitude * Math.pow(1 - (t / e.duration), 2);
+            renderer.updateWorldShake(a * Math.cos(t * 79), a * Math.sin(t * 103));
+        } else if (renderer._worldShake) {
+            renderer.updateWorldShake(0, 0);
+        }
+    };
+    const controls = new Set();
+    const control = stage => {
+        const e = entry(stage || foreground());
+        controls.add(e);
+        return e;
+    };
+    const reset = () => {
+        for (const e of controls) {
+            e.hold = 0;
+            e.rate = 1;
+            e.duration = 0;
+        }
+        controls.clear();
+        shake();
+    };
+    const pause = () => {
+        last = null;
+    };
     runtime.on('BEFORE_EXECUTE', tick);
+    runtime.on('AFTER_EXECUTE', shake);
+    runtime.on('PROJECT_STOP_ALL', reset);
+    runtime.on('PROJECT_RUN_PAUSE', pause);
 
     const clock = {
+        realNow: stage => entry(stage || foreground()).real || 0,
+        realDelta: stage => {
+            const e = entry(stage || foreground());
+            return e.at === step ? e.realDt || 0 : 0;
+        },
+        rate: stage => {
+            const e = entry(stage || foreground());
+            return e.rate === undefined ? 1 : e.rate;
+        },
+        remaining: stage => entry(stage || foreground()).hold || 0,
+        setRate: (stage, rate) => {
+            control(stage).rate = Math.max(0, Math.min(4, Number.isFinite(rate) ? rate : 1));
+        },
+        freeze: (stage, seconds) => {
+            const e = control(stage);
+            e.hold = seconds > 0 ? Math.max(e.hold || 0, Math.min(60, seconds)) : 0;
+        },
+        shake: (stage, amplitude, seconds) => {
+            const e = control(stage);
+            e.start = e.real || 0;
+            e.amplitude = Math.min(1000, Math.max(0, Number(amplitude) || 0));
+            e.duration = Math.min(60, Math.max(0, Number(seconds) || 0));
+        },
         now: stage => entry(stage || foreground()).t,
         delta: stage => deltaOf(entry(stage || foreground())),
         nowFor: target => entry(stageOf(target)).t,
@@ -88,6 +148,10 @@ const createClock = runtime => {
         },
         dispose () {
             runtime.off('BEFORE_EXECUTE', tick);
+            runtime.off('AFTER_EXECUTE', shake);
+            runtime.off('PROJECT_STOP_ALL', reset);
+            runtime.off('PROJECT_RUN_PAUSE', pause);
+            reset();
             if (runtime[KEY] === clock) delete runtime[KEY];
         }
     };

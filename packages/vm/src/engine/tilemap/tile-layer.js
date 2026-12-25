@@ -2,7 +2,7 @@
  * 地图的一个瓦片层：一张稀疏的格子表。
  *
  * 格子按 32×32 分块存，一块一个 Uint32Array，整块为空就不分配；坐标可以是负数，没有固定边界。
- * 渲染器直接读这些块（scratch-render 的 tilemap/TilemapSkin.js、TilemapRenderer.js），块上的
+ * 渲染器直接读这些块（渲染器的 stage/tilemap/TileSkin.js），块上的
  * `version` 每改一次加一，渲染器靠它知道哪一块的实例缓冲要重建 —— 所以改格子只能走这里的
  * 方法，不能自己去写 `ids`。
  *
@@ -74,6 +74,10 @@ class TileLayer {
         this.collide = true;
         /** 视差：地图挪 1 它挪多少。[1, 1] 是跟着地图走。 */
         this.parallax = [1, 1];
+        /** 镜头斜着看时：离地多高（舞台单位，可以是负的）；高低相接处的侧面贴什么（造型名，null 用瓦片自己的图，'_none_' 不要）；像水面那样倒映几成（0–100）。 */
+        this.height = 0;
+        this.side = null;
+        this.reflect = 0;
         /** 这一层排在哪个角色的前面（名字）；null 是紧贴着地图的上一层。 */
         this.above = null;
         /** 编辑器里锁住不让画；运行时不看。 */
@@ -93,7 +97,7 @@ class TileLayer {
          */
         this.auto = null;
 
-        /** @type {Map<number, {cx: number, cy: number, ids: Uint32Array, n: number, version: number, owner: TileLayer}>} */
+        /** @type {Map<number, {cx: number, cy: number, ids: Uint32Array, n: number, version: number, owner: ?TileLayer}>} */
         this.chunks = new Map();
         /** 非空格子的个数。 */
         this.count = 0;
@@ -115,6 +119,16 @@ class TileLayer {
         /** 「每种瓦片有几格」的统计表（countOf），照哪个版本数的。 */
         this._tally = null;
         this._tallyVersion = -1;
+    }
+
+    /**
+     * 改高度、侧面、倒影。没写的不动。
+     * @param {object} patch {height, side, reflect}。
+     */
+    setRelief ({height, side, reflect}) {
+        if (Number.isFinite(Number(height)) && typeof height !== 'undefined') this.height = Math.max(-2000, Math.min(2000, Number(height)));
+        if (typeof side === 'string' || side === null) this.side = side || null;
+        if (Number.isFinite(Number(reflect)) && typeof reflect !== 'undefined') this.reflect = Math.max(0, Math.min(100, Number(reflect)));
     }
 
     /**
@@ -188,6 +202,8 @@ class TileLayer {
             this._grow(c, r);
         } else if (value === 0) {
             chunk.n--;
+            // 最后一格擦空就释放。运行时副本在上面已分离，原地图的块仍由原件持有。
+            if (chunk.n === 0) this.chunks.delete(key);
             this.count--;
             const b = this._bounds;
             // 擦掉的是边上的格子：范围可能缩了，等有人问再重算
@@ -356,6 +372,8 @@ class TileLayer {
     fork () {
         const copy = new TileLayer(this.id, this.name);
         copy.chunks = new Map(this.chunks);
+        // 原件仍可能收到画笔或协作补丁。两边第一次改动时都须先分离。
+        for (const chunk of copy.chunks.values()) chunk.owner = null;
         copy.count = this.count;
         const b = this.bounds();
         copy._bounds = b ? {c0: b.c0, r0: b.r0, c1: b.c1, r1: b.r1} : null;
@@ -382,6 +400,9 @@ class TileLayer {
         copy.tint = this.tint ? this.tint.slice() : null;
         copy.collide = this.collide;
         copy.parallax = this.parallax.slice();
+        copy.height = this.height;
+        copy.side = this.side;
+        copy.reflect = this.reflect;
         copy.above = this.above;
         copy.locked = this.locked;
         copy.sort = this.sort;
@@ -407,7 +428,6 @@ module.exports = {
     chunkKey,
     CHUNK_SHIFT,
     CHUNK_SIZE,
-    chunkKey,
     CHUNK_MASK,
     CHUNK_CELLS,
     INDEX_MASK,

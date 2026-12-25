@@ -911,6 +911,7 @@ class Thread {
             rebinds[i](this);
         }
         instance.owner = this;
+        target.runtime._motionEpoch++;
         this._instance = instance;
         this.procedures = instance.procedures;
         this.generator = instance.startsGenerator ? instance.start() : instance.start;
@@ -927,6 +928,7 @@ class Thread {
     instantiate (result, reusable) {
         const target = this.target;
         const runtime = target.runtime;
+        runtime._motionEpoch++;
         const record = reusable && Thread.reuseCompiledInstances ?
             Thread.scriptRecord(target, this.topBlock) : null;
 

@@ -284,28 +284,11 @@ been killed. It cost a string key and a map insert per running thread per frame:
 - **Setting the pen colour skips a colour-space round trip**
   (`extensions/scratch3_pen/index.js`).
 
-### Renderer (`../packages/render/src/`)
+### Renderer
 
-- **Batched sprite drawing.** `sprite.vert` gains an `ENABLE_instancing` variant
-  whose model matrix arrives as four `vec4` attributes instead of a uniform;
-  `RenderWebGL._drawThese` collects runs of consecutive drawables that need
-  nothing per-sprite but their own position and share a costume texture, and
-  draws each run with one `drawArraysInstanced`. Ten thousand clones of one
-  sprite become **one draw call**. Anything with an effect, its own projection or
-  a special skin falls back to the per-sprite path, and a run must be at least
-  `INSTANCING_MIN_BATCH` long to be worth batching.
-
-  Watch out for one thing: an attribute divisor is state on the attribute slot,
-  not on the program. A batch resets the divisors it set, or the next
-  non-instanced draw reads its vertex data one sprite at a time and renders
-  nothing recognisable.
-- **Texture filtering is applied once per texture, not once per sprite**
-  (`_setTextureMinMag`). Filtering lives on the texture object, so re-applying it
-  for every sprite sharing a costume was thousands of redundant GL calls a frame.
-  `PenSkin` goes through the same method so the record cannot go stale.
-- **Fencing answers in the caller's array** instead of allocating one, and
-  `_drawThese` assigns the projection uniform directly rather than through an
-  `Object.assign` with a throwaway object literal.
+The renderer measured here was replaced on 2026-12-24 by the WebGPU / WebGL 2
+engine in `packages/render`; see its README. The rendering figures above
+describe the old one.
 
 ## The one regression
 
@@ -393,10 +376,6 @@ which hangs the interpreter's thread but not the compiler's.
 ## Knobs
 
 ```js
-// Renderer, in scratch-render
-RenderWebGL.INSTANCING_ENABLED = false;  // one draw call per sprite, as before
-RenderWebGL.INSTANCING_MIN_BATCH = 4;    // shortest run worth batching
-
 // Compiler
 JSGenerator.inlining = false;            // never inline a custom block
 JSGenerator.specialization = false;      // no constant-specialised copies

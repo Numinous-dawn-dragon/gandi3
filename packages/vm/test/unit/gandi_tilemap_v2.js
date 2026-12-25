@@ -4,6 +4,8 @@ const makeTestVM = require('../fixtures/make-test-vm');
 const {readFileToBuffer} = require('../fixtures/readProjectFile');
 const {TilemapStore, BUILTIN_TAGS, TAG_BASE, VERSION} = require('../../src/engine/tilemap/tilemap');
 const {makeCell} = require('../../src/engine/tilemap/tile-layer');
+const {flowField, pathFrom, fourWay} = require('../../src/engine/tilemap/pathfind');
+const {toRecord, applyRecord} = require('../../src/engine/tilemap/collab');
 
 /*
  * 瓦片地图第二版：存档形状（标签按 id、瓦片上的 collide、标记、代价、能斜着走、单位、读旧档）、
@@ -61,6 +63,29 @@ const setup = async () => {
     return {vm, rt, tm, mapTarget, player, tileset, map, ground, things, slot, fn, as, store, idOf};
 };
 
+test('批量调整大瓦片脚底和微调只重建一次图集，恢复时保留动画', async t => {
+    const {tm, mapTarget, tileset} = await setup();
+    tileset.setTile(1, {span: [2, 2], frames: 3, origin: [0, -16]});
+    tileset.setTile(2, {span: [2, 2]});
+    let rebuilds = 0;
+    const refresh = tm.tilesetChanged.bind(tm);
+    tm.tilesetChanged = (...args) => {
+        rebuilds++;
+        refresh(...args);
+    };
+    const origin = [-7, -7];
+    tm.setTileOrigins(mapTarget, tileset, [[1, origin], [2, origin]]);
+    t.equal(rebuilds, 1);
+    t.same(tileset.tiles[1].origin, origin);
+    t.same(tileset.tiles[2].origin, origin);
+    t.not(tileset.tiles[1].origin, tileset.tiles[2].origin);
+    tm.setTileOrigins(mapTarget, tileset, [[1, [0, -16]], [2, null]]);
+    t.equal(rebuilds, 2);
+    t.same(tileset.tiles[1].origin, [0, -16]);
+    t.equal(tileset.tiles[1].frames, 3);
+    t.notOk(tileset.tiles[2].origin);
+});
+
 test('地形笔画上或擦掉石块，同一笔更新相接的泥土并可一起撤销', async t => {
     const {vm, tm, mapTarget, map, tileset, things, slot} = await setup();
     const stone = tm.addTileset(mapTarget, {name: '石', tileWidth: 16, tileHeight: 16});
@@ -89,6 +114,50 @@ test('地形笔画上或擦掉石块，同一笔更新相接的泥土并可一�
     tm.paint(mapTarget, things, paint(tileset, dirt, 2, true));
     t.equal(things.get(3, 5), makeCell(2, rockSlot), '反过来画泥土时石块也切换');
     vm.stopAll();
+});
+
+test('瓦片变换分层叠加，单格覆盖同种，停止还原且不修改格子', async t => {
+    const {vm, tm, player, ground, slot, fn, as} = await setup();
+    let now = 1000;
+    tm.animationNow = () => now;
+    const set = (PROP, VALUE, args = {}) => fn('setTileTransform')({
+        LAYER: '地面', COL: 5, ROW: 3, SCOPE: 'single', PROP, VALUE, ...args
+    }, as(player));
+    const chunk = ground.getChunk(0, 0);
+    const version = chunk.version;
+    const kind = {SCOPE: 'kind'};
+    set('angle', 5, {...kind, COL: 0});
+    t.notOk(ground.live && ground.live.transforms, '空格没有同种瓦片');
+    set('pivotY', -8, kind);
+    const state = ground.live.transforms;
+    now += 500;
+    set('angle', -3, {...kind, TO1: 3, PERIOD1: 2, WAVE1: 'sine', PHASE1: 'random'});
+    const common = state.rules.get(makeCell(1, slot));
+    t.same(common.angle, [-3, 3, -2, 0.25]);
+    t.equal(common.pivotY[0], -8);
+    set('angle', 12, {TO1: 18, PERIOD1: 1, WAVE1: 'triangle'});
+    const local = state.chunkAt(0, 0).rules.get((3 * 32) + 5);
+    t.same(local.angle, [12, 18, 1, 1.5]);
+    set('angle', 20);
+    t.same(local.angle, [20, 20, 0, 0], '固定值停止该项动画');
+    set('alpha', 200);
+    set('color', '#ff8800');
+    set('scale', 75);
+    set('scaleY', 120);
+    t.equal(local.color[0], 0xff8800);
+    t.equal(local.alpha[0], 100);
+    t.equal(local.scaleX[0], 75);
+    t.equal(local.scaleY[0], 120);
+    t.equal(chunk.version, version);
+    t.equal(ground.data().get(5, 3), makeCell(1, slot));
+    set('reset', 0);
+    t.notOk(state.chunkAt(0, 0));
+    t.equal(common.angle[2], -2);
+    set('reset', 0, kind);
+    t.notOk(ground.live.transforms);
+    set('x', 5);
+    vm.stopAll();
+    t.notOk(ground.live && ground.live.transforms);
 });
 
 test('存档是 v2：标签带 id、瓦片上存 collide 和标签 id、单位是百分比和 #rrggbb', async t => {
@@ -293,6 +362,25 @@ test('格子积木：设、读、判、数；「空」的几种写法；碰到�
     t.end();
 });
 
+test('侦测标签：舞台坐标与行列分别查询同一格', async t => {
+    const {player, mapTarget, things, fn, as} = await setup();
+    const u = as(player);
+    const cell = (COL, ROW, TAG) => fn('isTagAtCell')({COL, ROW, TAG}, u);
+    const stage = (X, Y, TAG) => fn('isTagAt')({X, Y, TAG}, u);
+    t.ok(cell(5, 3, '_solid_'));
+    t.notOk(cell(4, 3, '_solid_'));
+    t.ok(stage(cx(2), cy(2), '梯子'));
+    t.notOk(stage(2, 2, '梯子'));
+    t.ok(cell(2, 2, '梯子'));
+    mapTarget.setXY(32, -16);
+    t.ok(cell(2, 2, '梯子'));
+    t.ok(stage(cx(2) + 32, cy(2) - 16, '梯子'));
+    t.notOk(cell(2, 2, '未知标签'));
+    things.collide = false;
+    t.notOk(cell(2, 2, '梯子'));
+    t.notOk(stage(cx(2) + 32, cy(2) - 16, '梯子'));
+});
+
 test('「贴着」「碰到」是问的时候现算的：沿地图移动、直接挪过去都对', async t => {
     const {player, ground, slot, fn, as} = await setup();
     const u = as(player);
@@ -368,6 +456,7 @@ test('碰到的瓦片记在脚本上：别的脚本碰到了别的，这段脚�
     player.setXY(cx(7), cy(2));
     t.equal(fn('isTouchingTile')({TAG: '水'}, otherScript), true);
     t.equal(fn('hitTileValue')({PROP: 'col'}, otherScript), 7);
+    t.same(hatScript.thread.hatParam, {COL: 2, ROW: 2}, '碰到时的坐标不会被其他脚本覆盖');
     t.equal(fn('hitTileValue')({PROP: 'col'}, hatScript), 2, '帽子起的脚本读到的还是触发它的那一格');
     t.equal(fn('hitTileValue')({PROP: 'col'}, thirdScript), 7, '自己没找过的脚本：读角色身上最近的那一次');
     fn('setHitTile')({TILE: '_empty_'}, hatScript);
@@ -384,6 +473,7 @@ test('碰到的瓦片记在脚本上：别的脚本碰到了别的，这段脚�
     player.setXY(cx(0), cy(7));
     t.equal(fn('whenTouchTile')({EVENT: 'leave', TAG: '水'}, leaveScript), true);
     t.equal(fn('hitTileValue')({PROP: 'col'}, leaveScript), 7);
+    t.same(leaveScript.thread.hatParam, {COL: 7, ROW: 2}, '离开时得到上一次碰到的坐标');
     t.equal(fn('hitTileValue')({PROP: 'name'}, leaveScript), '水面');
     t.end();
 });
@@ -439,7 +529,9 @@ test('换成地图：谁都能换、下一张 / 上一张、发帽子、停止�
     t.same(hats, ['关 2', '关 3', '关 1', '关 3', '关 2'], '每真换一次发一次，换到自己那一张不发');
     // 帽子的判据
     const hat = fn('whenMapSwitched');
-    t.equal(hat({MAP: '_any_'}, {target: player, thread: {hatParam: {tilemap: {map: '关 2', id: 'x'}}}}), true);
+    const switched = {target: player, thread: {hatParam: {tilemap: {map: '关 2', id: 'x'}}}};
+    t.equal(hat({MAP: '_any_'}, switched), true);
+    t.equal(switched.thread.hatParam.MAP_NAME, '关 2');
     t.equal(hat({MAP: '关 2'}, {target: player, thread: {hatParam: {tilemap: {map: '关 2', id: 'x'}}}}), true);
     t.equal(hat({MAP: '关 3'}, {target: player, thread: {hatParam: {tilemap: {map: '关 2', id: 'x'}}}}), false);
     t.equal(hat({MAP: '_any_'}, {target: player, thread: {}}), false, '不是换地图起的线程不算');
@@ -484,7 +576,7 @@ test('标记：移过去、数、读属性、区域、在标记处克隆', async
     tm.addMarker(mapTarget, map, {type: '出生点', x: 24, y: 24});
     tm.addMarker(mapTarget, map, {type: '守卫点', x: 104, y: 24, props: {血量: 3}});
     tm.addMarker(mapTarget, map, {type: '守卫点', x: 136, y: 24, name: '队长', props: {血量: 9}});
-    const region = tm.addMarker(mapTarget, map, {type: '终点', x: 128, y: 96, width: 32, height: 32});
+    const region = tm.addMarker(mapTarget, map, {type: '终点', name: '码头', x: 128, y: 96, width: 32, height: 32});
     const u = as(player);
     fn('goToMarker')({INDEX: 1, TYPE: '出生点'}, u);
     t.same([player.x, player.y], [-80 + 24, 64 - 24]);
@@ -508,8 +600,11 @@ test('标记：移过去、数、读属性、区域、在标记处克隆', async
     fn('goToMarker')({INDEX: 1, TYPE: '终点'}, u);
     t.equal(fn('whenRegion')({EVENT: 'leave', TYPE: '终点'}, u), false);
     t.equal(fn('whenRegion')({EVENT: 'enter', TYPE: '终点'}, u), true);
+    t.equal(u.thread.hatParam.REGION, '码头');
+    u.thread.hatParam = {};
     player.setXY(0, 0);
     t.equal(fn('whenRegion')({EVENT: 'leave', TYPE: '终点'}, u), true);
+    t.equal(u.thread.hatParam.REGION, '码头');
 
     const before = player.sprite.clones.length;
     fn('cloneAtMarkers')({TYPE: '守卫点', SPRITE: '_myself_'}, u);
@@ -726,14 +821,14 @@ test('下拉：纯枚举定死，名字和方向能塞积木；特殊项排在�
     const info = rt._blockInfo.find(item => item.id === 'gandiTilemap');
     t.ok(info, '扩展装上了');
     const fixed = ['sides', 'touchEvents', 'axes', 'aligns', 'turns', 'hitProps', 'xys', 'regionEvents', 'mapProps', 'shows',
-        'layerProps', 'frontBehind', 'fogs', 'seens'];
+        'layerProps', 'layerReadProps', 'frontBehind', 'fogs', 'seens', 'transformScopes', 'transformProps'];
     for (const name of fixed) t.equal(info.menuInfo[name].acceptReporters, false, `${name} 定死`);
     const open = ['layers', 'tiles', 'tags', 'whos', 'targets', 'lists', 'terrains', 'tileProps', 'markerTypes', 'markerProps',
-        'sprites', 'maps', 'mapsAny', 'mapSprites', 'dirs'];
+        'sprites', 'maps', 'mapsAny', 'mapSprites', 'dirs', 'transformWaves', 'transformPhases', 'gandiActors'];
     for (const name of open) t.equal(info.menuInfo[name].acceptReporters, true, `${name} 能塞积木`);
     t.equal(Object.keys(info.menuInfo).length, fixed.length + open.length, '没有多出来的菜单');
     const opcodes = info.blocks.map(block => block.info && block.info.opcode).filter(Boolean);
-    t.equal(opcodes.length, 59, `一共 59 块：${opcodes.length}`);
+    t.equal(opcodes.length, 62, `一共 62 块：${opcodes.length}`);
     t.equal(new Set(opcodes).size, opcodes.length, 'opcode 没有重的');
     for (const gone of ['cellOf', 'sideJump', 'sideDir', 'touchingTile', 'tagAt', 'lineClear', 'inRegion', 'mapInfo', 'markerProp',
         'myMarker', 'tileInfoAt', 'hitTile', 'countTiles', 'setLayerProp', 'showLayer', 'setSideJump']) {
@@ -756,10 +851,132 @@ test('中英文积木文字里 [参数] 的先后逐块一样，arguments 的键
         t.ok(zh && en, `${opcode} 两种语言的文字都有`);
         const names = order(zh);
         t.same(order(en), names, `${opcode}：英文里的先后和中文一样`);
+        if (opcode === 'setTileTransform') {
+            t.equal(names.pop(), 'EXPAND');
+            const {min, start, max} = block.info.expandable[0];
+            t.same([min, start, max], [0, 0, 1], '只展开一组动画参数');
+        }
         t.same(Object.keys(block.info.arguments || {}), names, `${opcode}：arguments 的键和文字里的先后一样，一个不多一个不少`);
         checked++;
     }
-    t.equal(checked, 59);
+    t.equal(checked, 62);
+    t.end();
+});
+
+test('舞台圆笔刷：挖墙、填回、寻路、读档、停止，同一笔只通知一次', async t => {
+    const {tm, mapTarget, map, ground, player, fn, as} = await setup();
+    const u = as(player);
+    let changes = 0;
+    const old = tm.layerChanged.bind(tm);
+    tm.layerChanged = (...args) => {
+        changes++;
+        return old(...args);
+    };
+    const paint = TILE => fn('paintCircle')({LAYER: '地面', X: cx(5), Y: cy(2), RADIUS: 17, TILE}, u);
+    const goal = () => tm.fieldTo(mapTarget, cx(6), cy(2), 4, 2);
+    const before = goal();
+    const ray = () => tm.rayFrom(mapTarget, tm.worldOf(mapTarget), cx(1), cy(2), 1, 0, 1, 128);
+    t.equal(ray(), -cx(1), '挖前射线撞墙');
+    t.ok(before.dist[24] > 2);
+    paint('_empty_');
+    t.equal(changes, 1);
+    t.equal(ground.data().count, 3);
+    t.equal(ground.count, 6);
+    t.equal(goal().dist[24], 2);
+    t.equal(ray(), Infinity, '挖空后射线通过');
+    t.equal(tm.tagsAt(mapTarget, cx(5), cy(2)) & 1, 0);
+    paint('_empty_');
+    t.equal(changes, 1, '重复挖同一处不做无效更新');
+    const saved = fn('snapshot')({}, u);
+    paint('墙');
+    t.equal(ray(), -cx(1) - 16, '填回后的圆形边缘挡住射线');
+    t.equal(tm.tagsAt(mapTarget, cx(5), cy(2)) & 1, 1);
+    t.ok(goal().dist[24] > 2);
+    fn('restore')({DATA: saved}, u);
+    t.equal(goal().dist[24], 2);
+    tm.resetScene([mapTarget, player]);
+    t.equal(ground.data().count, 6);
+    t.ok(goal().dist[24] > 2);
+    for (const kind of ['ortho', 'iso', 'hex', 'stagger']) {
+        map.orientation = kind;
+        mapTarget._getRenderedDirectionAndScale = () => ({direction: 65, scale: [-130, 80]});
+        const [x, y] = tm.cellToStage(mapTarget, map, -32, -32);
+        const paintAt = (radius, tile = '墙') =>
+            fn('paintCircle')({LAYER: '地面', X: x, Y: y, RADIUS: radius, TILE: tile}, u);
+        paintAt(42);
+        let count = 0;
+        for (let r = -45; r <= -19; r++) {
+            for (let c = -45; c <= -19; c++) {
+                const p = tm.cellToStage(mapTarget, map, c, r);
+                if (Math.hypot(p[0] - x, p[1] - y) <= 42) count++;
+            }
+        }
+        t.equal(ground.data().count, count + 6, kind);
+        paintAt(1e9, '_empty_');
+        t.equal(ground.data().count, count + 6);
+        paintAt(42, '_empty_');
+        t.equal(ground.data().chunks.size, 1, '跨块、擦空并回收');
+        paintAt(0);
+        t.equal(ground.data().count, 7);
+        tm.resetScene([mapTarget, player]);
+    }
+    t.end();
+});
+
+test('四邻接单位代价的队列与通用距离场一致，包括墙内目标与不可达区域', t => {
+    const {flowField, fourWay} = require('../../src/engine/tilemap/pathfind');
+    const region = {c0: -7, r0: -14, w: 43, h: 27};
+    const cost = (x, y) => ((x * x) + (y * y)) % 7 > 1 ? 1 : 0;
+    for (const x of [-7, 0, 4, 5, 35]) {
+        const fast = flowField(region, cost, x, 0);
+        const heap = flowField(region, cost, x, 0, () => fourWay());
+        t.same(fast.dist, heap.dist);
+    }
+    t.end();
+});
+
+test('四邻接二值图与通用距离场和路径一致，包括负坐标、墙内目标和孤岛', t => {
+    const region = {c0: -37, r0: -17, w: 41, h: 23};
+    for (let seed = 0; seed < 8; seed++) {
+        const cost = (c, r) => (c === -5 && r === -4 ? seed % 2 :
+            Number(Math.abs((c * 11) + (r * 17) + (seed * 23)) % 13 > 2));
+        const fast = flowField(region, cost, -5, -4);
+        const reference = flowField(region, cost, -5, -4, () => fourWay());
+        t.same(Array.from(fast.dist), Array.from(reference.dist));
+        for (const [c, r] of [[-1, -3], [-18, -10], [-37, -17], [3, 4], [-5, -4]]) {
+            t.same(pathFrom(fast, c, r), pathFrom(reference, c, r));
+        }
+    }
+    t.end();
+});
+
+test('同一笔擦空后重建、协作补丁和分叉副本不会互相污染', async t => {
+    const {tm, mapTarget, ground, slot} = await setup();
+    const wall = makeCell(1, slot);
+    const other = makeCell(3, slot);
+    const map = mapTarget.sprite.tilemap;
+    const original = toRecord(map);
+    ground.set(-33, -1, wall);
+    const painted = toRecord(map);
+    const fork = ground.fork();
+    ground.set(-33, -1, 0);
+    ground.set(-33, -1, other);
+    ground.set(-33, -1, 0);
+    t.equal(fork.get(-33, -1), wall);
+    t.equal(ground.chunks.size, 1);
+    t.ok(applyRecord(tm, mapTarget, painted));
+    t.equal(ground.get(-33, -1), wall);
+    const remoteFork = ground.fork();
+    t.ok(applyRecord(tm, mapTarget, original));
+    t.equal(ground.get(-33, -1), 0);
+    t.equal(ground.chunks.size, 1);
+    t.equal(remoteFork.get(-33, -1), wall);
+    t.ok(applyRecord(tm, mapTarget, painted));
+    t.equal(ground.get(-33, -1), wall);
+    t.equal(ground.count, 7);
+    remoteFork.set(-33, -1, 0);
+    t.equal(remoteFork.chunks.size, 1);
+    t.equal(ground.get(-33, -1), wall);
     t.end();
 });
 

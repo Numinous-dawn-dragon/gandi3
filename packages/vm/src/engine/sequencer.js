@@ -168,6 +168,7 @@ class Sequencer {
         const scenes = runtime.scenes || null;
         const probe = runtime.probe;
         const dbg = runtime.debugger;
+        if (dbg.holding) runtime._motionEpoch++;
         // Count of active threads.
         let numActiveThreads = Infinity;
         // Whether `stepThreads` has run through a full single tick.
@@ -279,9 +280,11 @@ class Sequencer {
                 if (kernel && !dbg.holding && !this.pausedClickOnly && !probe.level &&
                     runtime.profiler === null && (!scenes || !scenes.pausedSceneIds()) &&
                     this.stepThread === Sequencer.prototype.stepThread) {
-                    let end = i;
-                    if (kernel.begin) kernel.begin();
-                    while (end < threads.length) {
+                    // 和上一帧是同一批、什么都没变过：不用再逐条看
+                    let end = kernel.resume ? kernel.resume(threads, i, runtime) : i;
+                    const known = end > i;
+                    if (!known && kernel.begin) kernel.begin();
+                    while (!known && end < threads.length) {
                         const t = threads[end];
                         const fn = t.loopBody || t.generator;
                         if (!fn || fn.batch !== kernel || t.status !== Thread.STATUS_RUNNING ||
@@ -292,9 +295,12 @@ class Sequencer {
                     if (end - i >= 4) {
                         if (batch.length) this._settleBatch(lastRaw);
                         if (collectGlow && !ranFirstTick) {
-                            for (let j = i + 1; j < end; j++) {
-                                if (glowTargets.includes(threads[j].target)) glow.threads.push(threads[j]);
-                            }
+                            // 同一批线程、同样几个角色，上一帧挑出来的还是这些
+                            const old = known && kernel.glowing;
+                            const lit = old && old.targets.length === glowTargets.length && old.targets.every((g, k) => g === glowTargets[k]) ?
+                                old.threads : threads.slice(i + 1, end).filter(t => glowTargets.includes(t.target));
+                            kernel.glowing = {targets: glowTargets.slice(), threads: lit};
+                            for (const t of lit) glow.threads.push(t);
                         }
                         kernel.run(threads, i, end);
                         lastRaw = this.timer.rawElapsed();
@@ -730,6 +736,7 @@ class Sequencer {
      */
     retireThread (thread) {
         this._sleepList = null;
+        this.runtime._motionEpoch++;
         // 编译线程只用首帧，清空现有栈即可，归还帧要等当前调用真正退出。
         if (thread.isCompiled) thread.stack.length = 0;
         else thread.stack = [];

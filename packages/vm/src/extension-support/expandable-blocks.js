@@ -42,8 +42,7 @@
  * `Scratch.expandedSlots(args, ['ARG'])` 只拿第一段，`…(args, ['TAG'])` 只拿第二
  * 段。不传名字的那种写法会把两段按序号并到一起，多段的积木里别用。
  *
- * 只有**最后一段**的 `start` 可以是 0（编辑器从整句话的尾巴往回量位置）；夹在中
- * 间的段起始至少一个槽，否则编辑器在积木 JSON 里找不到这一段该插在哪。
+ * 末尾连续的可选段都可以从 0 开始，编辑器从句末依次往回量位置。
  *
  * 这个文件干三件事，都在 **VM 侧**、都不依赖 GUI（远程扩展也吃得到）：
  *
@@ -401,9 +400,10 @@ const readDeclList = function (raw) {
  * @param {boolean} isLast 是不是最后一段。
  * @param {object} taken 已经用掉的参数名（**几段共用一份**）：段与段之间名字也不
  *     许撞，运行时 `expandedSlots(args, names)` 就是靠名字分段的。
+ * @param {boolean} emptyTail 后续是否全是初始为空的段。
  * @returns {?object} 规格；声明不合法时 null。
  */
-const normalizeSegment = function (blockInfo, extensionInfo, decl, rest, isLast, taken) {
+const normalizeSegment = function (blockInfo, extensionInfo, decl, rest, isLast, taken, emptyTail) {
     const args = blockInfo.arguments || {};
     const slot = Array.isArray(decl.slot) ? decl.slot : [decl.slot];
     const members = [];
@@ -438,14 +438,12 @@ const normalizeSegment = function (blockInfo, extensionInfo, decl, rest, isLast,
      *
      * 后面还有别的参数（可扩展段夹在积木中间）而起始槽数又是 0 的话，编辑器在
      * JSON 里找不到任何标记，没法知道这一段该插在哪；那时把起始槽数抬到 1。
-     * **不是最后一段的也一样**：后面就算只跟着另一段，那一段的槽也算它的「后
-     * 面」，起始 0 个槽照样量不出位置。只有最后一段没有这个问题（编辑器从整句
-     * 话的尾巴往回量），所以只有它的 start 可以是 0。
+     * 后面全是起始 0 槽的段时，可以把它们的尾文字拼起来，从句末往回量。
      */
     const afterMatch = /\[(.+?)]/.exec(rest);
     const after = afterMatch && Object.prototype.hasOwnProperty.call(args, afterMatch[1]) ?
         afterMatch[1] : null;
-    if (start === 0 && (afterMatch || !isLast)) {
+    if (start === 0 && (afterMatch || !emptyTail)) {
         warnOnce(`${blockInfo.opcode} 的可扩展段后面还有东西，起始槽数不能是 0，按 1 算`);
         start = Math.max(1, min);
     }
@@ -625,12 +623,19 @@ const parseExpandable = function (blockInfo, extensionInfo) {
     for (const name of Object.keys(blockInfo.arguments || {})) taken[name] = true;
 
     const specs = [];
+    let emptyTail = tokens.length;
+    while (emptyTail > 0) {
+        const i = emptyTail - 1;
+        const rest = text.slice(tokens[i].end, tokens[i + 1]?.start);
+        if (Number(paired[i].start) !== 0 || Number(paired[i].min) !== 0 || /\[.+?]/.test(rest)) break;
+        emptyTail--;
+    }
     for (let i = 0; i < tokens.length; i++) {
         // 这一段后面那截文本，到下一段的记号为止 —— 段与段之间的连接词、段后面
         // 的固定参数、最后那半句话，全从它身上量。
         const rest = text.slice(tokens[i].end, i + 1 < tokens.length ? tokens[i + 1].start : text.length);
         const spec = normalizeSegment(
-            blockInfo, extensionInfo, paired[i], rest, i + 1 === tokens.length, taken);
+            blockInfo, extensionInfo, paired[i], rest, i + 1 === tokens.length, taken, i + 1 >= emptyTail);
         if (!spec) return null;
         specs.push(spec);
     }
@@ -702,6 +707,10 @@ const applyExpandable = function (blockInfo, extensionInfo) {
             }
         }
         out += text.slice(at, tokens[k].start) + segment;
+        if (blockInfo.variantText) {
+            // 变体只改文案和固定参数顺序，各个展开段沿用同一套初始槽。
+            blockInfo.variantText = blockInfo.variantText.replace(/\[EXPAND(?::[^\]]+)?\]/, () => segment);
+        }
         at = tokens[k].end;
     }
     const expanded = out + text.slice(at);

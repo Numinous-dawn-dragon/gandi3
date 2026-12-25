@@ -17,16 +17,37 @@
 /** 播放器上记「暂停着」的字段名。 */
 const PAUSED = '_gandiPaused';
 
+// 用声卡时钟累计源文件的秒数。变速或暂停前先按旧速率结算，不能拿总时长乘当前速率。
+const now = player => Number(player.audioEngine && player.audioEngine.currentTime) || 0;
+const advance = player => {
+    const t = now(player);
+    const elapsed = Math.max(0, t - player._gandiLastTime);
+    if (!player[PAUSED] && player.isPlaying && elapsed) {
+        const rate = Number.isFinite(player.playbackRate) ? player.playbackRate : 1;
+        player._gandiPosition += elapsed * rate;
+    }
+    player._gandiLastTime = t;
+};
+
+const position = player => {
+    if (!player || !player.isPlaying || !player._gandiTracked) return 0;
+    advance(player);
+    return player._gandiPosition;
+};
+
 /**
  * 给播放器装上「暂停时不把速率写到节点上」的那一层。装过就不再装。
  * @param {SoundPlayer} player 播放器。
  */
 const track = function (player) {
-    if (player._gandiTracked) return;
+    if (!player || player._gandiTracked || typeof player.on !== 'function') return;
     player._gandiTracked = true;
+    player._gandiPosition = 0;
+    player._gandiLastTime = now(player);
     player[PAUSED] = false;
     const setPlaybackRate = player.setPlaybackRate;
     player.setPlaybackRate = function (value) {
+        advance(this);
         if (!this[PAUSED]) {
             return setPlaybackRate.call(this, value);
         }
@@ -38,6 +59,8 @@ const track = function (player) {
     });
     player.on('play', () => {
         player[PAUSED] = false;
+        player._gandiLastTime = now(player);
+        player._gandiPosition = 0;
     });
 };
 
@@ -48,6 +71,7 @@ const track = function (player) {
 const pause = function (player) {
     if (!player || !player.isPlaying || player[PAUSED] || !player.outputNode) return;
     track(player);
+    advance(player);
     player[PAUSED] = true;
     player.outputNode.playbackRate.value = 0;
 };
@@ -58,6 +82,7 @@ const pause = function (player) {
  */
 const resume = function (player) {
     if (!player || !player[PAUSED]) return;
+    player._gandiLastTime = now(player);
     player[PAUSED] = false;
     if (player.outputNode) {
         player.outputNode.playbackRate.value = player.playbackRate;
@@ -94,9 +119,11 @@ const playFrom = function (player, offset) {
     const {currentTime, DECAY_DURATION} = player.audioEngine;
     player.startingUntil = currentTime + DECAY_DURATION;
     player.emit('play');
+    player._gandiPosition = offset;
 };
 
 module.exports = {
+    position,
     track,
     pause,
     resume,

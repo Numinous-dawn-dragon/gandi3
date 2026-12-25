@@ -110,7 +110,7 @@ const frameTiles = (info, index, columns, rows, count) => {
 
 /**
  * 错开播放时这一格的起始相位，0–1。只看格子在地图上的整数坐标：跨区块没有接缝，每次打开都一样。
- * 着色器里（scratch-render 的 tilemap/shaders.js）有一份逐位相同的，改一边要改另一边。
+ * 着色器里（渲染器的 stage/tilemap/TileAtlas.js）有一份逐位相同的，改一边要改另一边。
  * @param {number} c 地图上的列。
  * @param {number} r 地图上的行。
  * @returns {number} [0, 1)。

@@ -1,4 +1,4 @@
-globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
+globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-25T10:37:34.718Z';
 (() => {
   // core/src/registry.js
   var REGISTRY_KEY = Symbol.for("gandi.fx.v1");
@@ -6772,14 +6772,14 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
   var normalizePhysics = (v) => {
     const input = v && typeof v === "object" ? v : {}, out = { enabled: Boolean(input.enabled) };
     for (const key of PHYSICS_KEYS) if (["string", "number"].includes(typeof input[key]) && input[key] !== "") out[key] = input[key];
-    const point = {};
+    const point2 = {};
     if (input.point && typeof input.point === "object") {
       for (const [key, value] of Object.entries(input.point)) if (["__proto__", "prototype", "constructor"].includes(key)) continue;
-      else if (["number", "string", "boolean"].includes(typeof value)) point[key] = value;
-      else if (Array.isArray(value) && value.length <= 16 && value.every(Number.isInteger)) point[key] = [...value];
+      else if (["number", "string", "boolean"].includes(typeof value)) point2[key] = value;
+      else if (Array.isArray(value) && value.length <= 16 && value.every(Number.isInteger)) point2[key] = [...value];
     }
-    if (point.maximum === void 0) point.maximum = 200;
-    out.point = point;
+    if (point2.maximum === void 0) point2.maximum = 200;
+    out.point = point2;
     return out;
   };
   var MODULATE_PATHS = ["rate", "speed", "life", "size", "direction", "spread", "rotation", "spin", "motion.gravityX", "motion.gravityY", "motion.windX", "motion.windY", "motion.drag", "motion.noise", "shape.width", "shape.height"];
@@ -6825,7 +6825,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     speed: clamp(number(f.speed, 0.5), 0, 100),
     pull: clamp(number(f.pull), -1e5, 1e5),
     target: enumValue(f.target, ["point", "mouse", "sprite"], "point"),
-    sprite: String(f.sprite || "").slice(0, 80),
+    sprite: String(f.sprite ?? "").slice(0, 80),
     source: String(f.source || "").slice(0, 2e4),
     width: clamp(number(f.width, 480), 1, 1e5),
     height: clamp(number(f.height, 360), 1, 1e5),
@@ -7126,7 +7126,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
         }
         if (path.includes(".curves.")) {
           if (!value2.length || value2.length > 32) error(path, "\u66F2\u7EBF\u9700\u8981 1\u201332 \u4E2A\u5173\u952E\u70B9");
-          for (const [i, point] of value2.entries()) if (!Array.isArray(point) || point.length !== 2 || !Number.isFinite(point[0]) || point[0] < 0 || point[0] > 1 || (path.endsWith(".color") ? !/^#[0-9a-f]{6}$/i.test(String(point[1])) : !Number.isFinite(point[1]))) error(`${path}[${i}]`, "\u5173\u952E\u70B9\u9700\u8981 0\u20131 \u7684\u65F6\u95F4\u548C\u6709\u6548\u503C");
+          for (const [i, point2] of value2.entries()) if (!Array.isArray(point2) || point2.length !== 2 || !Number.isFinite(point2[0]) || point2[0] < 0 || point2[0] > 1 || (path.endsWith(".color") ? !/^#[0-9a-f]{6}$/i.test(String(point2[1])) : !Number.isFinite(point2[1]))) error(`${path}[${i}]`, "\u5173\u952E\u70B9\u9700\u8981 0\u20131 \u7684\u65F6\u95F4\u548C\u6709\u6548\u503C");
         } else if (value2.length !== 2 || value2.some((v) => typeof v !== "number" || !Number.isFinite(v))) error(path, "\u8303\u56F4\u9700\u8981\u4E24\u4E2A\u6709\u9650\u6570\u503C");
       } else if (plain3(schema2)) {
         if (!plain3(value2)) {
@@ -7330,26 +7330,6 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     const p = renderer?._projection;
     return p ? [p[0], p[1], p[4], p[5], p[12], p[13], ...renderer._nativeSize || []].join(":") : "";
   };
-  function screenPassProjection(renderer, projection, out) {
-    const p = renderer._projection, [w, h] = renderer._nativeSize;
-    out.fill(0);
-    out[10] = -1;
-    out[15] = 1;
-    if (projection === p || [0, 1, 4, 5, 12, 13].every((i) => projection[i] === p[i])) {
-      out[0] = 2 / w;
-      out[5] = 2 / h;
-      return out;
-    }
-    const m = screenWorldMatrix(renderer);
-    if (!m) return null;
-    out[0] = projection[0] * m[0] + projection[4] * m[1];
-    out[1] = projection[1] * m[0] + projection[5] * m[1];
-    out[4] = projection[0] * m[2] + projection[4] * m[3];
-    out[5] = projection[1] * m[2] + projection[5] * m[3];
-    out[12] = projection[0] * m[4] + projection[4] * m[5] + projection[12];
-    out[13] = projection[1] * m[4] + projection[5] * m[5] + projection[13];
-    return out;
-  }
 
   // particles/src/collision.js
   var HIT = { t: 0, nx: 0, ny: 0 };
@@ -7772,7 +7752,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     push(event) {
       this.values[this.slot()] = event;
     }
-    pushHit(emitterId2, index, generation, colliderId, targetId, x, y, time) {
+    pushHit(emitterId2, index, generation, colliderId, targetId2, x, y, time) {
       const k = this.slot();
       let r = this.records[k];
       if (!r) r = this.records[k] = { hit: true };
@@ -7780,7 +7760,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       r.index = index;
       r.generation = generation;
       r.colliderId = colliderId;
-      r.targetId = targetId;
+      r.targetId = targetId2;
       r.x = x;
       r.y = y;
       r.time = time;
@@ -7989,7 +7969,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
         }),
         // 某个角色现在在哪（舞台坐标）；没有这个角色给 null
         target: scriptFunction((name) => {
-          const at2 = manager.controller.worldApi?.spritePosition?.(String(name ?? ""));
+          const at2 = manager.controller.worldApi?.spritePosition?.(String(name ?? ""), e.sceneStage);
           return at2 ? scriptReadonly({ x: at2.x, y: at2.y }) : null;
         })
       };
@@ -8253,147 +8233,9 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     }
   };
 
-  // core/src/gl-state.js
-  var SHADOW = Symbol.for("gandi.fx.glShadow.v1");
-  function glShadow(gl) {
-    let entry = gl[SHADOW];
-    if (!entry) {
-      entry = { state: null };
-      Object.defineProperty(gl, SHADOW, { value: entry });
-      const hook = (name, note) => {
-        const original = gl[name];
-        if (typeof original !== "function") return;
-        gl[name] = function(...args) {
-          if (entry.state) note(entry.state, ...args);
-          return original.apply(this, args);
-        };
-      };
-      hook("blendFunc", (s, src, dst) => Object.assign(s, { srcRGB: src, dstRGB: dst, srcAlpha: src, dstAlpha: dst }));
-      hook("blendFuncSeparate", (s, srcRGB, dstRGB, srcAlpha, dstAlpha) => Object.assign(s, { srcRGB, dstRGB, srcAlpha, dstAlpha }));
-      hook("blendEquation", (s, eq) => Object.assign(s, { eqRGB: eq, eqAlpha: eq }));
-      hook("blendEquationSeparate", (s, eqRGB, eqAlpha) => Object.assign(s, { eqRGB, eqAlpha }));
-      hook("colorMask", (s, r, g2, b, a) => {
-        s.mask = [r, g2, b, a];
-      });
-      hook("clearColor", (s, r, g2, b, a) => {
-        s.clear = [r, g2, b, a];
-      });
-      gl.canvas?.addEventListener?.("webglcontextlost", () => {
-        entry.state = null;
-      });
-    }
-    if (!entry.state) {
-      const get2 = (p) => gl.getParameter(p);
-      entry.state = {
-        srcRGB: get2(gl.BLEND_SRC_RGB),
-        dstRGB: get2(gl.BLEND_DST_RGB),
-        srcAlpha: get2(gl.BLEND_SRC_ALPHA),
-        dstAlpha: get2(gl.BLEND_DST_ALPHA),
-        eqRGB: get2(gl.BLEND_EQUATION_RGB),
-        eqAlpha: get2(gl.BLEND_EQUATION_ALPHA),
-        mask: get2(gl.COLOR_WRITEMASK),
-        clear: get2(gl.COLOR_CLEAR_VALUE)
-      };
-    }
-    return entry.state;
-  }
-  var FLOAT_CACHE = Symbol.for("gandi.fx.framebufferFloat.v1");
-  function withGLState(gl, callback, scope) {
-    if (scope?.gl === gl && scope.active && typeof scope.restore === "function") {
-      try {
-        return callback(scope);
-      } finally {
-        scope.restore();
-      }
-    }
-    const get2 = (p) => gl.getParameter(p), active = get2(gl.ACTIVE_TEXTURE), textures = [], samplers = [], shadow = glShadow(gl);
-    for (let i = 0; i < 2; i++) {
-      gl.activeTexture(gl.TEXTURE0 + i);
-      textures.push(get2(gl.TEXTURE_BINDING_2D));
-      samplers.push(gl.bindSampler ? get2(gl.SAMPLER_BINDING) : null);
-    }
-    gl.activeTexture(active);
-    const state2 = {
-      program: get2(gl.CURRENT_PROGRAM),
-      vao: gl.bindVertexArray ? get2(gl.VERTEX_ARRAY_BINDING) : null,
-      buffer: get2(gl.ARRAY_BUFFER_BINDING),
-      unpackPremultiply: get2(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL),
-      unpackFlip: get2(gl.UNPACK_FLIP_Y_WEBGL),
-      srcRGB: shadow.srcRGB,
-      dstRGB: shadow.dstRGB,
-      srcAlpha: shadow.srcAlpha,
-      dstAlpha: shadow.dstAlpha,
-      eqRGB: shadow.eqRGB,
-      eqAlpha: shadow.eqAlpha,
-      mask: shadow.mask,
-      flags: [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.STENCIL_TEST].map((p) => [p, gl.isEnabled(p)])
-    };
-    const restore = () => {
-      gl.useProgram(state2.program);
-      gl.bindVertexArray?.(state2.vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, state2.buffer);
-      gl.blendFuncSeparate(state2.srcRGB, state2.dstRGB, state2.srcAlpha, state2.dstAlpha);
-      gl.blendEquationSeparate(state2.eqRGB, state2.eqAlpha);
-      gl.colorMask(...state2.mask);
-      for (const [flag, enabled] of state2.flags) gl[enabled ? "enable" : "disable"](flag);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, state2.unpackPremultiply);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, state2.unpackFlip);
-      for (let i = 0; i < 2; i++) {
-        gl.activeTexture(gl.TEXTURE0 + i);
-        gl.bindTexture(gl.TEXTURE_2D, textures[i]);
-        gl.bindSampler?.(i, samplers[i]);
-      }
-      gl.activeTexture(active);
-    };
-    const owned = { gl, active: true, restore };
-    try {
-      return callback(owned);
-    } finally {
-      owned.active = false;
-      restore();
-    }
-  }
-  function createProgram(gl, vertex, fragment) {
-    const shaders = [];
-    let program;
-    try {
-      for (const [kind, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
-        const shader = gl.createShader(kind);
-        shaders.push(shader);
-        gl.shaderSource(shader, source);
-        gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
-      }
-      program = gl.createProgram();
-      for (const shader of shaders) gl.attachShader(program, shader);
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-      return program;
-    } catch (error) {
-      if (program) gl.deleteProgram(program);
-      throw error;
-    } finally {
-      for (const shader of shaders) gl.deleteShader(shader);
-    }
-  }
-
   // particles/src/regions.js
   var identity = [1, 0, 0, 1, 0, 0];
-  var affine = (m) => [m[0], m[1], m[4], m[5], m[12], m[13]];
   var multiply = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
-  var inverse = (m) => {
-    const d = m[0] * m[3] - m[1] * m[2];
-    return Number.isFinite(d) && Math.abs(d) > 1e-12 ? [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d] : null;
-  };
-  var costumeModel = (model, liveSkin, costumeSkin) => {
-    if (!model) return null;
-    const world = affine(model);
-    if (liveSkin === costumeSkin) return world;
-    const a = liveSkin?.size, b = costumeSkin?.size, ac = liveSkin?.rotationCenter, bc = costumeSkin?.rotationCenter;
-    if (!a || !b || !ac || !bc || !(a[0] > 0 && a[1] > 0 && b[0] > 0 && b[1] > 0)) return null;
-    const x = (bc[0] - b[0] / 2 - (ac[0] - a[0] / 2)) / a[0], y = -(bc[1] - b[1] / 2 - (ac[1] - a[1] / 2)) / a[1];
-    return multiply(world, [b[0] / a[0], 0, 0, b[1] / a[1], x, y]);
-  };
   var sampleRegion = (region, x, y) => {
     if (!region) return true;
     if (!region.ready) return false;
@@ -8406,10 +8248,6 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     constructor(controller) {
       this.controller = controller;
       this.runtime = controller.runtime;
-      this.sources = /* @__PURE__ */ new Map();
-      this.serial = 0;
-      this.builds = 0;
-      this.uploads = 0;
     }
     /*
      * 一帧里会被问好几次（更新位姿、画、光照采样……），角色的位置在这一帧里不会再变，
@@ -8440,45 +8278,12 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
           config.isClone = isClone;
           if (referenceChanged) this.controller.save(e);
           region.target = target;
-          const renderer = this.runtime.renderer, drawable = renderer?._allDrawables?.[target.drawableID];
-          const costume = target.getCostumes?.()?.[target.currentCostume];
-          const skin = costume?.skinId === void 0 ? drawable?.skin : renderer?._allSkins?.[costume.skinId];
-          const model = drawable?.getUniforms?.().u_modelMatrix;
-          if (skin && model) {
-            const token = costume?.assetId || costume?.asset?.assetId || skin.id;
-            let source = this.sources.get(skin);
-            const now = performance.now(), throttled = source && source.token === token && source.dirty && now - (source.builtAt || 0) < 100;
-            if (!source || source.token !== token || source.dirty && !throttled) {
-              skin.updateSilhouette?.([100, 100]);
-              const silhouette = skin._silhouette, data2 = silhouette?._colorData;
-              if (data2 && silhouette._width && silhouette._height) {
-                const scale = Math.min(1, 512 / Math.max(silhouette._width, silhouette._height)), width = Math.max(1, Math.ceil(silhouette._width * scale)), height = Math.max(1, Math.ceil(silhouette._height * scale));
-                const pixels = new Uint8Array(width * height * 4);
-                for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) pixels[(y * width + x) * 4 + 3] = data2[(Math.min(silhouette._height - 1, Math.floor((y + 0.5) / height * silhouette._height)) * silhouette._width + Math.min(silhouette._width - 1, Math.floor((x + 0.5) / width * silhouette._width))) * 4 + 3];
-                this.release(source);
-                source = { id: ++this.serial, token, pixels, width, height, texture: null, skin, builtAt: now };
-                const current2 = source;
-                source.onAltered = () => {
-                  current2.dirty = true;
-                  this.runtime.requestRedraw?.();
-                };
-                skin.on?.("WasAltered", source.onAltered);
-                this.sources.set(skin, source);
-                this.builds++;
-              }
-            }
-            let world = costumeModel(model, drawable.skin, skin);
-            if (world && drawable.customizedProjection) {
-              const inv2 = inverse(affine(renderer._projection));
-              world = inv2 ? multiply(multiply(inv2, affine(drawable.customizedProjection)), world) : null;
-            }
-            const inv = world && inverse(world);
-            if (source && inv) {
-              region.source = source;
-              region.matrix = multiply([-1, 0, 0, 1, 0.5, 0.5], inv);
-              region.ready = true;
-              region.status = "ready";
-            } else region.status = source ? "transform" : "loading";
+          const live = this.runtime.renderer?.regionOf?.(target.drawableID);
+          if (live) {
+            region.source = live;
+            region.matrix = live.matrix;
+            region.ready = true;
+            region.status = "ready";
           } else region.status = "loading";
         }
         region.signature = [region.status, region.source?.id, ...region.matrix, region.threshold, config.spawn, config.render].join(":");
@@ -8503,55 +8308,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       const m = usesScreenCoordinates(e) ? screenWorldMatrix(this.runtime.renderer) : identity;
       return m ? { ...region, matrix: multiply(region.matrix, m) } : { ready: false };
     }
-    texture(region) {
-      const source = region?.source, gl = this.runtime.renderer?._gl;
-      if (!source || !gl || gl.isContextLost()) return null;
-      if (source.texture && gl.isTexture(source.texture)) return source.texture;
-      withGLState(gl, () => {
-        gl.activeTexture(gl.TEXTURE0);
-        source.texture = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, source.texture);
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, source.width, source.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, source.pixels);
-        this.uploads++;
-      });
-      return source.texture;
-    }
-    release(source) {
-      if (source?.texture) this.runtime.renderer?._gl?.deleteTexture(source.texture);
-      if (source?.onAltered) source.skin?.removeListener?.("WasAltered", source.onAltered);
-    }
-    prune() {
-      const used = new Set([...this.controller.emitters.values()].map((e) => e.region?.source));
-      for (const [skin, source] of this.sources) if (!used.has(source)) {
-        this.release(source);
-        this.sources.delete(skin);
-      }
-    }
-    clear() {
-      for (const source of this.sources.values()) this.release(source);
-      this.sources.clear();
-    }
-    inspect() {
-      return { sources: this.sources.size, cacheBuilds: this.builds, uploads: this.uploads, cpuBytes: [...this.sources.values()].reduce((n, s) => n + s.pixels.byteLength, 0) };
-    }
   };
-  function withRegionUnit(gl, callback) {
-    gl.activeTexture(gl.TEXTURE2);
-    const texture = gl.getParameter(gl.TEXTURE_BINDING_2D), sampler = gl.getParameter(gl.SAMPLER_BINDING);
-    try {
-      return callback();
-    } finally {
-      gl.activeTexture(gl.TEXTURE2);
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.bindSampler(2, sampler);
-    }
-  }
 
   // core/src/clone-reference.js
   var KEY = Symbol.for("gandi.fx.clone-references.v1");
@@ -8674,7 +8431,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     }
     const local = c.space === "local", pose2 = sim.pose;
     const a = (pose2.angle || 0) * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
-    const anchor = (x, y) => local ? [x, y] : [pose2.x + x * cs + y * sn, pose2.y - x * sn + y * cs];
+    const anchor2 = (x, y) => local ? [x, y] : [pose2.x + x * cs + y * sn, pose2.y - x * sn + y * cs];
     const fromWorld = (x, y) => {
       if (!local) {
         return [x, y];
@@ -8684,9 +8441,9 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     };
     const out = [];
     for (const f of list) {
-      let center = anchor(f.x, f.y);
+      let center = anchor2(f.x, f.y);
       if (f.type === "attract" && f.target !== "point") {
-        const at2 = f.target === "mouse" ? world?.mouse?.() : world?.spritePosition?.(f.sprite);
+        const at2 = f.target === "mouse" ? world?.mouse?.() : world?.spritePosition?.(f.sprite, sim.sceneStage);
         if (!at2) {
           continue;
         }
@@ -9867,9 +9624,9 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
             const first = c.trail.spacing - this.trailDistance;
             let generated = 0;
             for (let d = first; d <= distance && generated < 1024; d += c.trail.spacing, generated++) {
-              const t = d / distance, point = { x: old.x + (pose2.x - old.x) * t, y: old.y + (pose2.y - old.y) * t, angle: pose2.angle, time: this.time };
-              if (c.trail.mode === "particles" && this.emitting) births += this.spawn(1, Math.max(0, available - births), point);
-              else if (c.trail.mode === "ribbon" && this.emitting) this.trailPoints.push(point);
+              const t = d / distance, point2 = { x: old.x + (pose2.x - old.x) * t, y: old.y + (pose2.y - old.y) * t, angle: pose2.angle, time: this.time };
+              if (c.trail.mode === "particles" && this.emitting) births += this.spawn(1, Math.max(0, available - births), point2);
+              else if (c.trail.mode === "ribbon" && this.emitting) this.trailPoints.push(point2);
             }
             this.trailDistance = (this.trailDistance + distance) % c.trail.spacing;
           }
@@ -9988,7 +9745,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     }
     samples(maximum, sourceColor = null) {
       const p = this.pool, c = this.config.lighting;
-      const groups = Array.from({ length: Math.min(maximum, c.samples) }, (_, index) => ({ index, x: 0, y: 0, r: 0, g: 0, b: 0, weight: 0 })), point = [0, 0];
+      const groups = Array.from({ length: Math.min(maximum, c.samples) }, (_, index) => ({ index, x: 0, y: 0, r: 0, g: 0, b: 0, weight: 0 })), point2 = [0, 0];
       if (!groups.length) return [];
       const accumulate = (x, y, o, area, frame, index) => {
         if (this.config.region?.render) {
@@ -10015,8 +9772,8 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       const look2 = this.config.appearance, clock = sourceColor && !(look2.sources.length > 1 && !sequenceOf(look2)) ? frameClock({ ...look2, frameBlend: false }) : null;
       for (let n = 0; n < p.count; n++) {
         const i = p.alive[n], o = Math.min(255, Math.floor(p.age[i] / p.life[i] * 255)) * 8;
-        this.worldPosition(i, point);
-        accumulate(point[0], point[1], o, p.size[i] * p.size[i] * this.lut[o] * this.lut[o], clock ? clock(p.age[i], p.life[i], p.frame[i]) : p.frame[i], i);
+        this.worldPosition(i, point2);
+        accumulate(point2[0], point2[1], o, p.size[i] * p.size[i] * this.lut[o] * this.lut[o], clock ? clock(p.age[i], p.life[i], p.frame[i]) : p.frame[i], i);
       }
       if (this.config.trail.mode === "ribbon") for (let i = 1; i < this.trailPoints.length; i++) {
         const a = this.trailPoints[i - 1], b = this.trailPoints[i];
@@ -10293,7 +10050,6 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       e.script.pending.clear();
     }
     e.revision++;
-    c.regions.prune();
     c.changed();
     c.requestDraw();
     return { emitter: e, handles: mapping };
@@ -10444,7 +10200,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
   var createClock = (runtime) => {
     const times = /* @__PURE__ */ new WeakMap();
     const bare = { t: 0, dt: 0, at: 0 };
-    let last = 0;
+    let last = null;
     let step = 0;
     const entry = (stage) => {
       if (!stage) {
@@ -10458,8 +10214,12 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       return e;
     };
     const advance2 = (e, d) => {
-      e.dt = d;
-      e.t += d;
+      e.realDt = d;
+      e.real = (e.real || 0) + d;
+      const held = Math.min(d, e.hold || 0);
+      e.hold = Math.max(0, (e.hold || 0) - held);
+      e.dt = Math.min(MAX_STEP, d - held) * (e.rate === void 0 ? 1 : e.rate);
+      e.t += e.dt;
       e.at = step;
     };
     const deltaOf = (e) => e.at === step ? e.dt : 0;
@@ -10467,7 +10227,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     const stageOf = (target) => (target && runtime.getStageForTarget?.(target)) ?? runtime.getTargetForStage?.() ?? null;
     const tick = () => {
       const now = performance.now();
-      const dt = last ? Math.min((now - last) / 1e3, MAX_STEP) : 0;
+      const dt = last === null ? 0 : Math.max(0, (now - last) / 1e3);
       last = now;
       step++;
       advance2(bare, dt);
@@ -10499,8 +10259,64 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
         }
       }
     };
+    const shake = () => {
+      const renderer = runtime.renderer;
+      if (!renderer || !renderer.updateWorldShake) return;
+      const e = entry(foreground());
+      const t = (e.real || 0) - e.start;
+      if (t >= 0 && t < e.duration) {
+        const a = e.amplitude * Math.pow(1 - t / e.duration, 2);
+        renderer.updateWorldShake(a * Math.cos(t * 79), a * Math.sin(t * 103));
+      } else if (renderer._worldShake) {
+        renderer.updateWorldShake(0, 0);
+      }
+    };
+    const controls = /* @__PURE__ */ new Set();
+    const control = (stage) => {
+      const e = entry(stage || foreground());
+      controls.add(e);
+      return e;
+    };
+    const reset2 = () => {
+      for (const e of controls) {
+        e.hold = 0;
+        e.rate = 1;
+        e.duration = 0;
+      }
+      controls.clear();
+      shake();
+    };
+    const pause = () => {
+      last = null;
+    };
     runtime.on("BEFORE_EXECUTE", tick);
+    runtime.on("AFTER_EXECUTE", shake);
+    runtime.on("PROJECT_STOP_ALL", reset2);
+    runtime.on("PROJECT_RUN_PAUSE", pause);
     const clock = {
+      realNow: (stage) => entry(stage || foreground()).real || 0,
+      realDelta: (stage) => {
+        const e = entry(stage || foreground());
+        return e.at === step ? e.realDt || 0 : 0;
+      },
+      rate: (stage) => {
+        const e = entry(stage || foreground());
+        return e.rate === void 0 ? 1 : e.rate;
+      },
+      remaining: (stage) => entry(stage || foreground()).hold || 0,
+      setRate: (stage, rate) => {
+        control(stage).rate = Math.max(0, Math.min(4, Number.isFinite(rate) ? rate : 1));
+      },
+      freeze: (stage, seconds) => {
+        const e = control(stage);
+        e.hold = seconds > 0 ? Math.max(e.hold || 0, Math.min(60, seconds)) : 0;
+      },
+      shake: (stage, amplitude, seconds) => {
+        const e = control(stage);
+        e.start = e.real || 0;
+        e.amplitude = Math.min(1e3, Math.max(0, Number(amplitude) || 0));
+        e.duration = Math.min(60, Math.max(0, Number(seconds) || 0));
+      },
       /** 这个场景的引擎时间（秒）。不给舞台就是前台的。 */
       now: (stage) => entry(stage ?? foreground()).t,
       /** 这个场景这一步走了多少秒（暂停时是 0）。 */
@@ -10515,6 +10331,10 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       /** 整个 runtime 不要了才调：别家也在读同一个，扩展自己卸载时不要调。 */
       dispose() {
         runtime.off("BEFORE_EXECUTE", tick);
+        runtime.off("AFTER_EXECUTE", shake);
+        runtime.off("PROJECT_STOP_ALL", reset2);
+        runtime.off("PROJECT_RUN_PAUSE", pause);
+        reset2();
         if (runtime[KEY2] === clock) {
           delete runtime[KEY2];
         }
@@ -10531,201 +10351,44 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     return clock;
   }
 
-  // core/src/context-state.js
-  var KEY3 = Symbol.for("gandi.fx.context.v1");
-  var writable = (object, key) => {
-    for (let at2 = object; at2; at2 = Object.getPrototypeOf(at2)) {
-      const d = Object.getOwnPropertyDescriptor(at2, key);
-      if (d) return "value" in d ? d.writable !== false : Boolean(d.set);
-    }
-    return Object.isExtensible(object);
+  // core/src/targets.js
+  var explicitTarget = (runtime, value) => (runtime.gandiTargetKind?.(value) ?? "auto") !== "auto";
+  var literalResource = (value) => typeof value === "string" && value.startsWith("resource:");
+  var resourceValue = (runtime, name) => explicitTarget(runtime, name) || literalResource(name) ? "resource:" + name : name;
+  var resourceName = (value) => literalResource(value) ? value.slice("resource:".length) : value;
+  var targetId = (runtime, target) => !target || target.isStage ? "" : runtime.gandiTargetId?.(target) ?? String(target.id ?? "");
+  var singleTarget = (runtime, value, self) => {
+    if (value == null || value === "") return null;
+    if (runtime.resolveGandiTarget) return runtime.resolveGandiTarget(value, self);
+    return runtime.getSpriteTargetByName?.(String(value)) ?? null;
   };
-  function hostContextProblem(renderer, runtimes = []) {
-    const gl = renderer._gl;
-    if (gl.isContextLost?.()) return "context-lost";
-    for (const a of Object.values(renderer._bufferInfo?.attribs || {})) if (a.buffer && gl.isBuffer && !gl.isBuffer(a.buffer)) return "host-geometry";
-    for (const cache3 of Object.values(renderer._shaderManager?._shaderCache || {})) for (const shader of cache3 || []) if (shader?.program && gl.isProgram && !gl.isProgram(shader.program)) return "host-shader";
-    for (const key of ["fbo", "_pickBufferInfo", "_queryBufferInfo"]) {
-      const fb = renderer[key]?.framebuffer;
-      if (fb && gl.isFramebuffer && !gl.isFramebuffer(fb)) return "host-framebuffer";
+  var selectedTargets = (runtime, value, self) => {
+    if (value == null || value === "") return [];
+    if (runtime.resolveGandiTargets) return runtime.resolveGandiTargets(value, self);
+    const target = singleTarget(runtime, value, self);
+    return target ? [target] : [];
+  };
+  function markActorBlocks(blocks, byOwner) {
+    for (const block of blocks) {
+      if (!block.opcode || block.blockType === "hat" || block.arguments?.TARGET) continue;
+      if (block.filter?.includes("sprite") || byOwner(block)) block.targetable = true;
     }
-    for (const effect of renderer._gandiShaderManager?.effectors?.values() || []) {
-      const p = effect._program?.program;
-      if (p && gl.isProgram && !gl.isProgram(p)) return "host-postprocessing";
-    }
-    for (const runtime of runtimes) for (const target of runtime.targets || []) for (const costume of target.getCostumes?.() || []) {
-      const skin = renderer._allSkins?.[costume.skinId];
-      if (!skin) continue;
-      if (skin._texture && gl.isTexture && !gl.isTexture(skin._texture)) return "host-costume";
-      for (const texture of skin._scaledMIPs || []) if (texture && gl.isTexture && !gl.isTexture(texture)) return "host-costume";
-    }
-    return "";
   }
-  function getContextState(renderer) {
-    const gl = renderer?._gl, canvas = gl?.canvas;
-    if (!canvas?.addEventListener) return null;
-    if (renderer[KEY3]) return renderer[KEY3];
-    const owners = /* @__PURE__ */ new Set(), rebuilt = /* @__PURE__ */ new Set();
-    let timer = null, notice = null, listening = false, generation = 0;
-    const state2 = {
-      version: 1,
-      phase: "ready",
-      reason: "",
-      losses: 0,
-      drawGuard: false,
-      samplingGuard: false,
-      get blocked() {
-        return owners.size > 0 && this.phase !== "ready" && this.phase !== "rebuilding";
-      },
-      get canUpload() {
-        return !gl.isContextLost?.() && (!owners.size || this.phase === "ready" || this.phase === "rebuilding");
-      },
-      inspect() {
-        return { phase: this.phase, reason: this.reason, losses: this.losses, blocked: this.blocked, drawGuard: this.drawGuard, samplingGuard: this.samplingGuard };
-      },
-      retry() {
-        if (!owners.size || this.phase === "ready" || gl.isContextLost?.()) return;
-        clearTimeout(timer);
-        this.phase = "waiting-host";
-        publish();
-        probe(++generation, Date.now() + 2e3);
-      },
-      subscribe(owner) {
-        const reattached = !listening;
-        owners.add(owner);
-        if (!listening) {
-          canvas.addEventListener("webglcontextlost", lost);
-          canvas.addEventListener("webglcontextrestored", restored);
-          listening = true;
-        }
-        installGuard("draw", "drawGuard");
-        installGuard("_drawThese", "samplingGuard");
-        if (gl.isContextLost?.()) {
-          this.phase = "lost";
-          call(owner, "lost");
-          publish();
-        } else if (this.phase === "needs-refresh" || reattached && this.phase !== "ready") this.retry();
-        else if (this.phase !== "ready") call(owner, "changed");
-        return () => {
-          owners.delete(owner);
-          rebuilt.delete(owner);
-          if (!owners.size) {
-            generation++;
-            clearTimeout(timer);
-            timer = null;
-            canvas.removeEventListener("webglcontextlost", lost);
-            canvas.removeEventListener("webglcontextrestored", restored);
-            listening = false;
-            notice?.remove();
-            notice = null;
-          }
-        };
-      }
-    };
-    const installGuard = (method, field) => {
-      if (state2[field] || typeof renderer[method] !== "function" || !writable(renderer, method)) return;
-      const original = renderer[method];
-      renderer[method] = function(...args) {
-        if (state2.blocked) return;
-        return original.apply(this, args);
-      };
-      state2[field] = true;
-      if (method === "_drawThese") {
-        state2.samplingOriginal = original;
-        state2.samplingWrapper = renderer[method];
-      }
-    };
-    const call = (owner, method) => {
-      try {
-        owner[method]?.(state2);
-      } catch (error) {
-        state2.reason = String(error?.message || error).slice(0, 500);
-        return false;
-      }
-      return true;
-    };
-    const publish = () => {
-      for (const owner of owners) call(owner, "changed");
-      if (typeof document === "undefined") return;
-      if (state2.phase === "ready" || !owners.size) {
-        notice?.remove();
-        notice = null;
-        return;
-      }
-      const rect = canvas.getBoundingClientRect?.();
-      if (!rect?.width || !rect.height) return;
-      if (!notice) {
-        notice = document.createElement("div");
-        notice.dataset.gandiFxContext = "";
-        notice.setAttribute("role", "status");
-        Object.assign(notice.style, { position: "fixed", zIndex: "2147483100", background: "#1b1e24", color: "#e6e8ee", border: "1px solid #f0a43c", borderRadius: "6px", padding: "8px", font: '12px "Microsoft YaHei",sans-serif', boxSizing: "border-box" });
-        document.body.append(notice);
-      }
-      notice.style.left = `${Math.max(0, rect.left + 8)}px`;
-      notice.style.top = `${Math.max(0, rect.top + 8)}px`;
-      notice.style.maxWidth = `${Math.max(160, Math.min(420, rect.width - 16))}px`;
-      notice.textContent = state2.phase === "lost" ? "GPU \u8FDE\u63A5\u5DF2\u4E2D\u65AD\uFF0C\u6B63\u5728\u7B49\u5F85\u6062\u590D\u3002" : state2.phase === "waiting-host" || state2.phase === "rebuilding" ? "\u6B63\u5728\u7B49\u5F85\u821E\u53F0\u8D44\u6E90\u6062\u590D\u3002" : "\u821E\u53F0\u8D44\u6E90\u672A\u80FD\u6062\u590D\u3002\u8BF7\u5148\u4FDD\u5B58\u4F5C\u54C1\uFF0C\u518D\u5237\u65B0\u9875\u9762\u3002";
-      if (state2.phase === "needs-refresh") {
-        const retry = document.createElement("button");
-        retry.textContent = "\u91CD\u8BD5\u6062\u590D";
-        Object.assign(retry.style, { marginLeft: "8px", padding: "4px 8px", background: "#303640", color: "inherit", border: "1px solid #596173", borderRadius: "4px", cursor: "pointer", font: "inherit" });
-        retry.onclick = () => state2.retry();
-        notice.append(retry);
-      }
-    };
-    const lost = (event) => {
-      event.preventDefault();
-      generation++;
-      clearTimeout(timer);
-      timer = null;
-      rebuilt.clear();
-      state2.losses++;
-      state2.phase = "lost";
-      state2.reason = "context-lost";
-      for (const owner of [...owners]) if (owners.has(owner)) call(owner, "lost");
-      publish();
-    };
-    const probe = (token, deadline) => {
-      if (token !== generation || !owners.size) return;
-      try {
-        state2.reason = hostContextProblem(renderer, new Set([...owners].map((owner) => owner.runtime).filter(Boolean)));
-      } catch {
-        state2.reason = "host-inspection-unavailable";
-      }
-      if (state2.reason) {
-        if (Date.now() < deadline) {
-          timer = setTimeout(() => probe(token, deadline), 50);
-          return;
-        }
-        state2.phase = "needs-refresh";
-        publish();
-        return;
-      }
-      state2.phase = "rebuilding";
-      let ok = true;
-      for (const owner of [...owners].sort((a, b) => (a.priority || 0) - (b.priority || 0))) if (owners.has(owner) && !rebuilt.has(owner)) {
-        if (call(owner, "restored")) rebuilt.add(owner);
-        else ok = false;
-      }
-      state2.phase = ok ? "ready" : "needs-refresh";
-      if (ok) state2.reason = "";
-      publish();
-      renderer.dirty = true;
-    };
-    const restored = () => {
-      state2.phase = "waiting-host";
-      state2.reason = "";
-      publish();
-      const token = ++generation;
-      timer = setTimeout(() => probe(token, Date.now() + 2e3), 0);
-    };
-    Object.defineProperty(renderer, KEY3, { value: state2 });
-    return state2;
-  }
-  function watchContext(runtime, owner) {
-    const state2 = getContextState(runtime?.renderer);
-    return { state: state2, release: state2?.subscribe({ ...owner, runtime }) || (() => {
-    }) };
+  var reservedNames = /* @__PURE__ */ new Set(["_all_", "_any_", "_myself_", "_original_", "_mouse_", "_world_", "\u4E16\u754C", "\u4EFB\u610F\u7269\u4F53", "\u4EFB\u610F\u6DB2\u4F53"]);
+  function appendSprites(runtime, list, label, include) {
+    const values = new Set(list.map((item) => item.value));
+    const targets = runtime.scenes?.editingPanelTargets?.() ?? runtime.targets ?? [];
+    for (const target of targets) {
+      if (target.isStage || target.isOriginal === false) continue;
+      const name = target.getName?.() ?? target.sprite?.name;
+      if (!name) continue;
+      const escape = runtime.gandiTargetKind && (label || reservedNames.has(name) || explicitTarget(runtime, name));
+      const value = escape ? "name:" + name : name;
+      if (values.has(value) || include && !include(target)) continue;
+      list.push({ text: label ? label + " \xB7 " + name : name, value });
+      values.add(value);
+    }
+    return list;
   }
 
   // core/src/costume-sources.js
@@ -10758,9 +10421,8 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
   function getImageResources(runtime) {
     const registry = getRegistry(runtime);
     if (registry.imageResources?.version >= 4) return registry.imageResources;
-    const renderer = runtime.renderer, entries = /* @__PURE__ */ new Map(), identities = /* @__PURE__ */ new WeakMap(), graphics = getContextState(renderer);
-    let serial = 0, binding = null;
-    let maximumTextureSize = renderer._gl.getParameter?.(renderer._gl.MAX_TEXTURE_SIZE) || 4096;
+    const renderer = runtime.renderer, entries = /* @__PURE__ */ new Map(), identities = /* @__PURE__ */ new WeakMap();
+    let serial = 0;
     const identity2 = (value) => {
       if (!value || typeof value !== "object") return String(value);
       if (!identities.has(value)) identities.set(value, ++serial);
@@ -10780,32 +10442,9 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       return { key: `file:${file.id}:${identity2(asset.data)}`, revoke: true, url: () => URL.createObjectURL(new Blob([asset.data], { type: mime })) };
     };
     const upload = (resource) => {
-      if (graphics && !graphics.canUpload) return false;
-      return withGLState(renderer._gl, () => {
-        const gl = renderer._gl, unpack = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL), flip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
-        try {
-          gl.activeTexture(gl.TEXTURE0);
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-          const existing = renderer._allSkins[resource.skinId];
-          if (existing) {
-            if (!gl.isTexture(existing._texture)) existing._texture = null;
-            renderer.updateBitmapSkin(resource.skinId, resource.pixels, 1);
-          } else resource.skinId = renderer.createBitmapSkin(resource.pixels, 1);
-          gl.bindTexture(gl.TEXTURE_2D, renderer._allSkins[resource.skinId].getTexture([100, 100]));
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          return true;
-        } finally {
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, unpack);
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip);
-        }
-      });
-    };
-    const restore = () => {
-      maximumTextureSize = renderer._gl.getParameter(renderer._gl.MAX_TEXTURE_SIZE) || maximumTextureSize;
-      for (const resource of entries.values()) if (resource.pixels && resource.refs) resource.ready = upload(resource);
-      runtime.requestRedraw?.();
-      renderer.dirty = true;
+      if (renderer._allSkins[resource.skinId]) renderer.updateBitmapSkin(resource.skinId, resource.pixels, 1);
+      else resource.skinId = renderer.createBitmapSkin(resource.pixels, 1);
+      return true;
     };
     const manager = {
       version: 4,
@@ -10822,9 +10461,6 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
       acquire(source, target) {
         const descriptor = describe(source, target);
         let resource = entries.get(descriptor.key);
-        if (!binding) binding = watchContext(runtime, { priority: 10, lost: () => {
-          for (const resource2 of entries.values()) resource2.ready = false;
-        }, restored: restore });
         if (resource) {
           resource.refs++;
           return resource;
@@ -10857,7 +10493,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
           image.onload = () => {
             try {
               if (!resource.refs) return fail("\u56FE\u7247\u8D44\u6E90\u5DF2\u91CA\u653E");
-              const limit = Math.min(4096, maximumTextureSize), scale = Math.min(1, limit / Math.max(image.naturalWidth, image.naturalHeight));
+              const scale = Math.min(1, 4096 / Math.max(image.naturalWidth, image.naturalHeight));
               resource.width = Math.max(1, Math.round(image.naturalWidth * scale));
               resource.height = Math.max(1, Math.round(image.naturalHeight * scale));
               const limits = registry.getProviders("particles").map((p) => p.state?.quality?.textureMiB ?? 256), maximumMiB = limits.length ? Math.min(...limits) : 256;
@@ -10898,13 +10534,6 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
           resource.ready = false;
           resource.pixels = null;
         }
-        if (!entries.size && binding) {
-          binding.release();
-          binding = null;
-        }
-      },
-      texture(resource) {
-        return resource?.ready ? renderer._allSkins[resource.skinId]?.getTexture([100, 100]) || null : null;
       },
       inspect() {
         return [...entries.values()].map(({ id, refs, ready, error, width, height, skinId, pixels }) => ({ id, refs, ready, error, width, height, gpuBytes: skinId !== null ? width * height * 4 : 0, pixelBytes: pixels?.data?.byteLength || 0 }));
@@ -10912,317 +10541,6 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     };
     registry.imageResources = manager;
     return manager;
-  }
-
-  // core/src/gpu-timer.js
-  var GpuTimer = class {
-    constructor(gl) {
-      this.gl = gl;
-      this.ext = gl.getExtension?.("EXT_disjoint_timer_query_webgl2");
-      this.pending = [];
-      this.frame = null;
-      this.serial = 0;
-      this.last = null;
-      this.disjoint = 0;
-      this.lost = false;
-    }
-    beginFrame(enabled) {
-      if (this.frame) {
-        this.frame.closed = true;
-        this.frame.skipped++;
-      }
-      this.poll();
-      this.serial++;
-      this.frame = null;
-      if (enabled && this.ext && !this.lost && this.serial % 10 === 1) this.frame = { id: this.serial, pending: 0, calls: 0, skipped: 0, ms: 0, closed: false };
-    }
-    measure(callback) {
-      const frame = this.frame, gl = this.gl, ext = this.ext;
-      if (!frame || this.pending.length >= 256 || gl.getQuery(ext.TIME_ELAPSED_EXT, gl.CURRENT_QUERY)) {
-        if (frame) frame.skipped++;
-        return callback();
-      }
-      const query = gl.createQuery();
-      if (!query) {
-        frame.skipped++;
-        return callback();
-      }
-      frame.calls++;
-      frame.pending++;
-      gl.beginQuery(ext.TIME_ELAPSED_EXT, query);
-      try {
-        return callback();
-      } finally {
-        gl.endQuery(ext.TIME_ELAPSED_EXT);
-        this.pending.push({ query, frame });
-      }
-    }
-    endFrame() {
-      if (this.frame) {
-        this.frame.closed = true;
-        if (!this.frame.pending) this.last = { ...this.frame, complete: !this.frame.skipped };
-      }
-      this.frame = null;
-    }
-    poll() {
-      if (!this.ext || this.lost || !this.pending.length) return;
-      const gl = this.gl;
-      if (gl.getParameter(this.ext.GPU_DISJOINT_EXT)) {
-        for (const entry of this.pending) gl.deleteQuery(entry.query);
-        this.pending = [];
-        this.last = null;
-        this.disjoint++;
-        return;
-      }
-      while (this.pending.length) {
-        const { query, frame } = this.pending[0];
-        if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
-        frame.ms += gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
-        frame.pending--;
-        gl.deleteQuery(query);
-        this.pending.shift();
-        if (frame.closed && !frame.pending && (!this.last || frame.id >= this.last.id)) this.last = { ...frame, complete: !frame.skipped };
-      }
-    }
-    inspect() {
-      this.poll();
-      return { supported: Boolean(this.ext), milliseconds: this.last?.ms ?? null, complete: this.last?.complete ?? false, calls: this.last?.calls || 0, skipped: this.last?.skipped || 0, pending: this.pending.length, disjoint: this.disjoint };
-    }
-    contextLost() {
-      this.lost = true;
-      this.pending = [];
-      this.last = null;
-      this.frame = null;
-    }
-    contextRestored() {
-      this.lost = false;
-      this.ext = this.gl.getExtension("EXT_disjoint_timer_query_webgl2");
-    }
-    dispose() {
-      if (!this.lost) for (const { query } of this.pending) this.gl.deleteQuery(query);
-      this.pending = [];
-      this.frame = null;
-    }
-  };
-
-  // core/src/draw-bridge.js
-  var BRIDGE = Symbol.for("gandi.fx.draw.v1");
-  var replaceable = (object, key) => {
-    for (let at2 = object; at2; at2 = Object.getPrototypeOf(at2)) {
-      const d = Object.getOwnPropertyDescriptor(at2, key);
-      if (d) return "value" in d ? d.writable !== false : Boolean(d.set);
-    }
-    return Object.isExtensible(object);
-  };
-  var addNativeDraw = (bridge, renderer) => {
-    bridge.interceptSupported ??= true;
-    bridge.drawOriginal ||= (ids, mode, projection, opts) => {
-      const saved = [];
-      for (const id of ids) {
-        const draw = bridge.entries.get(id);
-        if (draw) {
-          saved.push([id, draw]);
-          bridge.entries.delete(id);
-        }
-      }
-      try {
-        return renderer._drawThese(ids, mode, projection, opts);
-      } finally {
-        for (const [id, draw] of saved) if (!bridge.entries.has(id)) bridge.entries.set(id, draw);
-      }
-    };
-    return bridge;
-  };
-  function getDrawBridge(renderer) {
-    if (renderer[BRIDGE]) return addNativeDraw(renderer[BRIDGE], renderer);
-    const entries = /* @__PURE__ */ new Map(), beforeDraw = /* @__PURE__ */ new Set(), afterDraw = /* @__PURE__ */ new Map(), layouts = /* @__PURE__ */ new Set();
-    const original = renderer._drawThese, originalDraw = renderer.draw;
-    if (typeof originalDraw !== "function" || !replaceable(renderer, "draw")) throw new Error("\u5BBF\u4E3B\u672A\u63D0\u4F9B\u53EF\u7528\u7684\u7ED8\u5236\u8C03\u5EA6\u5165\u53E3");
-    const bridge = {
-      entries,
-      depth: 0,
-      beforeDraw,
-      layoutSupported: false,
-      interceptSupported: typeof original === "function" && replaceable(renderer, "_drawThese"),
-      register(id, draw) {
-        entries.set(id, draw);
-        return () => {
-          if (entries.get(id) === draw) entries.delete(id);
-        };
-      },
-      before(callback) {
-        beforeDraw.add(callback);
-        return () => beforeDraw.delete(callback);
-      },
-      after(callback, priority = 0) {
-        afterDraw.set(callback, priority);
-        return () => afterDraw.delete(callback);
-      },
-      layout(callback) {
-        layouts.add(callback);
-        return () => layouts.delete(callback);
-      }
-    };
-    let afterOrder = null;
-    const after = bridge.after;
-    bridge.after = (callback, priority = 0) => {
-      afterOrder = null;
-      const off = after(callback, priority);
-      return () => {
-        afterOrder = null;
-        return off();
-      };
-    };
-    const afterList = () => afterOrder || (afterOrder = [...afterDraw].sort((a, b) => a[1] - b[1]).map(([callback]) => callback));
-    renderer.draw = function(...args) {
-      for (const callback of beforeDraw) callback();
-      bridge.depth++;
-      const redraw = this.dirty || this.peDirty || this.layerManager?.needResort;
-      try {
-        const result = originalDraw.apply(this, args);
-        if (redraw && afterDraw.size) {
-          const list = afterList();
-          for (let i = 0; i < list.length; i++) list[i]();
-        }
-        return result;
-      } finally {
-        bridge.depth--;
-      }
-    };
-    const manager = renderer.layerManager;
-    if (manager && typeof manager.getSortedDrawListAndUpdateSeparators === "function" && typeof manager.refreshShaderSeparators === "function" && replaceable(manager, "getSortedDrawListAndUpdateSeparators") && replaceable(manager, "refreshShaderSeparators")) {
-      bridge.layoutSupported = true;
-      const sorted = manager.getSortedDrawListAndUpdateSeparators, refresh = manager.refreshShaderSeparators;
-      manager.getSortedDrawListAndUpdateSeparators = function(...args) {
-        const list = sorted.apply(this, args);
-        for (const callback of layouts) callback(list);
-        return list;
-      };
-      manager.refreshShaderSeparators = function(list, ...args) {
-        const result = refresh.call(this, list, ...args);
-        for (const callback of layouts) callback(list);
-        return result;
-      };
-    }
-    if (bridge.interceptSupported) renderer._drawThese = function(drawables, mode, projection, opts = {}) {
-      if (!entries.size) return original.call(this, drawables, mode, projection, opts);
-      const start = Math.max(0, opts.startIndex ?? 0), end = Math.min(drawables.length, opts.endIndex ?? drawables.length);
-      let runOpts = null, customOpts = null;
-      for (let cursor = start; cursor < end; ) {
-        const custom = entries.has(drawables[cursor]), begin = cursor++;
-        while (cursor < end && entries.has(drawables[cursor]) === custom) cursor++;
-        if (!custom) {
-          if (begin === start && cursor === end) {
-            original.call(this, drawables, mode, projection, opts);
-            break;
-          }
-          runOpts ||= Object.assign({}, opts);
-          runOpts.startIndex = begin;
-          runOpts.endIndex = cursor;
-          original.call(this, drawables, mode, projection, runOpts);
-          continue;
-        }
-        const pass = opts.fxPass || (bridge.depth && mode === "default" && drawables === this._drawList && !opts.extraUniforms && !opts.filter ? "color" : null);
-        if (!pass) continue;
-        this._doExitDrawRegion?.();
-        withGLState(this._gl, (scope) => {
-          const options = customOpts ||= Object.assign({}, opts);
-          options.fxGLState = scope;
-          for (let i = begin; i < cursor; i++) {
-            const id = drawables[i];
-            if (opts.filter && !opts.filter(id)) continue;
-            if (!this._allDrawables[id]?.getVisible() && !opts.ignoreVisibility) continue;
-            const draw = entries.get(id);
-            try {
-              if (typeof draw?.batch === "function" && pass === "color" && !opts.filter && i + 1 < cursor && entries.get(drawables[i + 1])?.batch === draw.batch) {
-                const run = [draw.entry];
-                while (i + 1 < cursor) {
-                  const next = drawables[i + 1];
-                  const handler = entries.get(next);
-                  if (handler?.batch !== draw.batch) break;
-                  i++;
-                  if (opts.ignoreVisibility || this._allDrawables[next]?.getVisible()) run.push(handler.entry);
-                }
-                draw.batch(run, projection, options);
-              } else {
-                draw?.(projection, pass, options);
-              }
-            } finally {
-              scope.restore();
-              this._regionId = null;
-            }
-          }
-        }, opts.fxGLState);
-      }
-    };
-    bridge.original = original;
-    bridge.wrapper = renderer._drawThese;
-    Object.defineProperty(renderer, BRIDGE, { value: bridge });
-    return addNativeDraw(bridge, renderer);
-  }
-
-  // particles/src/draw-order.js
-  function layoutParticles(list, entries, targets, start, end, separator) {
-    if (!entries.length) return separator;
-    const proxies = /* @__PURE__ */ new Set();
-    for (const e of entries) proxies.add(e.drawableID);
-    const positions = /* @__PURE__ */ new Map();
-    for (let i = 0; i < list.length; i++) positions.set(list[i], i);
-    const base = [], index = /* @__PURE__ */ new Map();
-    for (const id of list) if (!proxies.has(id)) {
-      index.set(id, base.length);
-      base.push(id);
-    }
-    let first = 0, last = 0, boundary = 0;
-    for (const id of base) {
-      const at2 = positions.get(id);
-      if (at2 < start) first++;
-      if (at2 < end) last++;
-      if (at2 < separator) boundary++;
-    }
-    const byId = /* @__PURE__ */ new Map(), byName = /* @__PURE__ */ new Map();
-    for (const t of targets) {
-      byId.set(t.id, t);
-      const name = t.getName?.();
-      if (name !== void 0 && !byName.has(name)) byName.set(name, t);
-    }
-    const buckets = /* @__PURE__ */ new Map();
-    for (const entry of entries) {
-      if (!positions.has(entry.drawableID)) continue;
-      const order = entry.simulation.config.order, target = byId.get(order.targetId) || (!order.targetId && order.targetName ? byName.get(order.targetName) : void 0);
-      const anchor = target ? index.get(target.drawableID) : void 0;
-      let slot = order.mode === "back" ? first : last;
-      if (anchor !== void 0 && (order.mode === "before" || order.mode === "after")) slot = Math.max(first, Math.min(last, anchor + (order.mode === "after" ? 1 : 0)));
-      let shaded = slot < boundary;
-      if (slot === boundary) shaded = separator === Infinity || Boolean(target && positions.get(target.drawableID) < separator && order.mode === "after");
-      if (order.mode === "overlay") shaded = false;
-      entry.shaded = shaded;
-      let bucket = buckets.get(slot);
-      if (!bucket) {
-        bucket = [];
-        buckets.set(slot, bucket);
-      }
-      bucket.push({ id: entry.drawableID, shaded });
-    }
-    const next = [];
-    let split = 0;
-    for (let i = 0; i <= base.length; i++) {
-      const bucket = buckets.get(i);
-      if (bucket) {
-        if (bucket.length > 1) bucket.sort((a, b) => Number(b.shaded) - Number(a.shaded));
-        for (const item of bucket) {
-          next.push(item.id);
-          if (item.shaded) split++;
-        }
-      }
-      if (i < base.length) {
-        next.push(base[i]);
-        if (i < boundary) split++;
-      }
-    }
-    list.length = next.length;
-    for (let i = 0; i < next.length; i++) list[i] = next[i];
-    return separator === Infinity ? Infinity : split;
   }
 
   // particles/src/fire-appearance.js
@@ -11274,6 +10592,31 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-19T08:35:26.114Z';
     ctx.putImageData(pixels, 0, 0);
     atlasURL = canvas.toDataURL("image/png");
     return atlasURL;
+  }
+
+  // core/src/gl-state.js
+  function createProgram(gl, vertex, fragment) {
+    const shaders = [];
+    let program;
+    try {
+      for (const [kind, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+        const shader = gl.createShader(kind);
+        shaders.push(shader);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+      }
+      program = gl.createProgram();
+      for (const shader of shaders) gl.attachShader(program, shader);
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+      return program;
+    } catch (error) {
+      if (program) gl.deleteProgram(program);
+      throw error;
+    } finally {
+      for (const shader of shaders) gl.deleteShader(shader);
+    }
   }
 
   // core/src/shader-check.js
@@ -11748,82 +11091,10 @@ void main(){
     out[k + 15] = shear(a, b, points[index + 1], tx, ty);
     return true;
   }
-  var instanceRadius = (data2, k) => {
-    const halfWidth = data2[k + 2] / 2, halfHeight = data2[k + 3] / 2;
-    return Math.hypot(halfWidth, halfHeight + (data2[k + 6] ? halfWidth * Math.max(Math.abs(data2[k + 14]), Math.abs(data2[k + 15])) : 0));
-  };
 
-  // particles/src/render-visibility.js
-  function projectedBounds(data2, k, projection, expand, out) {
-    const cs = Math.cos(data2[k + 4]), sn = Math.sin(data2[k + 4]), ribbon = data2[k + 6];
-    const px = projection[0] * data2[k] + projection[4] * data2[k + 1] + projection[12], py = projection[1] * data2[k] + projection[5] * data2[k + 1] + projection[13];
-    const ax = projection[0] * cs - projection[4] * sn, ay = projection[1] * cs - projection[5] * sn;
-    const bx = projection[0] * sn + projection[4] * cs, by = projection[1] * sn + projection[5] * cs;
-    if (!ribbon) {
-      const hx = data2[k + 2] / 2 * expand, hy = data2[k + 3] / 2 * expand;
-      const dx = Math.abs(ax * hx) + Math.abs(bx * hy), dy = Math.abs(ay * hx) + Math.abs(by * hy);
-      out[0] = px - dx;
-      out[1] = px + dx;
-      out[2] = py - dy;
-      out[3] = py + dy;
-      return out;
-    }
-    let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
-    for (let end = 0; end < 2; end++) for (let side = -1; side <= 1; side += 2) {
-      const lx = side * (ribbon ? data2[k + 12 + end] : data2[k + 2] / 2) * expand;
-      const ly = (end ? 1 : -1) * data2[k + 3] / 2 * (ribbon ? 1 : expand) + (ribbon ? lx * data2[k + 14 + end] : 0);
-      const x = px + lx * ax + ly * bx, y = py + lx * ay + ly * by;
-      left = Math.min(left, x);
-      right = Math.max(right, x);
-      bottom = Math.min(bottom, y);
-      top = Math.max(top, y);
-    }
-    out[0] = left;
-    out[1] = right;
-    out[2] = bottom;
-    out[3] = top;
-    return out;
-  }
-  function selectVisible(data2, count, projection, expand, out, { culling = true } = {}) {
-    const bounds = new Float64Array(4);
-    let visible = 0, culled = 0, fill = 0;
-    for (let n = 0; n < count; n++) {
-      const k = n * /* inlined export .INSTANCE_STRIDE */
-      16;
-      projectedBounds(data2, k, projection, expand, bounds);
-      const width = Math.max(0, Math.min(1, bounds[1]) - Math.max(-1, bounds[0]));
-      const height = Math.max(0, Math.min(1, bounds[3]) - Math.max(-1, bounds[2]));
-      const transparent = data2[k + 11] <= 0 && (!data2[k + 6] || data2[k + 7] <= 0);
-      if (culling && (!width || !height || transparent)) {
-        culled++;
-        continue;
-      }
-      fill += width * height / 4;
-      const to = visible++ * /* inlined export .INSTANCE_STRIDE */
-      16;
-      if (out !== data2 || to !== k) for (let i = 0; i < /* inlined export .INSTANCE_STRIDE */
-      16; i++) out[to + i] = data2[k + i];
-    }
-    return { count: visible, culled, fill };
-  }
-
-  // particles/src/renderer.js
+  // particles/src/instances.js
   var SHRINK_RATIO = 4;
   var SHRINK_FLOATS = 65536;
-  var BATCH_LIMIT = 4096;
-  var INSTANCE_FLOATS = 16;
-  var appendView = (batch, view) => {
-    const index = batch.parts++;
-    if (batch.serials[index] !== view.serial || batch.offsets[index] !== batch.count) {
-      batch.data.set(view.data.subarray(0, view.count * INSTANCE_FLOATS), batch.count * INSTANCE_FLOATS);
-      batch.serials[index] = view.serial;
-      batch.offsets[index] = batch.count;
-      batch.uploadKey++;
-    }
-    batch.count += view.count;
-    batch.fill += view.fill;
-    batch.culled += view.culled;
-  };
   var VERTEX = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 a_quad;
@@ -11922,11 +11193,7 @@ void main(){
         outColor=vec4(lit*u_emissive,alpha);
     }
 }`;
-  var litFragment = (glsl) => FRAGMENT.replace("precision highp float;", `precision highp float;
-#define PARTICLE_LIT
-${glsl}`);
   var UNIFORM_NAMES = ["projection", "atlas", "expand", "texture", "normal", "hasTexture", "hasNormal", "primitive", "pass", "glow", "normalStrength", "flipY", "gain", "material", "normalBasis", "texel", "normalTexel", "regionMatrix", "regionMode", "regionThreshold", "regionTexture", "emissive", "litReceive", "frameBlend"];
-  var LIT_UNIFORMS = ["litLight", "litSunMask", "litViewport", "litAmbient", "litSun", "litSunShadow"];
   var emissiveGain = (glow) => 1 + glow * 0.75;
   var PRIMITIVES = { soft: 0, circle: 1, square: 2, streak: 3, flame: 0, ring: 4, star: 5, spark: 6 };
   var applyBlend = (gl, mode) => {
@@ -11954,7 +11221,7 @@ ${glsl}`);
     16;
     if (e.data.length < needed) e.data = new Float32Array(Math.max(needed, Math.ceil(e.data.length * 1.5), 1200));
     else if (e.data.length > SHRINK_FLOATS && e.data.length > needed * SHRINK_RATIO) e.data = new Float32Array(Math.max(needed * 2, 1200));
-    const data2 = e.data, point = [0, 0], indexes = p.alive.subarray(0, p.count);
+    const data2 = e.data, point2 = [0, 0], indexes = p.alive.subarray(0, p.count);
     if (shaderActive && (!e.instParticle || e.instParticle.length < needed / 16)) e.instParticle = new Int32Array(Math.max(needed / 16, 64));
     const inst = shaderActive ? e.instParticle : null;
     let order = indexes;
@@ -11988,7 +11255,7 @@ ${glsl}`);
     const frameOf = (i) => multi ? p.frame[i] % frames : clock(p.age[i], p.life[i], p.frame[i]);
     for (let n = 0; n < p.count; n++) {
       const i = order[n], o = Math.min(255, Math.floor(p.age[i] / p.life[i] * 255)) * 8;
-      s.worldPosition(i, point);
+      s.worldPosition(i, point2);
       const size = p.size[i] * s.lut[o] * p.sizeMul[i];
       let angle = p.angle[i] + s.curveRotation(i, o) + poseAngle, height = size;
       if (!fire && look2.orient !== "fixed") {
@@ -12000,12 +11267,12 @@ ${glsl}`);
         const bend = velocityAngle * 0.65 + Math.sin(p.random[i] + s.time * 2.3) * 0.1 + p.angle[i] + s.curveRotation(i, o);
         const frame = Math.floor(p.age[i] * appearance.fps + p.random[i] * 5) % /* inlined export .FIRE_FRAMES */
         32;
-        put(point[0], point[1] + size * 0.22, size * appearance.aspect * 1.3, size * 1.9, bend, frame, o, i);
+        put(point2[0], point2[1] + size * 0.22, size * appearance.aspect * 1.3, size * 1.9, bend, frame, o, i);
       } else {
-        put(point[0], point[1], size * appearance.aspect, height, angle, frameOf(i), o, i);
+        put(point2[0], point2[1], size * appearance.aspect, height, angle, frameOf(i), o, i);
         if (eachTrail) {
           const before = count;
-          count = writeParticleTrail(s, i, o, point, size, data2, count);
+          count = writeParticleTrail(s, i, o, point2, size, data2, count);
           if (inst) inst.fill(i, before, count);
         }
       }
@@ -12013,7 +11280,7 @@ ${glsl}`);
     if (segments) for (let i = 1; i < s.trailPoints.length; i++) {
       const a = s.trailPoints[i - 1], b = s.trailPoints[i];
       if (a.break || b.break) continue;
-      const offset2 = (point2) => Math.min(255, Math.max(0, Math.floor((s.time - point2.time) / c.trail.lifetime * 255))) * 8;
+      const offset2 = (point3) => Math.min(255, Math.max(0, Math.floor((s.time - point3.time) / c.trail.lifetime * 255))) * 8;
       const oa = offset2(a), ob = offset2(b), k = count * /* inlined export .INSTANCE_STRIDE */
       16;
       if (!writeRibbonGeometry(s.trailPoints, i, c.trail.width * s.lut[oa] / 2, c.trail.width * s.lut[ob] / 2, data2, k)) continue;
@@ -12078,654 +11345,386 @@ ${glsl}`);
     }
     return count;
   }
-  var ParticleRenderer = class {
+
+  // particles/src/look-shell.js
+  var LOOK_PARAMS = {
+    time: "float",
+    distort: "float",
+    params0: "vec4",
+    params1: "vec4",
+    params2: "vec4",
+    params3: "vec4",
+    hasTexture: "float"
+  };
+  var LOOK_SHELL = `
+struct Particle { vec2 uv; vec2 local; vec4 color; float progress; float age; float life; float seed; float size; vec2 velocity; vec4 custom; float frame; };
+vec4 behind (vec2 offset) { return sampleBehind(vec2(offset.x, -offset.y)); }
+float param (int i) {
+    int k = clamp(i, 0, 15);
+    vec4 row = p_params0;
+    if (k >= 4) row = p_params1;
+    if (k >= 8) row = p_params2;
+    if (k >= 12) row = p_params3;
+    return row[k % 4];
+}
+vec4 sampleMain (vec2 uv) { return p_hasTexture > .5 ? sampleSource(vec2(uv.x, 1.-uv.y)) : vec4(1.); }
+float hash21 (vec2 p) { p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+float noise (vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f*f*(3.-2.*f);
+    return mix(mix(hash21(i), hash21(i+vec2(1., 0.)), f.x), mix(hash21(i+vec2(0., 1.)), hash21(i+vec2(1., 1.)), f.x), f.y)*2.-1.;
+}
+float fbm (vec2 p) {
+    float v = 0.;
+    float a = .5;
+    for (int i=0; i<5; i++) { v += a*noise(p); p = p*2.03+vec2(17.1, 3.7); a *= .5; }
+    return v;
+}
+float voronoi (vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    float d = 8.;
+    for (int k=0; k<9; k++) {
+        vec2 g = vec2(float(k % 3)-1., float(k / 3)-1.);
+        d = min(d, length(g+vec2(hash21(i+g), hash21(i+g+19.7))-f));
+    }
+    return d;
+}
+vec3 hsv2rgb (vec3 c) { vec3 p = abs(fract(c.xxx+vec3(1., 2./3., 1./3.))*6.-3.); return c.z*mix(vec3(1.), clamp(p-1., 0., 1.), c.y); }
+vec3 rgb2hsv (vec3 c) {
+    vec4 K = vec4(0., -1./3., 2./3., -1.);
+    vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+    vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+    float d = q.x-min(q.w, q.y);
+    return vec3(abs(q.z+(q.w-q.y)/(6.*d+1e-10)), d/(q.x+1e-10), q.x);
+}
+float sdCircle (vec2 p, float r) { return length(p)-r; }
+float sdBox (vec2 p, vec2 b) { vec2 d = abs(p)-b; return length(max(d, 0.))+min(max(d.x, d.y), 0.); }
+float sdStar (vec2 p, float r) {
+    vec2 acs = vec2(.809017, .587785);
+    vec2 ecs = vec2(.258819, .965926);
+    float bn = mod(atan(p.x, p.y), 1.256637)-.628318;
+    p = length(p)*vec2(cos(bn), abs(sin(bn)));
+    p -= r*acs;
+    p += ecs*clamp(-dot(p, ecs), 0., r*acs.y/ecs.y);
+    return length(p)*sign(p.x);
+}
+/*USER*/
+vec4 shade (Surface s) {
+    Particle p = Particle(s.uv, s.uv*2.-1., s.color, s.corner.x, s.corner.y, s.tile, s.seed, s.layer, s.cell, vec4(s.mapXY, s.worldXY), s.frame);
+    return look(p);
+}`;
+
+  // particles/src/cloud-renderer.js
+  var RECHECK = 30;
+  var NO_REGION = -1;
+  var CloudRenderer = class {
     constructor(runtime, registry) {
       this.runtime = runtime;
       this.registry = registry;
       this.renderer = runtime.renderer;
-      this.gl = this.renderer?._gl;
+      this.images = getImageResources(runtime);
       this.entries = /* @__PURE__ */ new Map();
-      this.drawCalls = 0;
-      this.uploads = 0;
+      this.backend = "gpu";
+      this.interceptSupported = true;
+      this.fallbackReason = this.error = "";
       this.lost = false;
-      this.error = "";
-      this.images = this.gl ? getImageResources(runtime) : null;
-      if (!this.gl || typeof this.renderer.createBitmapSkin !== "function" || typeof this.renderer._drawThese !== "function") {
-        this.error = "\u5F53\u524D\u821E\u53F0\u7F3A\u5C11\u7C92\u5B50\u7EB9\u7406\u7ED8\u5236\u80FD\u529B";
-        return;
-      }
-      const gl = this.gl;
-      this.backend = "none";
-      this.fallbackReason = "";
-      this.timer = new GpuTimer(gl);
+      this.fusedShaders = /* @__PURE__ */ new Set();
       this.frameStats = { drawCalls: 0, visible: 0, culled: 0, fill: 0, uploadBytes: 0 };
-      try {
-        this.bridge = getDrawBridge(this.renderer);
-      } catch (error) {
-        this.error = error.message;
-        return;
-      }
-      this.interceptSupported = this.bridge.interceptSupported;
-      this._before = this.bridge.before(() => {
-        if (this.graphics?.state?.blocked) return;
-        if (this.renderer.dirty || this.renderer.peDirty || this.renderer.layerManager?.needResort) {
-          this.frameStats = { drawCalls: 0, visible: 0, culled: 0, fill: 0, uploadBytes: 0 };
-          this.checkShaderBudget();
-          this.lookLastFrame = this.lookThisFrame;
-          this.lookThisFrame = false;
-          this.timer.beginFrame(this.registry.getCapability("particles")?.state.quality?.gpuTiming !== false || Boolean(this.lookLastFrame));
-        } else this.timer.poll();
-        this.syncBackend();
-        this.syncOrder();
-      });
-      this._layout = this.bridge.layout((list) => {
-        const r = this.renderer, group = r._layerGroups?.sprite;
-        if (!group || !r.layerManager?.shaderSeparators) return;
-        const sep = r.layerManager.shaderSeparators[0];
-        sep[2] = layoutParticles(list, [...this.entries.values()], this.runtime.targets || [], group.drawListOffset, r._endIndexForKnownLayerGroup(group), sep[2]);
-      });
-      this.viewSerial = 0;
-      this.drawRun = this.drawRun.bind(this);
-      this._overlay = this.bridge.after(() => {
-        const overlays = [];
-        for (const entry of this.entries.values()) if (entry.simulation.config.order.mode === "overlay") overlays.push(entry);
-        if (!overlays.length) return;
-        this.renderer._doExitDrawRegion?.();
-        this.drawRun(overlays, this.renderer._projection, { fxOverlay: true });
-        this.renderer._regionId = null;
-      });
-      this._after = this.bridge.after(() => this.timer.endFrame(), 100);
-      this._lost = () => {
-        this.lost = true;
-        this.timer.contextLost();
-        this.batchView = null;
-        const now = performance.now();
-        for (const [code, first] of this.lookRecent || []) if (now - first < 3e3) quarantineShader(code);
-        this.lookCache = null;
-        this.lookUniformCache = null;
-        this.sceneCopy = null;
-      };
-      this._restored = () => {
-        this.timer.contextRestored();
-        this.lost = false;
-        for (const [field, valid] of [["program", "isProgram"], ["quad", "isBuffer"], ["white", "isTexture"], ["sampler", "isSampler"]]) if (!this[field] || !this.gl[valid]?.(this[field])) this[field] = null;
-        for (const e of this.entries.values()) {
-          for (const view of e.views) {
-            if (!this.gl.isVertexArray?.(view.vao)) view.vao = null;
-            if (!this.gl.isBuffer(view.buffer)) {
-              view.buffer = null;
-              view.capacity = 0;
-            }
-            view.uploaded = null;
-          }
-          e.revision = -1;
-          const skin = this.renderer._allSkins[e.skinId];
-          if (skin && !this.gl.isTexture(skin._texture)) skin._texture = null;
-          this.renderer.updateBitmapSkin(e.skinId, new ImageData(1, 1), 1);
-        }
-        this.syncBackend(true);
-        this.runtime.requestRedraw?.();
-      };
-      this.graphics = watchContext(runtime, { priority: 20, lost: this._lost, restored: this._restored, changed: () => this.registry.notify() });
-      this.syncBackend(true);
-    }
-    syncBackend(force = false) {
-      if (this.lost || this.graphics?.state?.blocked || !this.bridge) return;
-      if (!force && this.backend !== "none") return;
-      if (!this.interceptSupported) return this.disable("\u5BBF\u4E3B\u7684\u7ED8\u5236\u5165\u53E3\u4E0D\u53EF\u66FF\u6362\uFF0C\u7C92\u5B50\u4E0D\u663E\u793A");
-      if (!this.gl.drawArraysInstanced || !this.gl.createVertexArray || !this.gl.createSampler) return this.disable("\u9700\u8981 WebGL2\uFF0C\u7C92\u5B50\u4E0D\u663E\u793A");
-      try {
-        this.init();
-        this.backend = "gpu";
-        this.fallbackReason = "";
-        this.error = "";
-      } catch (error) {
-        return this.disable(`GPU \u521D\u59CB\u5316\u5931\u8D25\uFF1A${error.message}`);
-      }
-      for (const e of this.entries.values()) {
-        e.revision = -1;
-        this.renderer.updateDrawableSkinId(e.drawableID, e.skinId);
-        this.renderer._allDrawables[e.drawableID].customizedProjection = null;
-        this.renderer.updateDrawableVisible(e.drawableID, true);
-      }
-    }
-    /** 画不了：不退到 CPU，直接不画，原因留在 fallbackReason / error 里给状态面板看。 */
-    disable(reason) {
-      this.backend = "none";
-      this.fallbackReason = reason;
-      this.error = reason;
-      this.runtime.requestRedraw?.();
-    }
-    projectionFor(e, projection = this.renderer._projection) {
-      if (!usesScreenCoordinates(e.simulation)) return projection;
-      e.screenProjection ||= new Float32Array(16);
-      return screenPassProjection(this.renderer, projection, e.screenProjection);
-    }
-    normalBasisFor(e, projection, size = this.renderer._nativeSize) {
-      const p = this.projectionFor(e, projection);
-      if (!p) return [1, 0, 0, 1];
-      const [w, h] = size, a = p[0] * w, b = p[1] * h, c = p[4] * w, d = p[5] * h, nx = Math.hypot(a, b) || 1, ny = Math.hypot(c, d) || 1;
-      return [a / nx, b / nx, c / ny, d / ny];
-    }
-    init() {
-      if (this.program || this.lost) return;
-      const gl = this.gl;
-      let program, quad, white, sampler;
-      const uniforms = {};
-      try {
-        withGLState(gl, () => {
-          program = createProgram(gl, VERTEX, FRAGMENT);
-          for (const name of UNIFORM_NAMES) uniforms[name] = gl.getUniformLocation(program, `u_${name}`);
-          quad = gl.createBuffer();
-          white = gl.createTexture();
-          sampler = gl.createSampler();
-          if (!quad || !white || !sampler) throw new Error("GPU \u8D44\u6E90\u5206\u914D\u5931\u8D25");
-          gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5]), gl.STATIC_DRAW);
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, white);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.samplerParameteri(sampler, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.samplerParameteri(sampler, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        });
-      } catch (error) {
-        if (program) gl.deleteProgram(program);
-        if (quad) gl.deleteBuffer(quad);
-        if (white) gl.deleteTexture(white);
-        if (sampler) gl.deleteSampler(sampler);
-        throw error;
-      }
-      Object.assign(this, { program, quad, white, sampler, uniforms });
-    }
-    litProgramFor(glsl) {
-      if (this.litProgram && this.litSource === glsl) return this.litProgram;
-      const gl = this.gl;
-      if (this.litProgram) gl.deleteProgram(this.litProgram);
-      this.litProgram = null;
-      this.litSource = glsl;
-      try {
-        const program = createProgram(gl, VERTEX, litFragment(glsl)), uniforms = {};
-        for (const name of [...UNIFORM_NAMES, ...LIT_UNIFORMS]) uniforms[name] = gl.getUniformLocation(program, `u_${name}`);
-        this.litProgram = program;
-        this.litUniforms = uniforms;
-      } catch (error) {
-        console.warn("[\u7C92\u5B50] \u53D7\u5149\u7740\u8272\u5668\u7F16\u4E0D\u8FC7\uFF0C\u7C92\u5B50\u6309\u4E0D\u53D7\u5149\u753B", error);
-      }
-      return this.litProgram;
-    }
-    /*
-     * 熔断：有外观着色器在画、粒子的 GPU 时间连续 90 帧超过 10ms，停用最近用上的那一段（退回默认外观，
-     * 状态里写着为什么）。GPU 计时在有着色器的时候自动打开。
-     */
-    checkShaderBudget() {
-      if (!this.lookRecent?.size || !this.lookThisFrame) {
-        this.slowFrames = 0;
-        return;
-      }
-      const ms = this.timer?.inspect?.().milliseconds;
-      if (typeof ms !== "number") return;
-      this.slowFrames = ms > 10 ? (this.slowFrames || 0) + 1 : 0;
-      if (this.slowFrames < 90) return;
-      this.slowFrames = 0;
-      const [code] = [...this.lookRecent].sort((a, b) => b[1] - a[1])[0] || [];
-      if (code) {
-        (this.fusedShaders || (this.fusedShaders = /* @__PURE__ */ new Set())).add(code);
-        this.lookRecent.delete(code);
-        this.registry.notify?.();
-      }
+      this.off = this.renderer.beforeDraw(() => this.sync());
     }
     add(simulation) {
-      if (!this.bridge) return null;
-      const drawableID = this.renderer.createDrawable("sprite");
-      const entry = { simulation, drawableID, revision: -1, data: new Float32Array(0), count: 0, views: [] };
-      entry.skinId = this.renderer.createBitmapSkin(new ImageData(1, 1), 1);
-      this.renderer.updateDrawableSkinId(drawableID, entry.skinId);
-      const draw = (projection, pass, opts) => this.draw(entry, projection, pass, opts);
-      draw.batch = this.drawRun;
-      draw.entry = entry;
-      entry.unregister = this.interceptSupported ? this.bridge.register(drawableID, draw) : () => {
-      };
+      const { renderer } = this;
+      const drawableID = renderer.createDrawable("sprite");
+      const entry = { simulation, drawableID, revision: -1, data: new Float32Array(0), count: 0, cloud: renderer.createCloud(), look: "" };
       this.entries.set(simulation.config.id, entry);
       simulation.drawableID = drawableID;
       this.configureResources(entry);
       return entry;
     }
     remove(id) {
-      const e = this.entries.get(id);
-      if (!e) return;
-      e.unregister();
+      const entry = this.entries.get(id);
+      if (!entry) return;
       for (const kind of ["image", "normal"]) {
-        this.images?.release(e[kind]);
-        this.images?.release(e[`${kind}Pending`]);
+        this.images.release(entry[kind]);
+        this.images.release(entry[`${kind}Pending`]);
       }
-      if (!this.lost) for (const view of e.views) {
-        if (view.buffer) this.gl.deleteBuffer(view.buffer);
-        if (view.vao) this.gl.deleteVertexArray(view.vao);
-      }
-      this.renderer.destroyDrawable(e.drawableID, "sprite");
-      this.renderer.destroySkin(e.skinId);
+      this.renderer.destroyDrawable(entry.drawableID, "sprite");
       this.entries.delete(id);
     }
-    syncOrder() {
-      for (const e of this.entries.values()) this.configureResources(e);
-    }
-    configureResources(e) {
-      const c = e.simulation.config, target = e.simulation.boundTarget || this.runtime.targets?.find((t) => t.id === c.binding?.targetId);
-      const imageSource = builtinFire(c.appearance) ? fireAtlasURL() : e.simulation.sheet?.url || c.appearance.source;
-      const costume = target?.getCostumes?.()?.[target.currentCostume];
-      const memo = `${imageSource}|${c.appearance.normalSource}|${target?.id || ""}|${target?.currentCostume ?? ""}|${costume?.assetId || ""}`;
-      const blocked = e.imageBudgetBlocked || e.normalBudgetBlocked;
-      if (!blocked && e.resourceMemo === memo && (e.resourceMemoAge = (e.resourceMemoAge || 0) + 1) < 30) return;
-      e.resourceMemo = memo;
-      e.resourceMemoAge = 0;
-      for (const [kind, source] of [["image", imageSource], ["normal", c.appearance.normalSource]]) {
-        let key = "";
-        try {
-          key = source ? this.images.describe(source, target).key : "";
-        } catch (error) {
-          e.resourceError = error.message;
-          continue;
-        }
-        const blocked2 = e[`${kind}BudgetBlocked`], limit = this.registry.getCapability("particles")?.state.quality?.textureMiB ?? 256;
-        if (e[`${kind}Key`] === key && (!blocked2 || limit <= blocked2.maximumMiB && this.images.memory().gpuBytes >= blocked2.usedBytes)) continue;
-        e[`${kind}Key`] = key;
-        e[`${kind}BudgetBlocked`] = null;
-        this.images.release(e[`${kind}Pending`]);
-        e[`${kind}Pending`] = null;
-        if (!source) {
-          this.images.release(e[kind]);
-          e[kind] = null;
-          continue;
-        }
-        let resource;
-        try {
-          resource = this.images.acquire(source, target);
-        } catch (error) {
-          e.resourceError = error.message;
-          continue;
-        }
-        e[`${kind}Pending`] = resource;
-        resource.promise.then((result) => {
-          if (this.entries.get(e.simulation.config.id) !== e || e[`${kind}Pending`] !== resource) return;
-          e[`${kind}Pending`] = null;
-          if (result.ok) {
-            this.images.release(e[kind]);
-            e[kind] = resource;
-            e.resourceError = "";
-            e.simulation.revision++;
-          } else {
-            this.images.release(resource);
-            e.resourceError = result.error;
-            if (result.reason === "texture-budget") e[`${kind}BudgetBlocked`] = result;
-          }
-          this.runtime.requestRedraw?.();
-          this.renderer.dirty = true;
-        });
+    /** 每次画之前。 */
+    sync() {
+      const stats = this.frameStats = { drawCalls: 0, visible: 0, culled: 0, fill: 0, uploadBytes: 0 };
+      const on = !this.shouldRender || this.shouldRender();
+      for (const entry of this.entries.values()) {
+        this.configureResources(entry);
+        const { hidden, prewarming } = entry.simulation;
+        const visible = Boolean(on && !hidden && !prewarming);
+        this.renderer.updateDrawableVisible(entry.drawableID, visible);
+        if (visible) this._dress(entry, stats);
       }
+      this._arrange();
     }
-    textureFor(e) {
-      const config = e.simulation.config.appearance, lighting = this.registry.getCapability("lighting");
-      if (config.videoTargetId || config.videoTargetName) {
-        const target = this.runtime.targets?.find((t) => t.id === config.videoTargetId || !config.videoTargetId && t.getName?.() === config.videoTargetName);
-        const video = target && lighting?.videos.entries.get(target.id), skin = video && this.renderer._allSkins[video.skinId];
-        if (skin) return { texture: skin.getTexture([100, 100]), revision: video.frame, video: true, pixels: video.pixels, key: video, width: video.pixels?.width, height: video.pixels?.height };
+    prepare(entry) {
+      prepareInstances(entry);
+    }
+    _dress(entry, stats) {
+      this.prepare(entry);
+      const { renderer } = this;
+      const { simulation, cloud: cloud2, count, data: data2 } = entry;
+      const { appearance, lighting } = simulation.config;
+      if (entry.needsUpload) {
+        cloud2.set(data2, count, entry.shaderActive || lookCodeOf(appearance) ? this._extra(entry) : null);
+        entry.needsUpload = false;
+        stats.uploadBytes += count * 64;
+        const [width, height] = renderer.getNativeSize();
+        entry.fill = 0;
+        for (let i = 0; i < count; i++) entry.fill += Math.abs(data2[i * 16 + 2] * data2[i * 16 + 3]);
+        entry.fill /= width * height;
       }
-      return { texture: this.images.texture(e.image), revision: e.image?.id || 0, pixels: e.image?.pixels, key: e.image, width: e.image?.width, height: e.image?.height };
-    }
-    sourceSampler(e) {
-      if (builtinFire(e.simulation.config.appearance)) return null;
-      const source = this.textureFor(e);
-      if (!source.pixels) return null;
-      return (frame) => this.sourceColor(e, frame, source);
-    }
-    sourceColor(e, frame, source = this.textureFor(e)) {
-      const appearance = atlasOf(e.simulation, e.simulation.config.appearance);
-      if (!source.pixels) return [1, 1, 1, 1];
-      const signature2 = `${source.revision}:${appearance.columns}:${appearance.rows}`;
-      if (e.meanSource !== source.key || e.meanSignature !== signature2) {
-        e.meanSource = source.key;
-        e.meanSignature = signature2;
-        e.meanColors = /* @__PURE__ */ new Map();
-      }
-      if (e.meanColors.has(frame)) return e.meanColors.get(frame);
-      const { width, height, data: data2 } = source.pixels, columns = appearance.columns, rows = appearance.rows, cellWidth = width / columns, cellHeight = height / rows;
-      const x0 = frame % columns * cellWidth, y0 = Math.floor(frame / columns) * cellHeight, countX = Math.max(1, Math.min(8, Math.floor(cellWidth))), countY = Math.max(1, Math.min(8, Math.floor(cellHeight)));
-      let red = 0, green = 0, blue = 0, alpha = 0;
-      for (let y = 0; y < countY; y++) for (let x = 0; x < countX; x++) {
-        const px = Math.min(width - 1, Math.floor(x0 + (x + 0.5) / countX * cellWidth)), py = Math.min(height - 1, Math.floor(y0 + (y + 0.5) / countY * cellHeight)), i = (py * width + px) * 4, a = data2[i + 3] / 255;
-        red += data2[i] / 255 * a;
-        green += data2[i + 1] / 255 * a;
-        blue += data2[i + 2] / 255 * a;
-        alpha += a;
-      }
-      const result = alpha ? [red / alpha, green / alpha, blue / alpha, alpha / (countX * countY)] : [0, 0, 0, 0];
-      e.meanColors.set(frame, result);
-      return result;
-    }
-    prepare(e) {
-      prepareInstances(e);
-    }
-    visibleView(e, projection, expand) {
-      const culling = this.registry.getCapability("particles")?.state.quality?.culling !== false && !e.shaderActive;
-      const key = [e.revision, projection[0], projection[1], projection[4], projection[5], projection[12], projection[13], expand, culling].join(":");
-      let view = e.views.find((v) => v.key === key);
-      if (view) return view;
-      if (e.views.length < 2) {
-        view = { storage: new Float32Array(0), vao: null, buffer: null, capacity: 0, uploaded: null };
-        e.views.push(view);
-      } else {
-        view = e.views.shift();
-        e.views.push(view);
-      }
-      const floats = e.count * /* inlined export .INSTANCE_STRIDE */
-      16;
-      if (culling && (view.storage.length < floats || view.storage.length > SHRINK_FLOATS && view.storage.length > floats * SHRINK_RATIO)) view.storage = new Float32Array(Math.max(floats, 1200));
-      view.data = culling ? view.storage : e.data;
-      Object.assign(view, selectVisible(e.data, e.count, projection, expand, view.data, { culling }), { key });
-      view.serial = ++this.viewSerial;
-      view.uploadKey = view.count === e.count ? e.revision : key;
-      return view;
-    }
-    regionFor(e) {
-      return e.simulation.config.region?.render ? this.registry.getCapability("particles")?.regions.forSource(e.simulation) || { ready: false } : null;
-    }
-    /*
-     * 光照的 CPU 计算模式要的「粒子画成一张位图」不再提供：不做兼容。光照在 GPU 模式下直接
-     * 调 draw() 画粒子，这两个只留一个空壳，让 surfaces() 交出去的对象形状不变。
-     */
-    prepareFallback() {
-    }
-    withFallbackNormal(e, callback) {
-      return callback();
-    }
-    // 只合并同一投影、混合方式和材质的普通图元。发光要紧跟本层画第二遍，不能越过后面的粒子。
-    drawRun(entries, projection, opts) {
-      if (this.lost || this.graphics?.state?.blocked || this.error || this.shouldRender && !this.shouldRender()) return;
-      let first = null;
-      let view = null;
-      const flush = () => {
-        if (!first) return;
-        if (view === this.batchView) view.serials.length = view.parts;
-        this.draw(first, projection, "color", opts, view);
-        first = null;
-        view = null;
+      renderer.pinDrawable(entry.drawableID, usesScreenCoordinates(simulation));
+      const lit = Boolean(renderer.lighting && renderer.lighting.active);
+      const fire = builtinFire(appearance);
+      const atlas = atlasOf(simulation, appearance);
+      const region = this._region(simulation);
+      const effect = this._effect(entry, simulation.config, simulation.time);
+      const look2 = {
+        image: this.textureFor(entry).image,
+        shape: PRIMITIVES[appearance.primitive] || 0,
+        columns: atlas.columns,
+        rows: atlas.rows,
+        blendFrames: Boolean(appearance.frameBlend) && !fire,
+        flip: Boolean(appearance.flipY),
+        receive: lit && lighting.receive ? 1 : 0,
+        brightness: lit ? emissiveGain(lighting.glow) : 1,
+        ...region
       };
-      for (const entry of entries) {
-        const sim = entry.simulation;
-        const config = sim.config;
-        const appearance = config.appearance;
-        if (sim.hidden || sim.prewarming || config.order.mode === "overlay" && !opts.fxOverlay) continue;
-        if (entry.image || entry.normal || appearance.videoTargetId || appearance.videoTargetName || config.region?.render || config.lighting.glow || lookCodeOf(appearance) || usesScreenCoordinates(sim)) {
-          flush();
-          this.draw(entry, projection, "color", opts);
-          continue;
-        }
-        this.prepare(entry);
-        if (!entry.count) continue;
-        const next = this.visibleView(entry, projection, 1);
-        if (first) {
-          const previous = first.simulation.config;
-          if (previous.appearance.primitive !== appearance.primitive || previous.appearance.blend !== appearance.blend || previous.lighting.receive !== config.lighting.receive || view.count + next.count > BATCH_LIMIT) {
-            flush();
-          }
-        }
-        if (!first) {
-          first = entry;
-          view = next;
-          continue;
-        }
-        const batch = this.batchView ||= {
-          data: new Float32Array(BATCH_LIMIT * INSTANCE_FLOATS),
-          serials: [],
-          offsets: [],
-          uploadKey: 0
-        };
-        if (view !== batch) {
-          batch.count = batch.fill = batch.culled = batch.parts = 0;
-          appendView(batch, view);
-          view = batch;
-        }
-        appendView(batch, next);
+      const key = JSON.stringify([look2, appearance.blend, lighting.glow, lit, effect ? entry.effectSerial : 0]);
+      stats.visible += count;
+      stats.fill += entry.fill;
+      const glows = !lit && lighting.glow > 0 && !effect;
+      if (count > 0) stats.drawCalls += glows ? 2 : 1;
+      if (key === entry.look) return;
+      entry.look = key;
+      const parts = [{ cloud: cloud2, look: renderer.cloudLook(entry.drawableID, look2), image: look2.image, blend: appearance.blend, material: effect && effect.material }];
+      if (glows) {
+        const gain = Math.min(lighting.glow * 0.18, 0.5) * (fire ? 0.12 : 1);
+        parts.push({ cloud: cloud2, image: look2.image, blend: "glow", look: renderer.cloudLook(entry.drawableID, { ...look2, shape: 0, expand: 2.4, gain }) });
       }
-      flush();
+      renderer.dressDrawable(entry.drawableID, parts);
     }
-    draw(e, projection, pass, opts = {}, preparedView = null) {
-      if (this.lost || this.graphics?.state?.blocked || this.error || this.shouldRender && !this.shouldRender()) return;
-      const s = e.simulation, c = s.config;
-      if (s.hidden || s.prewarming) return;
-      if (c.order.mode === "overlay" && !opts.fxOverlay) return;
-      if (pass === "emission" && !c.lighting.glow) return;
-      const passId = { color: 0, emissionSource: 0, receiver: 1, coverage: 1, emission: 2, normal: 3 }[pass];
-      if (passId === void 0) return;
-      if (!preparedView) this.prepare(e);
-      if (!e.count) return;
-      const gl = this.gl, r = this.renderer;
-      const pipeline = opts.lighting === true ? r.lighting : null;
-      const receiver = pipeline && c.lighting.receive && pass === "color" ? pipeline.receiverUniforms?.() : null;
-      const litProgram = receiver?.u_litLight && pipeline.constructor?.RECEIVER_GLSL ? this.litProgramFor(pipeline.constructor.RECEIVER_GLSL) : null;
-      let lookProgram = null, lookU = null;
-      const code = pass === "color" ? lookCodeOf(c.appearance) : "";
-      if (code) {
-        if (this.fusedShaders?.has(code)) e.shaderError = [{ line: 1, message: "\u8FD9\u6BB5\u7740\u8272\u5668\u592A\u6162\uFF0C\u5DF2\u505C\u7528" }];
-        else if (shaderQuarantined(code)) e.shaderError = [{ line: 1, message: "\u4E0A\u6B21\u7528\u8FD9\u6BB5\u7740\u8272\u5668\u65F6\u663E\u5361\u51FA\u4E86\u95EE\u9898\uFF0C\u5DF2\u505C\u7528" }];
+    /** 每颗粒子给着色器的那 12 个数。没开自定义着色器、只是用了「扭曲」时没有，给一份空的。 */
+    _extra({ extra, count }) {
+      if (extra && extra.length >= count * 12) return extra;
+      if (!this.blank || this.blank.length < count * 12) this.blank = new Float32Array(count * 12);
+      return this.blank;
+    }
+    /** 作者写的外观。写错了、停用了就是 null，照默认的样子画，原因记在 shaderError。 */
+    _effect(entry, config, time) {
+      const code = lookCodeOf(config.appearance);
+      if (!code) {
+        entry.lookCode = "";
+        return null;
+      }
+      if (entry.lookCode !== code) {
+        entry.lookCode = code;
+        entry.effect = null;
+        entry.effectSerial = (entry.effectSerial || 0) + 1;
+        entry.revision = -1;
+        entry.shaderError = null;
+        const lint = lintShader(code);
+        if (shaderQuarantined(code)) entry.shaderError = [{ line: 1, message: "\u4E0A\u6B21\u7528\u8FD9\u6BB5\u7740\u8272\u5668\u65F6\u663E\u5361\u51FA\u4E86\u95EE\u9898\uFF0C\u5DF2\u505C\u7528" }];
+        else if (lint) entry.shaderError = [lint];
         else {
-          const r2 = compileLookProgram(gl, code, this.lookCache || (this.lookCache = /* @__PURE__ */ new Map()));
-          if (r2.program) {
-            lookProgram = r2.program;
-            this.lookThisFrame = true;
-            lookU = lookUniforms(gl, r2.program, this.lookUniformCache || (this.lookUniformCache = /* @__PURE__ */ new Map()), UNIFORM_NAMES);
-            e.shaderError = null;
-            (this.lookRecent || (this.lookRecent = /* @__PURE__ */ new Map())).set(code, this.lookRecent.get(code) ?? performance.now());
-          } else e.shaderError = r2.error;
+          const effect2 = this.renderer.createEffect(LOOK_SHELL, LOOK_PARAMS, code);
+          const problem = effect2.problem();
+          if (problem) entry.shaderError = [{ line: 1, message: problem }];
+          else entry.effect = effect2;
         }
       }
-      const program = lookProgram || litProgram || this.program, u = lookProgram ? lookU : litProgram ? this.litUniforms : this.uniforms;
-      projection = this.projectionFor(e, projection);
-      if (!projection) return;
-      const selfGlow = pass === "color" && c.lighting.glow > 0 && !pipeline && !lookProgram && (!this.registry.getCapability("lighting")?.state.enabled || usesScreenCoordinates(e.simulation) && this.registry.getCapability("lighting")?.fxScreenSurfacesVersion !== 1 || c.order.mode === "overlay" || e.shaded === false);
-      const view = preparedView || this.visibleView(e, projection, selfGlow ? 2.4 : 1);
-      if (pass === "color" && this.bridge.depth) {
-        this.frameStats.visible += view.count;
-        this.frameStats.culled += view.culled;
-        this.frameStats.fill += selfGlow ? view.fill * (1 + 1 / 5.76) : view.fill;
+      const { effect } = entry;
+      if (!effect || this.fusedShaders.has(code)) return null;
+      if (effect.error) {
+        quarantineShader(code);
+        entry.shaderError = [{ line: 1, message: effect.error }];
+        entry.effect = null;
+        entry.effectSerial++;
+        return null;
       }
-      if (!view.count) return;
-      const region = this.regionFor(e), regionTexture = region?.ready ? this.registry.getCapability("particles").regions.texture(region) : null;
+      const values = shaderParams(config);
+      effect.set({
+        time: time % 3600,
+        distort: config.appearance.distort ?? 16,
+        hasTexture: this.textureFor(entry).image ? 1 : 0,
+        params0: [...values.subarray(0, 4)],
+        params1: [...values.subarray(4, 8)],
+        params2: [...values.subarray(8, 12)],
+        params3: [...values.subarray(12, 16)]
+      });
+      return effect;
+    }
+    _region(simulation) {
+      if (!simulation.config.region?.render) return {};
+      const region = this.registry.getCapability("particles")?.regions.forSource(simulation);
+      if (!region?.ready || !region.source?.image) return { region: NO_REGION };
+      return { region: region.source.image, threshold: region.threshold, matrix: region.matrix };
+    }
+    /** 排次序。已经在位的不动，所以平常每个发射器只比两个数。 */
+    _arrange() {
+      if (this.entries.size === 0) return;
+      const { renderer } = this;
+      const targets = this.runtime.targets || [];
+      const back = [];
+      const front = [];
+      const overlay = [];
+      const around = /* @__PURE__ */ new Map();
+      for (const { simulation, drawableID } of this.entries.values()) {
+        const { mode, targetId: targetId2, targetName } = simulation.config.order;
+        const beside = mode === "before" || mode === "after";
+        const target = beside && targets.find((t) => targetId2 ? t.id === targetId2 : targetName && t.getName?.() === targetName);
+        if (target && Number.isInteger(target.drawableID)) {
+          const spots = around.get(target.drawableID) || around.set(target.drawableID, { before: [], after: [] }).get(target.drawableID);
+          spots[mode].push(drawableID);
+        } else (mode === "back" ? back : mode === "overlay" ? overlay : front).push(drawableID);
+      }
+      renderer.arrangeAround("sprite", { back, front: [...front, ...overlay], around });
+    }
+    configureResources(entry) {
+      const { simulation } = entry;
+      const { appearance, binding } = simulation.config;
+      const target = simulation.boundTarget || this.runtime.targets?.find((t) => t.id === binding?.targetId);
+      const source = builtinFire(appearance) ? fireAtlasURL() : simulation.sheet?.url || appearance.source;
+      const costume = target?.getCostumes?.()?.[target.currentCostume];
+      const memo = `${source}|${appearance.normalSource}|${target?.id || ""}|${target?.currentCostume ?? ""}|${costume?.assetId || ""}`;
+      const waiting = entry.imageBudgetBlocked || entry.normalBudgetBlocked;
+      if (!waiting && entry.memo === memo && (entry.memoAge = (entry.memoAge || 0) + 1) < RECHECK) return;
+      entry.memo = memo;
+      entry.memoAge = 0;
+      this._claim(entry, "image", source, target);
+      this._claim(entry, "normal", appearance.normalSource, target);
+      const { renderer } = this;
+      if (renderer.setDrawablePosture) renderer.setDrawablePosture(entry.drawableID, Number.isInteger(target?.drawableID) ? { of: target.drawableID, shadow: false } : { lie: true });
+    }
+    /** 换贴图：新的到手才放旧的，中间不闪。 */
+    _claim(entry, kind, source, target) {
+      let key = "";
       try {
-        withGLState(gl, () => {
-          const render = () => {
-            if (!view.vao) {
-              view.vao = gl.createVertexArray();
-              view.buffer = gl.createBuffer();
-              gl.bindVertexArray(view.vao);
-              if (!view.vao || !view.buffer) {
-                if (view.vao) gl.deleteVertexArray(view.vao);
-                if (view.buffer) gl.deleteBuffer(view.buffer);
-                view.vao = view.buffer = null;
-                throw Error("\u65E0\u6CD5\u5206\u914D\u7C92\u5B50\u5B9E\u4F8B\u7F13\u51B2");
-              }
-              gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-              gl.enableVertexAttribArray(0);
-              gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
-              gl.bindBuffer(gl.ARRAY_BUFFER, view.buffer);
-              for (let i = 1; i <= 4; i++) {
-                gl.enableVertexAttribArray(i);
-                gl.vertexAttribPointer(
-                  i,
-                  4,
-                  gl.FLOAT,
-                  false,
-                  /* inlined export .INSTANCE_STRIDE */
-                  16 * 4,
-                  (i - 1) * 16
-                );
-                gl.vertexAttribDivisor(i, 1);
-              }
-              view.capacity = 0;
-              view.uploaded = null;
-            } else gl.bindVertexArray(view.vao);
-            bindShaderExtra(gl, view, e.shaderActive ? e.extra : null, view.count, view.uploadKey);
-            if (view.uploaded !== view.uploadKey) {
-              gl.bindBuffer(gl.ARRAY_BUFFER, view.buffer);
-              const bytes = view.count * /* inlined export .INSTANCE_STRIDE */
-              16 * 4;
-              if (view.capacity < bytes || view.capacity > SHRINK_FLOATS * 4 && view.capacity > bytes * SHRINK_RATIO) {
-                view.capacity = view.capacity < bytes ? Math.max(bytes, Math.ceil(view.capacity * 1.5)) : bytes * 2;
-                gl.bufferData(gl.ARRAY_BUFFER, view.capacity, gl.DYNAMIC_DRAW);
-              }
-              gl.bufferSubData(gl.ARRAY_BUFFER, 0, view.data.subarray(0, view.count * /* inlined export .INSTANCE_STRIDE */
-              16));
-              this.uploads++;
-              this.frameStats.uploadBytes += bytes;
-              view.uploaded = view.uploadKey;
-            }
-            gl.useProgram(program);
-            gl.enable(gl.BLEND);
-            gl.disable(gl.DEPTH_TEST);
-            gl.disable(gl.CULL_FACE);
-            gl.disable(gl.STENCIL_TEST);
-            gl.colorMask(true, true, true, true);
-            gl.blendEquation(gl.FUNC_ADD);
-            gl.uniform1i(u.regionMode, region ? region.ready && regionTexture ? 1 : -1 : 0);
-            gl.uniform1i(u.regionTexture, region ? 2 : 0);
-            if (region) {
-              const m = region.matrix || [1, 0, 0, 1, 0, 0];
-              gl.uniformMatrix3fv(u.regionMatrix, false, [m[0], m[1], 0, m[2], m[3], 0, m[4], m[5], 1]);
-              gl.uniform1f(u.regionThreshold, region.threshold || 0);
-              gl.activeTexture(gl.TEXTURE2);
-              gl.bindTexture(gl.TEXTURE_2D, regionTexture || this.white);
-              gl.bindSampler(2, null);
-            }
-            applyBlend(gl, pass === "color" ? c.appearance.blend : "alpha");
-            const appearance = atlasOf(e.simulation, c.appearance);
-            gl.uniform1f(u.frameBlend, c.appearance.frameBlend && !builtinFire(c.appearance) ? 1 : 0);
-            gl.uniformMatrix4fv(u.projection, false, projection);
-            gl.uniform2f(u.atlas, appearance.columns, appearance.rows);
-            const source = this.textureFor(e), texture = source.texture, normal = this.images.texture(e.normal);
-            gl.uniform1i(u.pass, passId);
-            gl.uniform1i(u.primitive, PRIMITIVES[c.appearance.primitive]);
-            gl.uniform1i(u.hasTexture, texture ? 1 : 0);
-            gl.uniform1i(u.hasNormal, normal ? 1 : 0);
-            gl.uniform1i(u.texture, 0);
-            gl.uniform1i(u.normal, 1);
-            gl.uniform1f(u.glow, c.lighting.glow);
-            gl.uniform1f(u.normalStrength, c.appearance.normalStrength);
-            gl.uniform1f(u.flipY, c.appearance.flipY ? 1 : 0);
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, texture || this.white);
-            gl.activeTexture(gl.TEXTURE1);
-            gl.bindTexture(gl.TEXTURE_2D, normal || this.white);
-            gl.bindSampler(0, this.sampler);
-            gl.bindSampler(1, this.sampler);
-            gl.uniform2f(u.texel, 1 / (source.width || 1), 1 / (source.height || 1));
-            gl.uniform2f(u.normalTexel, 1 / (e.normal?.width || 1), 1 / (e.normal?.height || 1));
-            const [sw, sh] = r._nativeSize, bx = projection[0] * sw, by = projection[1] * sh, cx = projection[4] * sw, cy = projection[5] * sh, bLength = Math.hypot(bx, by) || 1, cLength = Math.hypot(cx, cy) || 1;
-            gl.uniformMatrix2fv(u.normalBasis, false, [bx / bLength, by / bLength, cx / cLength, cy / cLength]);
-            gl.uniform4fv(u.material, opts.fxMaterial || [c.lighting.receive ? 1 : 0, 0, 0, 1]);
-            gl.uniform1f(u.expand, 1);
-            gl.uniform1f(u.gain, 1);
-            gl.uniform1f(u.emissive, pipeline && pass === "color" && !lookProgram ? emissiveGain(c.lighting.glow) : 1);
-            const scene = lookProgram && c.appearance.blend === "distort" ? (this.sceneCopy || (this.sceneCopy = new SceneCopy(gl))).capture() : null;
-            if (lookProgram) setLookUniforms(gl, u, { time: e.simulation.time, config: c, resolution: r._nativeSize, scene });
-            let restoreLit = null;
-            if (litProgram) {
-              const saved = [3, 4].map((unit) => {
-                gl.activeTexture(gl.TEXTURE0 + unit);
-                return [unit, gl.getParameter(gl.TEXTURE_BINDING_2D), gl.getParameter(gl.SAMPLER_BINDING)];
-              });
-              gl.activeTexture(gl.TEXTURE3);
-              gl.bindTexture(gl.TEXTURE_2D, receiver.u_litLight);
-              gl.bindSampler(3, null);
-              gl.activeTexture(gl.TEXTURE4);
-              gl.bindTexture(gl.TEXTURE_2D, receiver.u_litSunMask || this.white);
-              gl.bindSampler(4, null);
-              gl.uniform1i(u.litLight, 3);
-              gl.uniform1i(u.litSunMask, 4);
-              gl.uniform2fv(u.litViewport, receiver.u_litViewport);
-              gl.uniform3fv(u.litAmbient, receiver.u_litAmbient);
-              gl.uniform3fv(u.litSun, receiver.u_litSun);
-              gl.uniform1f(u.litSunShadow, receiver.u_litSunShadow);
-              gl.uniform1f(u.litReceive, 1);
-              restoreLit = () => {
-                for (const [unit, texture2, sampler] of saved) {
-                  gl.activeTexture(gl.TEXTURE0 + unit);
-                  gl.bindTexture(gl.TEXTURE_2D, texture2);
-                  gl.bindSampler(unit, sampler);
-                }
-                gl.activeTexture(gl.TEXTURE0);
-              };
-            }
-            this.timer.measure(() => gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, view.count));
-            this.drawCalls++;
-            this.frameStats.drawCalls++;
-            restoreLit?.();
-            scene?.restore();
-            if (selfGlow) {
-              gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
-              gl.uniform1i(u.primitive, 0);
-              gl.uniform1f(u.expand, 2.4);
-              gl.uniform1f(u.gain, Math.min(c.lighting.glow * 0.18, 0.5) * (builtinFire(c.appearance) ? 0.12 : 1));
-              this.timer.measure(() => gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, view.count));
-              this.drawCalls++;
-              this.frameStats.drawCalls++;
-            }
-          };
-          return region ? withRegionUnit(gl, render) : render();
-        }, opts.fxGLState);
+        key = source ? this.images.describe(source, target).key : "";
       } catch (error) {
-        if (this.lost || gl.isContextLost()) return;
-        this.disable(`GPU \u7ED8\u5236\u5931\u8D25\uFF1A${error.message}`);
+        entry.resourceError = error.message;
+        return;
       }
+      const blocked = entry[`${kind}BudgetBlocked`];
+      const limit = this.registry.getCapability("particles")?.state.quality?.textureMiB ?? 256;
+      const stillFull = !blocked || limit <= blocked.maximumMiB && this.images.memory().gpuBytes >= blocked.usedBytes;
+      if (entry[`${kind}Key`] === key && stillFull) return;
+      entry[`${kind}Key`] = key;
+      entry[`${kind}BudgetBlocked`] = null;
+      this.images.release(entry[`${kind}Pending`]);
+      entry[`${kind}Pending`] = null;
+      if (!source) {
+        this.images.release(entry[kind]);
+        entry[kind] = null;
+        return;
+      }
+      let resource;
+      try {
+        resource = this.images.acquire(source, target);
+      } catch (error) {
+        entry.resourceError = error.message;
+        return;
+      }
+      entry[`${kind}Pending`] = resource;
+      resource.promise.then((result) => {
+        if (this.entries.get(entry.simulation.config.id) !== entry || entry[`${kind}Pending`] !== resource) return;
+        entry[`${kind}Pending`] = null;
+        if (result.ok) {
+          this.images.release(entry[kind]);
+          entry[kind] = resource;
+          entry.resourceError = "";
+          entry.simulation.revision++;
+        } else {
+          this.images.release(resource);
+          entry.resourceError = result.error;
+          if (result.reason === "texture-budget") entry[`${kind}BudgetBlocked`] = result;
+        }
+        this.runtime.requestRedraw?.();
+        this.renderer.dirty = true;
+      });
+    }
+    textureFor(entry) {
+      const { videoTargetId, videoTargetName } = entry.simulation.config.appearance;
+      if (videoTargetId || videoTargetName) {
+        const target = this.runtime.targets?.find((t) => t.id === videoTargetId || !videoTargetId && t.getName?.() === videoTargetName);
+        const drawable = target && this.renderer._allDrawables[target.drawableID];
+        if (drawable?.skin) return { image: this.renderer.imageOf(drawable.skin.id), revision: 0 };
+      }
+      const { image } = entry;
+      return {
+        image: image?.ready ? this.renderer.imageOf(image.skinId) : 0,
+        revision: image?.id || 0,
+        pixels: image?.pixels,
+        key: image,
+        width: image?.width,
+        height: image?.height
+      };
+    }
+    /** 灯取粒子的平均颜色。 */
+    sourceSampler(entry) {
+      if (builtinFire(entry.simulation.config.appearance)) return null;
+      const source = this.textureFor(entry);
+      return source.pixels ? (frame) => this._meanColor(entry, frame, source) : null;
+    }
+    _meanColor(entry, frame, source) {
+      const { columns, rows } = atlasOf(entry.simulation, entry.simulation.config.appearance);
+      const signature2 = `${source.revision}:${columns}:${rows}`;
+      if (entry.meanKey !== signature2) {
+        entry.meanKey = signature2;
+        entry.means = /* @__PURE__ */ new Map();
+      }
+      if (entry.means.has(frame)) return entry.means.get(frame);
+      const { width, height, data: data2 } = source.pixels;
+      const cell = [width / columns, height / rows];
+      const steps = cell.map((size) => Math.max(1, Math.min(8, Math.floor(size))));
+      const sum = [0, 0, 0, 0];
+      for (let y = 0; y < steps[1]; y++) {
+        for (let x = 0; x < steps[0]; x++) {
+          const px = Math.min(width - 1, Math.floor((frame % columns + (x + 0.5) / steps[0]) * cell[0]));
+          const py = Math.min(height - 1, Math.floor((Math.floor(frame / columns) + (y + 0.5) / steps[1]) * cell[1]));
+          const at2 = (py * width + px) * 4;
+          const alpha = data2[at2 + 3] / 255;
+          for (let k = 0; k < 3; k++) sum[k] += data2[at2 + k] / 255 * alpha;
+          sum[3] += alpha;
+        }
+      }
+      const mean = sum[3] > 0 ? [sum[0] / sum[3], sum[1] / sum[3], sum[2] / sum[3], sum[3] / (steps[0] * steps[1])] : [0, 0, 0, 0];
+      entry.means.set(frame, mean);
+      return mean;
     }
     inspect() {
+      const entries = [...this.entries.values()];
       return {
-        available: Boolean(this.bridge) && !this.graphics?.state?.blocked,
+        available: true,
         backend: this.backend,
-        fallbackReason: this.fallbackReason,
-        capabilities: { additive: this.backend === "gpu", opticalSurfaces: Boolean(this.interceptSupported), ordering: this.bridge?.layoutSupported !== false },
-        interceptSupported: this.interceptSupported,
-        error: this.error,
-        drawCalls: this.drawCalls,
-        uploads: this.uploads,
-        batches: this.entries.size,
+        fallbackReason: "",
+        error: "",
+        interceptSupported: true,
+        capabilities: { additive: true, opticalSurfaces: true, ordering: true },
+        batches: entries.length,
         frame: { ...this.frameStats },
-        gpu: this.timer?.inspect(),
-        contextLost: this.lost,
-        graphics: this.graphics?.state?.inspect(),
-        resources: this.images?.inspect(),
-        bufferBytes: [...this.entries.values()].reduce((n, e) => n + e.views.reduce((m, v) => m + v.capacity, 0), this.batchView?.capacity || 0),
-        resourceErrors: [...this.entries.values()].filter((e) => e.resourceError).map((e) => ({ id: e.simulation.config.id, error: e.resourceError })),
-        shaderErrors: [...this.entries.values()].filter((e) => e.shaderError).map((e) => ({ id: e.simulation.config.id, error: e.shaderError }))
+        gpu: null,
+        contextLost: false,
+        graphics: null,
+        resources: this.images.inspect(),
+        bufferBytes: entries.reduce((sum, e) => sum + e.data.byteLength, 0),
+        resourceErrors: entries.filter((e) => e.resourceError).map((e) => ({ id: e.simulation.config.id, error: e.resourceError })),
+        shaderErrors: entries.filter((e) => e.shaderError).map((e) => ({ id: e.simulation.config.id, error: e.shaderError }))
       };
     }
     dispose() {
-      if (this.batchView && !this.lost) {
-        if (this.batchView.vao) this.gl.deleteVertexArray(this.batchView.vao);
-        if (this.batchView.buffer) this.gl.deleteBuffer(this.batchView.buffer);
-      }
-      this.batchView = null;
-      this.sceneCopy?.dispose();
-      this.sceneCopy = null;
-      this._before?.();
-      this._layout?.();
-      this._overlay?.();
-      this._after?.();
-      this.timer?.dispose();
+      this.off();
       for (const id of [...this.entries.keys()]) this.remove(id);
-      this.graphics?.release();
-      this.graphics = null;
-      if (this.gl) {
-        if (!this.lost) {
-          if (this.program) this.gl.deleteProgram(this.program);
-          if (this.quad) this.gl.deleteBuffer(this.quad);
-          if (this.white) this.gl.deleteTexture(this.white);
-          if (this.sampler) this.gl.deleteSampler(this.sampler);
-        }
-      }
     }
   };
 
@@ -13999,11 +12998,6 @@ function onUpdate(p, ctx) {
   var TOUCH_POINT = new Float32Array(3);
   var TOUCH_CELL = 32;
   var touchKey = (x, y) => (x + 32768 & 65535) * 65536 + (y + 32768 & 65535);
-  var drawIndexOf = (r, id) => {
-    if (typeof r.getDrawableOrder !== "function" || typeof r._offstageOf !== "function") return r._drawList.indexOf(id);
-    if (r._offstageOf(id) !== null) return -1;
-    return r.getDrawableOrder(id);
-  };
   var merge = (base, patch) => {
     const out = copy(base);
     for (const [key, value] of Object.entries(patch || {})) {
@@ -14032,8 +13026,8 @@ function onUpdate(p, ctx) {
       this.broadcasts = /* @__PURE__ */ new Map();
       this.worldApi = {
         mouse: () => pointerInWorld(this.runtime),
-        spritePosition: (name) => {
-          const t = this.runtime.getSpriteTargetByName?.(name);
+        spritePosition: (name, stage) => {
+          const t = singleTarget(this.runtime, name, stage);
           return t ? { x: t.x, y: t.y } : null;
         }
       };
@@ -14059,7 +13053,7 @@ function onUpdate(p, ctx) {
       this.sceneDt = /* @__PURE__ */ new Map();
       this.sceneSeen = /* @__PURE__ */ new WeakMap();
       this.frameDelta = 0;
-      this.renderer = render && runtime.renderer ? new ParticleRenderer(runtime, this.registry) : null;
+      this.renderer = render && runtime.renderer ? new CloudRenderer(runtime, this.registry) : null;
       if (this.renderer) this.renderer.shouldRender = () => this.state?.enabled && !this.stopped;
       this.events = [];
       const on = (event, fn) => {
@@ -14082,12 +13076,11 @@ function onUpdate(p, ctx) {
       });
       on("PROJECT_LOADED", () => this.loadState());
       on("RUNTIME_DISPOSED", () => this.dispose());
-      this.unregister = this.registry.registerProvider("particles", { particles: true, editor: true, surfaces: true }, this);
+      this.unregister = this.registry.registerProvider("particles", { particles: true, editor: true }, this);
       this.loadState();
     }
     loadState() {
       this.scripts.clear();
-      this.regions.clear();
       if (this.saveTimer) {
         clearTimeout(this.saveTimer);
         this.saveTimer = null;
@@ -15015,17 +14008,8 @@ function onUpdate(p, ctx) {
       if (single) step(1 / 60);
       else if (work) this.advanceTime(delta, step);
       for (const e of this.emitters.values()) if (e.revision !== e.frameRevision || e.prewarming !== e.framePrewarming) changed = true;
-      this.regions.prune();
       this.simulationMs = this.now() - start;
       if (changed) this.requestDraw();
-    }
-    lightingRevision() {
-      const videos = this.registry.getCapability("lighting")?.videos?.entries;
-      return `${this.lightBudget.pending ? Math.floor(this.now() / (1e3 / 60)) : 0}|` + [...this.emitters.values()].map((e) => {
-        const a = e.config.appearance, target = a.videoTargetId || this.runtime.targets?.find((t) => t.getName?.() === a.videoTargetName)?.id;
-        this.regions.refresh(e);
-        return `${e.revision}:${e.regionRevision || 0}:${e.pose.x}:${e.pose.y}:${e.pose.angle}:${e.hidden}:${e.prewarming}:${videos?.get(target)?.frame || 0}:${usesScreenCoordinates(e) ? cameraSignature(this.runtime.renderer) : ""}`;
-      }).join("|");
     }
     requestDraw() {
       this.renderRevision = (this.renderRevision || 0) + 1;
@@ -15234,10 +14218,10 @@ function onUpdate(p, ctx) {
     setPosition(id, x, y, angle) {
       id = String(id);
       const e = this.emitters.get(id);
-      const finite4 = (v) => Number.isFinite(Number(v)) ? Number(v) : 0;
-      x = finite4(x);
-      y = finite4(y);
-      angle = finite4(angle);
+      const finite5 = (v) => Number.isFinite(Number(v)) ? Number(v) : 0;
+      x = finite5(x);
+      y = finite5(y);
+      angle = finite5(angle);
       if (!e) return this.upsert({ id, x, y, angle });
       if (e.config.binding) {
         this.updatePose(e);
@@ -15668,14 +14652,13 @@ function onUpdate(p, ctx) {
       return { ok: true };
     }
     lightSamples(maximum) {
-      if (this.stopped || !this.state.enabled || this.renderer?.graphics?.state?.blocked || maximum <= 0 || this.state.lightingBudget.maximum <= 0) {
+      if (this.stopped || !this.state.enabled || maximum <= 0 || this.state.lightingBudget.maximum <= 0) {
         this.lightBudget.reset();
         return [];
       }
       const candidates = [];
       for (const e of this.emitters.values()) {
         const entry = this.renderer?.entries.get(e.config.id), config = e.config;
-        if (config.lighting.mode === "area" && this.registry.getCapability("lighting")?.areaLightingAvailable) continue;
         if (e.prewarming || e.hidden || !this.screenOpticsSupported(e) || config.order.mode === "overlay" || entry?.shaded === false || config.lighting.illuminate <= 0) continue;
         this.regions.refresh(e);
         const samples = e.samples(config.lighting.samples, entry ? this.renderer.sourceSampler(entry) : null);
@@ -15693,58 +14676,6 @@ function onUpdate(p, ctx) {
         candidates.push(...samples.filter((sample) => lightAffectsProjection(sample, this.runtime.renderer?._projection)));
       }
       return this.lightBudget.update(candidates, maximum, this.state.lightingBudget, this.now());
-    }
-    areaLightSources() {
-      if (!this.renderer || this.stopped || !this.state.enabled || this.renderer.graphics?.state?.blocked) return [];
-      const result = [], r = this.runtime.renderer, separator = r.layerManager?.shaderSeparators?.[0]?.[2] ?? Infinity;
-      for (const e of this.emitters.values()) {
-        const c = e.config, entry = this.renderer.entries.get(c.id);
-        if (c.lighting.mode !== "area" || c.lighting.illuminate <= 0 || !entry || e.prewarming || e.hidden || c.order.mode === "overlay" || !this.screenOpticsSupported(e) || !e.pool.count && !e.trailPoints.length || drawIndexOf(r, entry.drawableID) >= separator) continue;
-        this.renderer.prepare(entry);
-        this.renderer.configureResources(entry);
-        const texture = this.renderer.textureFor(entry);
-        const boundsKey = `${entry.revision}:${usesScreenCoordinates(e) ? cameraSignature(r) : ""}`;
-        if (entry.areaBoundsKey !== boundsKey) {
-          let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
-          const data2 = entry.data;
-          for (let n = 0; n < entry.count; n++) {
-            const k = n * /* inlined export .INSTANCE_STRIDE */
-            16;
-            if (data2[k + 11] <= 1e-3 && (!data2[k + 6] || data2[k + 7] <= 1e-3)) continue;
-            const radius = instanceRadius(data2, k);
-            left = Math.min(left, data2[k] - radius);
-            right = Math.max(right, data2[k] + radius);
-            bottom = Math.min(bottom, data2[k + 1] - radius);
-            top = Math.max(top, data2[k + 1] + radius);
-          }
-          let bounds = Number.isFinite(left) ? { left, right, bottom, top } : null;
-          if (bounds && usesScreenCoordinates(e)) {
-            const m = screenWorldMatrix(r);
-            if (!m) continue;
-            const corners = [[left, bottom], [left, top], [right, bottom], [right, top]].map(([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
-            bounds = { left: Math.min(...corners.map((p) => p[0])), right: Math.max(...corners.map((p) => p[0])), bottom: Math.min(...corners.map((p) => p[1])), top: Math.max(...corners.map((p) => p[1])) };
-          }
-          entry.areaBounds = bounds;
-          entry.areaBoundsKey = boundsKey;
-        }
-        if (!entry.areaBounds) continue;
-        this.regions.refresh(e);
-        result.push({
-          id: `particles:${c.id}`,
-          ownerId: `particles:${c.id}`,
-          revision: `${e.revision}:${e.regionRevision || 0}:${e.pose.x}:${e.pose.y}:${e.pose.angle}:${texture.revision}:${cameraSignature(r)}`,
-          bounds: entry.areaBounds,
-          layer: c.lighting.layer,
-          radius: c.lighting.radius,
-          height: c.lighting.height,
-          falloff: c.lighting.falloff,
-          intensity: c.lighting.illuminate,
-          priority: c.lighting.priority,
-          shadows: c.lighting.shadows,
-          draw: (projection, size, options) => this.renderer.draw(entry, projection, "emissionSource", { framebufferWidth: size[0], framebufferHeight: size[1], ...options })
-        });
-      }
-      return result;
     }
     configureLightingBudget(patch) {
       this.state.lightingBudget = normalizeState({ lightingBudget: { ...this.state.lightingBudget, ...patch } }).lightingBudget;
@@ -15774,45 +14705,19 @@ function onUpdate(p, ctx) {
         resourceBudgetSupported: images?.version >= 2,
         overFill: (stats.fill || 0) > quality.fillScreens,
         overBatches: (stats.drawCalls || 0) > quality.batches,
-        overImages: imageBytes > quality.textureMiB * 1048576,
-        gpu: this.renderer?.timer?.inspect() || null
+        overImages: imageBytes > quality.textureMiB * 1048576
       };
     }
     screenOpticsSupported(e) {
       return !usesScreenCoordinates(e) || this.registry.getCapability("lighting")?.fxScreenSurfacesVersion === 1;
     }
-    surfaces() {
-      if (!this.renderer?.interceptSupported || this.stopped || !this.state.enabled) return [];
-      const result = [], r = this.runtime.renderer, separator = r.layerManager?.shaderSeparators?.[0]?.[2] ?? Infinity;
-      for (const e of this.emitters.values()) {
-        const c = e.config, entry = this.renderer.entries.get(c.id);
-        if (!entry || e.prewarming || e.hidden || !this.screenOpticsSupported(e) || usesScreenCoordinates(e) && !screenWorldMatrix(r) || c.order.mode === "overlay" || !e.pool.count && !e.trailPoints.length || drawIndexOf(r, entry.drawableID) >= separator) continue;
-        const target = e.surfaceTarget ||= { id: `particles:${c.id}`, isStage: false, isOriginal: true, visible: true, drawableID: entry.drawableID, effects: {}, sprite: { name: c.name }, getName: () => e.config.name };
-        this.regions.refresh(e);
-        target.currentCostume = `${e.revision}:${e.regionRevision || 0}:${e.pose.x}:${e.pose.y}:${e.pose.angle}:${this.renderer.textureFor(entry).revision}:${usesScreenCoordinates(e) ? cameraSignature(r) : ""}`;
-        target.fxSurface = {
-          revision: target.currentCostume,
-          material: { enabled: c.lighting.occlude, participatesInLighting: c.lighting.receive, affectsLayers: c.lighting.affectsLayers, transmission: c.lighting.transmission, staticOccluder: false },
-          textureLight: { enabled: c.lighting.glow > 0, intensity: c.lighting.glow, coreVisibility: 1, layer: c.lighting.layer, radius: c.lighting.radius, samples: c.lighting.samples },
-          normal: Boolean(entry.normal?.ready),
-          normalResource: entry.normal,
-          normalBasis: usesScreenCoordinates(e) ? (projection, size) => this.renderer.normalBasisFor(entry, projection, size) : null,
-          withFallbackNormal: (callback) => this.renderer.withFallbackNormal(entry, callback),
-          prepareFallback: () => this.renderer.prepareFallback(entry)
-        };
-        result.push(target);
-      }
-      return result;
-    }
     emitterStatus(id) {
       const e = this.emitters.get(id);
       if (!e) return null;
       const lighting = this.registry.getCapability("lighting"), requested = e.config.lighting.illuminate > 0 ? e.config.lighting.samples : 0;
-      const graphicsBlocked = Boolean(this.renderer?.graphics?.state?.blocked || lighting?.graphics?.state?.blocked);
-      const linked = Boolean(lighting?.state.enabled && this.state.enabled && !this.stopped && !graphicsBlocked);
+      const linked = Boolean(lighting?.state.enabled && this.state.enabled && !this.stopped);
       const allocated = linked ? (lighting._activeTextureEmitters || []).filter((sample) => sample.sourceTargetId === `particles:${id}`).length : 0;
       const excluded = e.config.order.mode === "overlay" || this.renderer?.entries.get(id)?.shaded === false;
-      const area = e.config.lighting.mode === "area" && lighting?.areaLightingAvailable, areaActive = lighting?._activeAreaSources?.some((s) => s.id === `particles:${id}`);
       return {
         id,
         count: e.pool.count,
@@ -15834,7 +14739,7 @@ function onUpdate(p, ctx) {
           enabled: Boolean(lighting?.state.enabled),
           requested,
           allocated,
-          state: graphicsBlocked ? "graphics-unavailable" : !lighting ? "standalone" : !lighting.state.enabled ? "disabled" : excluded ? "foreground" : !this.screenOpticsSupported(e) ? "screen-unsupported" : !requested ? "no-illumination" : !e.pool.count && !e.trailPoints.length ? "idle" : area ? areaActive ? "area" : "area-budget" : allocated ? "linked" : "no-slots"
+          state: !lighting ? "standalone" : !lighting.state.enabled ? "disabled" : excluded ? "foreground" : !this.screenOpticsSupported(e) ? "screen-unsupported" : !requested ? "no-illumination" : !e.pool.count && !e.trailPoints.length ? "idle" : allocated ? "linked" : "no-slots"
         }
       };
     }
@@ -15843,7 +14748,6 @@ function onUpdate(p, ctx) {
         version: this.version,
         build: this.build,
         scripts: this.scripts.inspect(),
-        regions: this.regions.inspect(),
         protocol: this.registry.inspect?.().protocol || null,
         enabled: this.state.enabled,
         paused: this.paused,
@@ -15877,7 +14781,6 @@ function onUpdate(p, ctx) {
       };
     }
     dispose() {
-      this.regions.clear();
       this.scripts.clear();
       if (this.disposed) return;
       this.disposed = true;
@@ -15903,9 +14806,6 @@ function onUpdate(p, ctx) {
       this.emitters.clear();
     }
   };
-
-  // particles/src/assets/icon.svg.js
-  var icon_namespaceObject = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDQwIDQwIj48dGl0bGU+cGFydGljbGVzLWljb248L3RpdGxlPjxwYXRoIGQ9Ik0xOCA1UTE5LjgwMCAxOC4yMDAgMzMgMjBRMTkuODAwIDIxLjgwMCAxOCAzNVExNi4yMDAgMjEuODAwIDMgMjBRMTYuMjAwIDE4LjIwMCAxOCA1WiIgZmlsbD0iI0ZGQjNDRiIvPjxjaXJjbGUgY3g9IjMyIiBjeT0iOSIgcj0iMyIgZmlsbD0iI0ZGRDI0RCIvPjwvc3ZnPg==";
 
   // core/src/host.js
   var g = globalThis;
@@ -16207,6 +15107,289 @@ function onUpdate(p, ctx) {
     }
     return null;
   };
+  var hexToRgb = (hex2) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex2 || "").trim());
+    if (!m) {
+      return [1, 1, 1];
+    }
+    const n = parseInt(m[1], 16);
+    return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+  };
+
+  // particles/src/trails.js
+  var LIMIT = 256;
+  var MAX_OWN = 16;
+  var MAX_TOTAL = 256;
+  var finite3 = (value) => Number.isFinite(value) && Math.abs(value) < 1e7;
+  var point = (ax, ay, bx, by, time) => ({ ax, ay, bx, by, time });
+  var anchor = (target, name) => {
+    if (name === "_center_") return { x: target.x, y: target.y };
+    if (name === "_tip_") return localOnStage(target, { x: 36, y: 0 });
+    const entry = anchorsOf(target).find((a) => a.id === name || a.name === name);
+    return entry ? anchorOnStage(target, entry.id) : null;
+  };
+  var Strip = class {
+    constructor() {
+      this.points = [];
+      this.time = 0;
+      this.life = 0.18;
+      this.vertices = new Float32Array(24 * 16);
+      this.cut = false;
+    }
+    sample(ax, ay, bx, by) {
+      if (![ax, ay, bx, by].every(finite3) || Math.hypot(bx - ax, by - ay) < 1e-3) {
+        this.cut = true;
+        return;
+      }
+      const list = this.points;
+      const before = list[list.length - 1];
+      const end = point(ax, ay, bx, by, this.time);
+      if (!before || this.cut) {
+        end.split = true;
+        this.cut = false;
+      } else {
+        const root = Math.hypot(ax - before.ax, ay - before.ay);
+        const tip = Math.hypot(bx - before.bx, by - before.by);
+        const l0 = Math.hypot(before.bx - before.ax, before.by - before.ay);
+        const l1 = Math.hypot(bx - ax, by - ay);
+        const angle = Math.atan2(before.by - before.ay, before.bx - before.ax);
+        const delta = Math.atan2(by - ay, bx - ax) - angle;
+        const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+        if (Math.max(root, tip) < 0.04) {
+          if (list.length === 1) before.time = this.time;
+          return;
+        }
+        if (root > Math.max(96, 1.5 * l0) || tip > Math.max(128, 2.5 * l0) || this.time - before.time > this.life || Math.abs(turn) > 2.97) {
+          end.split = true;
+        } else {
+          const count = Math.min(40, Math.ceil(Math.max(root / 6, tip / 6, Math.abs(turn) / 0.1)));
+          for (let i = 1; i < count; i++) {
+            const k = i / count;
+            const x = before.ax + (ax - before.ax) * k;
+            const y = before.ay + (ay - before.ay) * k;
+            const radius = l0 + (l1 - l0) * k;
+            const theta = angle + turn * k;
+            list.push(point(
+              x,
+              y,
+              x + radius * Math.cos(theta),
+              y + radius * Math.sin(theta),
+              before.time + (this.time - before.time) * k
+            ));
+          }
+        }
+      }
+      list.push(end);
+      if (list.length > LIMIT) list.splice(0, list.length - LIMIT);
+    }
+    advance(seconds) {
+      this.time += seconds;
+      let first = 0;
+      while (first < this.points.length && this.time - this.points[first].time >= this.life) first++;
+      if (first) this.points.splice(0, first);
+    }
+    mesh() {
+      const list = this.points;
+      if (this.vertices.length < list.length * 24) this.vertices = new Float32Array(list.length * 48);
+      const data2 = this.vertices;
+      let at2 = 0;
+      const put = (p, tip) => {
+        data2[at2++] = tip ? p.bx : p.ax;
+        data2[at2++] = tip ? p.by : p.ay;
+        data2[at2++] = Math.max(0, 1 - (this.time - p.time) / this.life);
+        data2[at2++] = tip ? 1 : 0;
+      };
+      for (let i = 1; i < list.length; i++) {
+        const a = list[i - 1];
+        const b = list[i];
+        if (b.split) continue;
+        put(a, false);
+        put(a, true);
+        put(b, true);
+        put(a, false);
+        put(b, true);
+        put(b, false);
+      }
+      return data2.subarray(0, at2);
+    }
+  };
+  var Trails = class {
+    constructor(runtime, controller) {
+      this.runtime = runtime;
+      this.controller = controller;
+      this.byOwner = /* @__PURE__ */ new Map();
+      this.count = 0;
+      this.onRemove = (target) => this.clear(null, target);
+      this.onScene = () => {
+        for (const items of this.byOwner.values()) {
+          for (const strip of items.values()) {
+            const id = strip.stage?.sceneId;
+            if (id && id !== "*" && runtime.scenes?.get(id)?.state !== "live") this.remove(strip);
+          }
+        }
+      };
+      runtime.on?.("targetWasRemoved", this.onRemove);
+      runtime.on?.("SCENE_STATE_UPDATE", this.onScene);
+      runtime.gameTrails = this;
+    }
+    get(target, name) {
+      return this.byOwner.get(target)?.get(String(name));
+    }
+    configure(target, args) {
+      const name = String(args.NAME ?? "");
+      const life = Number(args.SECONDS);
+      const color2 = parseColor(args.COLOR);
+      if (!name.trim() || !color2 || !Number.isFinite(life) || life <= 0) return;
+      this.controller.wake();
+      let strip = this.get(target, name);
+      if (!strip) {
+        const r = this.runtime.renderer;
+        const items = this.byOwner.get(target) || /* @__PURE__ */ new Map();
+        if (!r || items.size >= MAX_OWN || this.count >= MAX_TOTAL) return;
+        strip = new Strip();
+        strip.name = name;
+        strip.target = target;
+        strip.stage = this.runtime.getStageForTarget(target);
+        strip.drawableID = r.createDrawable("sprite");
+        r.setDrawablePosture?.(strip.drawableID, { of: target.drawableID, shadow: false });
+        strip.unregister = this.attach(strip);
+        this.byOwner.set(target, items);
+        items.set(name, strip);
+        this.count++;
+      }
+      strip.life = Math.max(0.02, Math.min(5, life));
+      strip.color = hexToRgb(color2);
+      return strip;
+    }
+    /** 画之前把截面写进网格。 */
+    attach(strip) {
+      const r = this.runtime.renderer;
+      const mesh = r.createMesh();
+      const white = 4294967295;
+      let texture = 0;
+      let tint = "";
+      const off = r.beforeDraw(() => {
+        const on = strip.points.length > 1 && strip.stage === this.controller.foregroundStage() && this.controller.state.enabled && !this.controller.stopped;
+        r.updateDrawableVisible(strip.drawableID, on);
+        if (!on) return;
+        if (tint !== String(strip.color)) {
+          if (texture) r.destroyTexture(texture);
+          texture = r.createTrailTexture(strip.color);
+          tint = String(strip.color);
+          r.dressDrawable(strip.drawableID, [{ mesh, image: texture }], { free: true });
+        }
+        const data2 = strip.mesh();
+        const count = data2.length / 4;
+        mesh.reserve(count);
+        mesh.begin();
+        for (let i = 0; i < data2.length; i += 4) mesh.vertex(data2[i], data2[i + 1], data2[i + 2], data2[i + 3], white);
+        mesh.end(Uint32Array.from({ length: count }, (_, i) => i));
+      });
+      return () => {
+        off();
+        if (texture) r.destroyTexture(texture);
+      };
+    }
+    bind(target, args) {
+      if (!args.ROOT || !args.TIP) return;
+      const strip = this.configure(target, args);
+      if (!strip) return;
+      if (strip.root !== args.ROOT || strip.tip !== args.TIP) strip.cut = true;
+      strip.root = String(args.ROOT);
+      strip.tip = String(args.TIP);
+      strip.pending = null;
+    }
+    record(target, args) {
+      const points = [args.X1, args.Y1, args.X2, args.Y2].map(Number);
+      if (!points.every(finite3)) return;
+      const strip = this.configure(target, args);
+      if (!strip) return;
+      strip.root = null;
+      strip.pending = points;
+    }
+    control(target, name, action) {
+      const strip = this.get(target, name);
+      if (!strip) return;
+      if (action === "clear") this.remove(strip);
+      if (action === "cut") strip.cut = true;
+      if (action === "stop") {
+        strip.pending = null;
+        strip.root = null;
+      }
+    }
+    step() {
+      const c = this.controller;
+      if (!this.count || !c.state.enabled || c.stopped || c.paused) return;
+      let dirty = false;
+      for (const items of this.byOwner.values()) {
+        for (const strip of items.values()) {
+          const dt = c.sceneDelta(strip.stage) * c.state.timeScale;
+          if (dt <= 0) continue;
+          const existed = strip.points.length > 1;
+          strip.advance(dt);
+          if (strip.root) {
+            const a = anchor(strip.target, strip.root);
+            const b = anchor(strip.target, strip.tip);
+            if (a && b && strip.target.visible !== false) strip.sample(a.x, a.y, b.x, b.y);
+            else strip.cut = true;
+          } else if (strip.pending) {
+            strip.sample(...strip.pending);
+            strip.pending = null;
+          } else if (!strip.points.length) {
+            this.remove(strip);
+          }
+          if (existed || strip.points.length > 1) dirty = true;
+        }
+      }
+      if (dirty) c.requestDraw();
+    }
+    remove(strip) {
+      const items = this.byOwner.get(strip.target);
+      if (!items?.delete(strip.name)) return;
+      this.count--;
+      strip.unregister();
+      this.runtime.gameShaders?.release((m) => m.trail === strip);
+      const r = this.runtime.renderer;
+      if (r?._allDrawables?.[strip.drawableID]) r.destroyDrawable(strip.drawableID, "sprite");
+      if (!items.size) this.byOwner.delete(strip.target);
+    }
+    clear(stage, target) {
+      const all = target ? [this.byOwner.get(target)] : this.byOwner.values();
+      for (const items of all) {
+        for (const strip of items?.values() || []) {
+          if (!stage || strip.stage === stage) this.remove(strip);
+        }
+      }
+    }
+    dispose() {
+      this.clear();
+      this.runtime.off?.("targetWasRemoved", this.onRemove);
+      this.runtime.off?.("SCENE_STATE_UPDATE", this.onScene);
+      if (this.runtime.gameTrails === this) this.runtime.gameTrails = null;
+    }
+  };
+
+  // particles/src/assets/icon.svg.js
+  var icon_namespaceObject = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDQwIDQwIj48cGF0aCBkPSJNMjcuNSA1LjNMMjkuMSAxMi4wTDM1LjUgMTQuOEwyOS42IDE4LjRMMjguOSAyNS4yTDIzLjcgMjAuN0wxNy4wIDIyLjJMMTkuNiAxNS45TDE2LjEgOS45TDIzLjAgMTAuNVoiIGZpbGw9IiNGRkMwMkUiIHN0cm9rZT0iI0ZGQzAyRSIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMTEuNTAwIiBjeT0iMjQiIHI9IjQiIGZpbGw9IiNGRjZGOUMiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjMzIiByPSIzLjMwMCIgZmlsbD0iI0ZGNkY5QyIvPjxjaXJjbGUgY3g9IjciIGN5PSIzNCIgcj0iMi42MDAiIGZpbGw9IiNGRjZGOUMiIG9wYWNpdHk9Ii43Ii8+PC9zdmc+";
+  var blockIcon = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDQwIDQwIj48cGF0aCBkPSJNMjcuNSA1LjNMMjkuMSAxMi4wTDM1LjUgMTQuOEwyOS42IDE4LjRMMjguOSAyNS4yTDIzLjcgMjAuN0wxNy4wIDIyLjJMMTkuNiAxNS45TDE2LjEgOS45TDIzLjAgMTAuNVoiIGZpbGw9IiNGRkMwMkUiIHN0cm9rZT0iI0ZGQzAyRSIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMTEuNTAwIiBjeT0iMjQiIHI9IjQiIGZpbGw9IiNGRkYiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjMzIiByPSIzLjMwMCIgZmlsbD0iI0ZGRiIvPjxjaXJjbGUgY3g9IjciIGN5PSIzNCIgcj0iMi42MDAiIGZpbGw9IiNGRkYiIG9wYWNpdHk9Ii43Ii8+PC9zdmc+";
+
+  // core/src/block-palette.js
+  var variantFor = (t) => (opcode, label, text, slots) => ({
+    opcode,
+    label: t(label),
+    text: t(text),
+    ...slots && { slots }
+  });
+  var eventOutputs = (names, tooltip) => ({
+    tooltip,
+    expandable: {
+      slot: [{ name: "PARAM", type: "ccw_hat_parameter", defaultValue: names }],
+      min: 0,
+      start: 0,
+      max: names.length,
+      between: " "
+    }
+  });
 
   // core/src/rig-sync.js
   function createRigSync(runtime, spec) {
@@ -16691,7 +15874,7 @@ function onUpdate(p, ctx) {
     }
     return out;
   };
-  var NO_REGION = Object.freeze({ targetId: "", targetName: "", isClone: false, spawn: false, render: false });
+  var NO_REGION2 = Object.freeze({ targetId: "", targetName: "", isClone: false, spawn: false, render: false });
   var stageOfTarget = (runtime, target) => runtime.scenes?.stageOfTarget?.(target) || null;
   var inScene = (target, stage) => {
     const sid = stage ? stage.sceneId : null;
@@ -16753,7 +15936,7 @@ function onUpdate(p, ctx) {
       const at2 = pose2 ? { x: pose2.x + dx * cs + dy * sn, y: pose2.y - dx * sn + dy * cs, angle: pose2.angle + angle } : null;
       const existed = controller.emitters.has(configs[i].id);
       try {
-        controller.upsert({ ...value, ...at2, name, enabled, binding: null, order, cameraMode, region: region || NO_REGION });
+        controller.upsert({ ...value, ...at2, name, enabled, binding: null, order, cameraMode, region: region || NO_REGION2 });
       } catch (error) {
         for (const id of created) {
           if (controller.emitters.has(id)) {
@@ -17661,17 +16844,18 @@ function onUpdate(p, ctx) {
   var num2 = (v) => ({ type: "number", defaultValue: v });
   var str = (v) => ({ type: "string", defaultValue: v });
   var menu = (name, value) => ({ type: "string", menu: name, ...value === void 0 ? {} : { defaultValue: value } });
-  var finite3 = (v) => {
+  var finite4 = (v) => {
     const n = Number(v);
     return v === "" || v === null || v === void 0 || typeof v === "boolean" || !Number.isFinite(n) ? null : n;
   };
   var clampTo2 = (v, [a, b]) => Math.max(a, Math.min(b, v));
+  var notifyNumber = (value) => typeof value === "number" ? Math.round(value * 100) / 100 : value ?? "";
   var toHex = (v) => parseColor(v) || "";
   var truthy = (v) => v === true || v === 1 || ["true", "1", "on", "\u5F00", "\u662F"].includes(String(v).trim().toLowerCase());
   function particleBlocks(ext) {
     const T = ext.text;
     const wait = (opcode, text, args) => ({ opcode, blockType: "command", text: T(text), arguments: args });
-    const cmd = (opcode, text, args = {}) => ({ ...wait(opcode, text, args), compile: "sync" });
+    const cmd = (opcode, text, args = {}, extra = {}) => ({ ...wait(opcode, text, args), compile: "sync", ...extra });
     const rep = (opcode, text, args = {}) => ({ opcode, blockType: "reporter", text: T(text), arguments: args, compile: "sync", disableMonitor: true });
     const boo = (opcode, text, args = {}, extra = {}) => ({ opcode, blockType: "Boolean", text: T(text), arguments: args, compile: "sync", disableMonitor: true, ...extra });
     const hat = (opcode, text, args = {}, extra = {}) => ({
@@ -17686,26 +16870,34 @@ function onUpdate(p, ctx) {
     const fold = (title, closed) => `---${T(title)}|${closed ? "fold-closed" : "fold"}`;
     const items = (list) => list.map(([value, text]) => ({ value, text: T(text) }));
     const me = { filter: ["sprite"] };
+    const trail = () => str(T("\u5200\u5149"));
+    const trailLook = () => ({ COLOR: { type: "color", defaultValue: "#57dfff" }, SECONDS: num2(0.18) });
+    const variant = variantFor(T);
     const info = {
+      blockVariants: [
+        [
+          variant("play", "\u76EE\u6807", "\u5728 [VARIANT] [AT] \u64AD\u653E [EFFECT]"),
+          variant("playAt", "\u5750\u6807", "\u5728 [VARIANT] x [X] y [Y] \u64AD\u653E [EFFECT]")
+        ],
+        [
+          variant("setEmitter", "\u8BBE\u4E3A", "[NAME] \u7684 [PROP] [VARIANT] [VALUE]"),
+          variant("changeEmitter", "\u589E\u52A0", "[NAME] \u7684 [PROP] [VARIANT] [VALUE]"),
+          variant("fadeEmitter", "\u6E10\u53D8\u5230", "\u5728 [SECONDS] \u79D2\u5185\u5C06 [NAME] \u7684 [PROP] [VARIANT] [VALUE]"),
+          variant("setEmitterColor", "\u8BBE\u7F6E\u989C\u8272", "[NAME] [VARIANT] [PROP] \u4E3A [COLOR]", { PROP: "COLOR_PROP" })
+        ]
+      ],
       blocks: [
         ...hasEditor() ? [
           { blockType: "button", text: T("\u7C92\u5B50\u7F16\u8F91\u5668"), func: "openEditor" },
           { blockType: "button", text: T("\u5149\u4E0E\u7C92\u5B50"), func: "openRig" }
         ] : [],
-        // 最常用的八块不进任何一节：一进分类先看到积木，不是一排标题
+        fold("\u5E38\u7528", false),
         cmd("play", "\u5728 [AT] \u64AD\u653E [EFFECT]", { AT: menu("places", MYSELF), EFFECT: menu("effects", "explosion") }),
         cmd("playAt", "\u5728 x [X] y [Y] \u64AD\u653E [EFFECT]", { X: num2(0), Y: num2(0), EFFECT: menu("effects", "explosion") }),
         wait("playWait", "\u5728 [AT] \u64AD\u653E [EFFECT] \u5E76\u7B49\u5F85", { AT: menu("places", MYSELF), EFFECT: menu("effects", "explosion") }),
         cmd("controlEmitter", "\u8BA9 [NAME] [ACTION]", { NAME: menu("emitters", MINE), ACTION: menu("actions", "start") }),
         cmd("burstEmitter", "\u8BA9 [NAME] \u55B7\u51FA [COUNT] \u9897", { NAME: menu("emitters", MINE), COUNT: num2(30) }),
         cmd("setEmitter", "\u628A [NAME] \u7684 [PROP] \u8BBE\u4E3A [VALUE]", { NAME: menu("emitters", MINE), PROP: menu("props", "amount"), VALUE: num2(100) }),
-        cmd("setEmitterColor", "\u628A [NAME] \u7684 [PROP] \u8BBE\u4E3A [COLOR]", {
-          NAME: menu("emitters", MINE),
-          PROP: menu("colorProps", "color"),
-          COLOR: { type: "color", defaultValue: "#ff4d4d" }
-        }),
-        boo("isTouching", "\u78B0\u5230 [EFFECT] \u7684\u7C92\u5B50\uFF1F", { EFFECT: menu("touchEffects", ANY) }, me),
-        fold("\u8C03\u6574"),
         cmd("changeEmitter", "\u628A [NAME] \u7684 [PROP] \u589E\u52A0 [VALUE]", { NAME: menu("emitters", MINE), PROP: menu("props", "amount"), VALUE: num2(10) }),
         wait("fadeEmitter", "\u5728 [SECONDS] \u79D2\u5185\u628A [NAME] \u7684 [PROP] \u53D8\u4E3A [VALUE]", {
           SECONDS: num2(1),
@@ -17713,37 +16905,74 @@ function onUpdate(p, ctx) {
           PROP: menu("props", "amount"),
           VALUE: num2(0)
         }),
+        cmd("setEmitterColor", "\u628A [NAME] \u7684 [PROP] \u8BBE\u4E3A [COLOR]", {
+          NAME: menu("emitters", MINE),
+          PROP: menu("colorProps", "color"),
+          COLOR: { type: "color", defaultValue: "#ff4d4d" }
+        }),
         rep("emitterValue", "[NAME] \u7684 [PROP]", { NAME: menu("emitters", MINE), PROP: menu("values", "amount") }),
+        boo("isTouching", "\u78B0\u5230 [EFFECT] \u7684\u7C92\u5B50\uFF1F", { EFFECT: menu("touchEffects", ANY) }, me),
+        fold("\u53D1\u5C04\u5668", true),
         cmd("setEmitterEffect", "\u628A [NAME] \u6362\u6210 [EFFECT]", { NAME: menu("emitters", MINE), EFFECT: menu("effects", "fire") }),
         cmd("resetEmitter", "\u628A [NAME] \u6062\u590D\u539F\u6837", { NAME: menu("emitters", MINE) }),
-        fold("\u78B0\u5230\u4E0E\u901A\u77E5"),
+        fold("\u78B0\u5230\u4E0E\u901A\u77E5", true),
         cmd("removeTouching", "\u6E05\u6389\u78B0\u5230\u6211\u7684 [EFFECT] \u7C92\u5B50", { EFFECT: menu("touchEffects", ANY) }, me),
-        hat("whenNotify", "\u5F53\u7C92\u5B50\u901A\u77E5 [EVENT]", { EVENT: menu("notifies") }),
+        hat(
+          "whenNotify",
+          "\u5F53\u7C92\u5B50\u901A\u77E5 [EVENT] [EXPAND]",
+          { EVENT: menu("notifies") },
+          eventOutputs(["X", "Y", "ID", "SPEED", "DIR", "EFFECT"], T("\u62D6\u51FA\u7C92\u5B50\u4F4D\u7F6E X \u548C Y\u3001\u78B0\u5230\u7684\u89D2\u8272 ID\u3001\u901F\u5EA6\u3001\u65B9\u5411\u4E0E\u6548\u679C\u540D\u3002"))
+        ),
         rep("notifyValue", "\u8FD9\u9897\u7C92\u5B50\u7684 [PROP]", { PROP: menu("particleValues", "x") }),
-        fold("\u573A\u666F\u91CC\u7684\u53D1\u5C04\u5668", true),
+        fold("\u573A\u666F\u53D1\u5C04\u5668", true),
         cmd("placeEmitter", "\u5728 x [X] y [Y] \u653E\u4E00\u4E2A [EFFECT] \u53EB [NAME]", { X: num2(0), Y: num2(0), EFFECT: menu("effects", "fire"), NAME: str(T("\u706B1")) }),
         cmd("moveEmitter", "\u628A\u53D1\u5C04\u5668 [NAME] \u79FB\u5230 x [X] y [Y]", { NAME: menu("sceneEmitters"), X: num2(0), Y: num2(0) }),
         cmd("removeEmitter", "\u5220\u9664\u53D1\u5C04\u5668 [NAME]", { NAME: menu("removable") }),
-        fold("\u6240\u6709\u7C92\u5B50", true),
+        fold("\u53CC\u70B9\u8F68\u8FF9", true),
+        cmd(
+          "trailOn",
+          "\u8F68\u8FF9 [NAME] \u8DDF\u968F\u6302\u70B9 [ROOT] \u5230 [TIP] \u989C\u8272 [COLOR] \u4FDD\u7559 [SECONDS] \u79D2",
+          { NAME: trail(), ROOT: menu("anchors", "_center_"), TIP: menu("anchors", "_tip_"), ...trailLook() },
+          { ...me, layout: { summary: T("\u6302\u70B9\u8F68\u8FF9"), rows: [{ before: "COLOR" }] } }
+        ),
+        cmd(
+          "trailAt",
+          "\u8F68\u8FF9 [NAME] \u91C7\u6837 x [X1] y [Y1] \u5230 x [X2] y [Y2] \u989C\u8272 [COLOR] \u4FDD\u7559 [SECONDS] \u79D2",
+          { NAME: trail(), X1: num2(0), Y1: num2(0), X2: num2(40), Y2: num2(0), ...trailLook() },
+          { layout: { summary: T("\u91C7\u6837\u53CC\u70B9\u8F68\u8FF9"), rows: [{ before: "X1" }, { before: "COLOR" }] } }
+        ),
+        cmd("controlTrail", "\u8BA9\u8F68\u8FF9 [NAME] [ACTION]", { NAME: trail(), ACTION: menu("trailActions", "stop") }),
+        fold("\u5168\u5C40", true),
         cmd("clearAll", "\u6E05\u7A7A\u6240\u6709\u7C92\u5B50"),
         cmd("setTimeScale", "\u628A\u7C92\u5B50\u7684\u65F6\u95F4\u500D\u7387\u8BBE\u4E3A [VALUE]", { VALUE: num2(1) })
       ],
       menus: {
         // 作品里起的名字、位置能塞积木；纯枚举定死
-        places: { acceptReporters: true, items: "placeMenu" },
+        places: { acceptReporters: true, isTypeable: true, items: "placeMenu" },
         effects: { acceptReporters: true, items: "effectMenu" },
         touchEffects: { acceptReporters: true, items: "touchEffectMenu" },
-        emitters: { acceptReporters: true, items: "emitterMenu" },
+        emitters: { acceptReporters: true, isTypeable: true, items: "emitterMenu" },
         sceneEmitters: { acceptReporters: true, items: "sceneEmitterMenu" },
         removable: { acceptReporters: true, items: "removableMenu" },
+        anchors: { acceptReporters: true, items: "trailAnchorMenu" },
+        trailActions: { items: items([["stop", "\u505C\u6B62"], ["cut", "\u65AD\u5F00"], ["clear", "\u6E05\u7A7A"]]) },
         actions: { items: items([["start", "\u5F00\u59CB"], ["stop", "\u505C\u6B62"], ["clear", "\u6E05\u7A7A"]]) },
         props: { items: "propMenu" },
         colorProps: { items: "colorPropMenu" },
         values: { items: "valueMenu" },
         notifies: { items: "notifyMenu" },
-        particleValues: { items: items([["x", "x"], ["y", "y"], ["direction", "\u65B9\u5411"], ["speed", "\u901F\u5EA6"], ["effect", "\u6548\u679C"], ["other", "\u78B0\u5230\u7684\u89D2\u8272"]]) }
+        particleValues: { items: items([
+          ["x", "x"],
+          ["y", "y"],
+          ["direction", "\u65B9\u5411"],
+          ["speed", "\u901F\u5EA6"],
+          ["effect", "\u6548\u679C"],
+          ["other", "\u78B0\u5230\u7684\u89D2\u8272"],
+          ["targetId", "\u78B0\u5230\u7684\u89D2\u8272 ID"]
+        ]) }
       }
     };
+    markActorBlocks(info.blocks, (block) => block.arguments.NAME?.menu === "emitters" || block.opcode === "trailAt" || block.opcode === "controlTrail");
     redrawAfterCommands(ext, info.blocks);
     return info;
   }
@@ -17777,6 +17006,24 @@ function onUpdate(p, ctx) {
     }
   };
   var particleMethods = {
+    trailOn(args, util) {
+      if (!util.target.isStage) this.trails.bind(util.target, args);
+    },
+    trailAt(args, util) {
+      this.trails.record(util.target, args);
+    },
+    controlTrail(args, util) {
+      this.trails.control(util.target, args.NAME, args.ACTION);
+    },
+    trailAnchorMenu() {
+      const target = this.runtime.getEditingTarget?.();
+      const anchors = target && !target.isStage ? anchorsOf(target) : [];
+      return [
+        { value: "_center_", text: this.text("\u89D2\u8272\u4E2D\u5FC3") },
+        { value: "_tip_", text: this.text("\u524D\u65B9 36 \u6B65") },
+        ...anchors.map((a) => ({ value: a.id, text: a.name || a.id }))
+      ];
+    },
     openRig() {
       globalThis.__gandi3OpenBeside?.("rig", "blocks");
     },
@@ -17815,22 +17062,37 @@ function onUpdate(p, ctx) {
     },
     /**
      * 名字 → 把手们。`_mine_`：我身上全部（舞台 = 这个场景里全部）；`_last_`：这段脚本刚播放的；
-     * 其余按名字找：先我身上的，再场景里的。同名的都算。
+     * 其余按名字找：先我身上的，再场景里的，最后按角色、ID 或标签。显式对象选择只按要求的类型找。
      */
     emittersNamed(name, util, readKey = null) {
-      const key = String(name ?? MINE);
+      const key = String(resourceName(name) ?? MINE);
       const target = util?.target;
-      if (key === LAST) {
+      if (!literalResource(name) && key === LAST) {
+        if (util?.gandiOwner) return [];
         const handle = util?.thread?.[LAST_KEY];
+        if (Array.isArray(handle)) return handle.filter((h) => h.alive);
         return handle && handle.alive ? [handle] : [];
       }
-      const all = key === MINE || key === "";
-      if (!target || target.isStage) {
-        return all ? this.sceneEmitters.find() : this.sceneEmitters.find(key);
+      const all = !literalResource(name) && (key === MINE || key === "");
+      if (util?.gandiOwner) return explicitTarget(this.runtime, name) ? [] : this.rigEmitters(target, all ? null : key, readKey);
+      if (!explicitTarget(this.runtime, name)) {
+        if (all && (!target || target.isStage)) return this.sceneEmitters.find();
+        const handles = this.rigEmitters(target, all ? null : key, readKey);
+        if (all || handles.length) return handles;
+        const scene = this.sceneEmitters.find(key, this.runtime.getStageForTarget?.(target));
+        if (scene.length || literalResource(name)) return scene;
       }
+      const batch = [];
+      for (const owner of selectedTargets(this.runtime, name, target)) {
+        for (const handle of this.rigEmitters(owner, null, readKey)) batch.push(handle);
+        if (batch.length && readKey !== null && readKey !== "count") break;
+      }
+      return batch;
+    },
+    rigEmitters(target, key, readKey) {
       const handles = [];
       for (const item of this.myItems(target)) {
-        if (!all && this.emitterName(item) !== key) continue;
+        if (key !== null && this.emitterName(item) !== key) continue;
         if (readKey === null) {
           handles.push(this.rigHandle(target, item.id));
         } else if (readKey === "count") {
@@ -17839,7 +17101,7 @@ function onUpdate(p, ctx) {
           return [{ kind: "rig", data: item }];
         }
       }
-      return all || handles.length ? handles : this.sceneEmitters.find(key);
+      return handles;
     },
     /** 这一组还没建出来（这一帧刚放的）：等同步完再做。 */
     whenBuilt(handle, fn) {
@@ -17854,25 +17116,25 @@ function onUpdate(p, ctx) {
       }
     },
     /* ---- 播放 ---- */
-    /** 「在哪」→ 舞台坐标，和要不要跟着我的朝向。 */
-    placeOf(at2, util) {
+    /** 挂点优先于普通名字。指定角色或克隆时取发出命令这一刻的位置和朝向。 */
+    placesOf(at2, util) {
       const key = String(at2 ?? MYSELF);
       const target = util?.target;
       if (key === MOUSE) {
-        return pointerInWorld(this.runtime) ?? { x: 0, y: 0 };
+        return [pointerInWorld(this.runtime) ?? { x: 0, y: 0 }];
       }
-      if (!target || target.isStage) {
-        return { x: 0, y: 0 };
+      if (key === MYSELF || key === "") return [this.spritePlace(target)];
+      if (target && !target.isStage && !explicitTarget(this.runtime, at2)) {
+        const anchorName = resourceName(key);
+        const anchor2 = anchorsOf(target).find((a) => a.name === anchorName || a.id === anchorName);
+        if (anchor2) return [this.spritePlace(target, anchor2.id)];
       }
-      let x = target.x, y = target.y;
-      if (key !== MYSELF && key !== "") {
-        const anchor = anchorsOf(target).find((a) => a.name === key || a.id === key);
-        if (anchor) {
-          const p = anchorOnStage(target, anchor.id);
-          x = p.x;
-          y = p.y;
-        }
-      }
+      if (literalResource(at2)) return [];
+      return selectedTargets(this.runtime, at2, target).map((owner) => this.spritePlace(owner));
+    },
+    spritePlace(target, anchor2) {
+      if (!target || target.isStage) return { x: 0, y: 0 };
+      const { x, y } = anchor2 ? anchorOnStage(target, anchor2) : target;
       const mirror = facesLeft(target);
       return { x, y, turn: mirror ? 0 : emitterAngle(target, true), mirror, after: target.id, fixed: isScreenFixed(this.runtime, target) };
     },
@@ -17882,24 +17144,36 @@ function onUpdate(p, ctx) {
         return null;
       }
       this.controller.wake();
-      const handle = this.sceneEmitters.place({ ...place, effect: id, name });
+      const stage = this.runtime.getStageForTarget?.(util?.target);
+      const handle = this.sceneEmitters.place({ ...place, effect: id, name, stage });
       if (util?.thread) {
         util.thread[LAST_KEY] = handle;
       }
       return handle;
     },
+    playBatch(a, util) {
+      const handles = [];
+      for (const place of this.placesOf(a.AT, util)) {
+        const handle = this.playEffect(a.EFFECT, place, util);
+        if (handle) handles.push(handle);
+      }
+      if (util?.thread) util.thread[LAST_KEY] = handles;
+      return handles;
+    },
     play(a, util) {
-      this.playEffect(a.EFFECT, this.placeOf(a.AT, util), util);
+      this.playBatch(a, util);
     },
     playAt(a, util) {
       this.playEffect(a.EFFECT, { x: Number(a.X) || 0, y: Number(a.Y) || 0 }, util);
     },
     playWait(a, util) {
-      const handle = this.playEffect(a.EFFECT, this.placeOf(a.AT, util), util);
-      if (!handle || !this.controller.isFinite(handle.asset)) {
-        return void 0;
+      const waits = [];
+      for (const handle of this.playBatch(a, util)) {
+        if (this.controller.isFinite(handle.asset)) {
+          waits.push(new Promise((resolve) => this.waiting.push({ handle, resolve })));
+        }
       }
-      return new Promise((resolve) => this.waiting.push({ handle, resolve }));
+      return waits.length > 1 ? Promise.all(waits).then(() => void 0) : waits[0];
     },
     /* ---- 开始 / 停止 / 喷 ---- */
     controlEmitter(a, util) {
@@ -17967,7 +17241,7 @@ function onUpdate(p, ctx) {
         case "opacity":
           return Math.round(opacityOf(d) * 1e4) / 100;
         case "direction": {
-          const set2 = finite3(d.direction);
+          const set2 = finite4(d.direction);
           return set2 === null ? (rootOf(asset)?.direction || 0) - (handle.kind === "rig" ? 90 : 0) : set2;
         }
         case "color":
@@ -18012,7 +17286,7 @@ function onUpdate(p, ctx) {
     },
     writeValue(handle, key, value) {
       if (NUMERIC.includes(key)) {
-        const n = finite3(value);
+        const n = finite4(value);
         if (n !== null) {
           handle.patch({ [key]: clampTo2(n, RANGES[key]) });
         }
@@ -18038,7 +17312,7 @@ function onUpdate(p, ctx) {
       } else if (param?.type === "bool") {
         v = truthy(value);
       } else if (param) {
-        v = finite3(value);
+        v = finite4(value);
         if (v === null) {
           return;
         }
@@ -18065,12 +17339,12 @@ function onUpdate(p, ctx) {
       }
     },
     changeEmitter(a, util) {
-      const key = this.propKey(a.PROP), delta = finite3(a.VALUE);
+      const key = this.propKey(a.PROP), delta = finite4(a.VALUE);
       if (delta === null || key === "color" || key === "count") {
         return;
       }
       for (const handle of this.emittersNamed(a.NAME, util)) {
-        const now = finite3(this.valueOf(handle, key));
+        const now = finite4(this.valueOf(handle, key));
         if (now !== null) {
           this.setValue(handle, key, now + delta);
         }
@@ -18081,7 +17355,7 @@ function onUpdate(p, ctx) {
      * 停止、发射器没了、被同一项的新设值 / 新渐变顶掉时立刻放行。
      */
     fadeEmitter(a, util) {
-      const key = this.propKey(a.PROP), to = finite3(a.VALUE), seconds = Number(a.SECONDS) || 0;
+      const key = this.propKey(a.PROP), to = finite4(a.VALUE), seconds = Number(a.SECONDS) || 0;
       if (to === null || key === "color" || key === "count") {
         return void 0;
       }
@@ -18094,7 +17368,7 @@ function onUpdate(p, ctx) {
         }
       };
       for (const handle of this.emittersNamed(a.NAME, util)) {
-        const from = finite3(this.valueOf(handle, key));
+        const from = finite4(this.valueOf(handle, key));
         if (from === null) {
           continue;
         }
@@ -18161,8 +17435,7 @@ function onUpdate(p, ctx) {
       if (!ev) {
         return "";
       }
-      const value = ev[String(a.PROP)];
-      return typeof value === "number" ? Math.round(value * 100) / 100 : value ?? "";
+      return notifyNumber(ev[String(a.PROP)]);
     },
     /** 控制器这一帧攒下的通知 → 起帽子。碰到的是一个角色时，只在它（那一只）身上起。 */
     dispatchNotify(list) {
@@ -18178,11 +17451,20 @@ function onUpdate(p, ctx) {
           // Scratch 的方向：0 朝上，顺时针
           direction: ev.vx || ev.vy ? Math.atan2(ev.vx, ev.vy) * 180 / Math.PI : 0,
           effect: effectOf(this.controller, ev.effect)?.name ?? ev.effect ?? "",
-          other: ev.target ? ev.target.isStage ? "" : ev.target.sprite?.name || "" : ""
+          other: ev.target ? ev.target.isStage ? "" : ev.target.sprite?.name || "" : "",
+          targetId: targetId(this.runtime, ev.target)
         });
         try {
           const sceneId = (ev.stage || this.controller.foregroundStage())?.sceneId || void 0;
-          this.runtime.startHats(`${ID}_whenNotify`, null, ev.target || null, { particles: payload }, sceneId);
+          this.runtime.startHats(`${ID}_whenNotify`, null, ev.target || null, {
+            particles: payload,
+            X: notifyNumber(payload.x),
+            Y: notifyNumber(payload.y),
+            ID: payload.targetId,
+            SPEED: notifyNumber(payload.speed),
+            DIR: notifyNumber(payload.direction),
+            EFFECT: payload.effect
+          }, sceneId);
         } catch (error) {
           console.warn("[particles] \u901A\u77E5\u79EF\u6728\u51FA\u9519", error);
         }
@@ -18214,6 +17496,7 @@ function onUpdate(p, ctx) {
     /** 清空的是说话的这个场景里的粒子：别的场景（在后台跑着的）不动。 */
     clearAll() {
       const stage = this.runtime.getTargetForStage?.() || null;
+      this.trails?.clear(stage);
       const front = this.controller.foregroundStage();
       this.sceneEmitters.clearPlays(stage || void 0);
       for (const [id, e] of [...this.controller.emitters]) {
@@ -18223,7 +17506,7 @@ function onUpdate(p, ctx) {
       }
     },
     setTimeScale(a) {
-      const n = finite3(a.VALUE);
+      const n = finite4(a.VALUE);
       if (n !== null) {
         this.controller.state.timeScale = Math.max(0, Math.min(8, n));
         this.controller.requestDraw();
@@ -18283,6 +17566,7 @@ function onUpdate(p, ctx) {
      * 它那里正在走的渐变。别的场景（在后台跑着的）不动。积木放的、播放的由场景发射器那边清（rig.js）。
      */
     restartScene(stage) {
+      this.trails?.clear(stage);
       this.emitterRig.clearOverridesWhere?.((target) => inScene(target, stage));
       if (this.fades.length) {
         const keep = [];
@@ -18298,6 +17582,7 @@ function onUpdate(p, ctx) {
     },
     /** 停止：渐变作废，等着的脚本放行（它们的线程已经被停掉了）。 */
     stopRuntime() {
+      this.trails?.clear();
       for (const f of this.fades) {
         f.done();
       }
@@ -18319,11 +17604,11 @@ function onUpdate(p, ctx) {
     placeMenu() {
       const target = this.runtime.getEditingTarget?.();
       const anchors = target && !target.isStage ? anchorsOf(target).map((a) => a.name || a.id).filter(Boolean) : [];
-      return [
+      return appendSprites(this.runtime, [
         { value: MYSELF, text: this.text("\u6211") },
         { value: MOUSE, text: this.text("\u9F20\u6807\u6307\u9488") },
-        ...[...new Set(anchors)].map((name) => ({ value: name, text: name }))
-      ];
+        ...[...new Set(anchors)].map((name) => ({ value: resourceValue(this.runtime, name), text: name }))
+      ], this.text("\u89D2\u8272"));
     },
     /** 积木「放一个 … 叫 [名字]」里直接写的名字（塞了变量的不知道值，不猜）。 */
     placedNames() {
@@ -18356,7 +17641,16 @@ function onUpdate(p, ctx) {
       const target = this.runtime.getEditingTarget?.();
       const mine = this.myItems(target).map((it) => this.emitterName(it)).filter(Boolean);
       const names = [.../* @__PURE__ */ new Set([...mine, ...this.sceneNames()])];
-      return [{ value: MINE, text: this.text("\u6211\u7684\u53D1\u5C04\u5668") }, { value: LAST, text: this.text("\u521A\u64AD\u653E\u7684") }, ...names.map((name) => ({ value: name, text: name }))];
+      return appendSprites(
+        this.runtime,
+        [
+          { value: MINE, text: this.text("\u6211\u7684\u53D1\u5C04\u5668") },
+          { value: LAST, text: this.text("\u521A\u64AD\u653E\u7684") },
+          ...names.map((name) => ({ value: resourceValue(this.runtime, name), text: name }))
+        ],
+        this.text("\u89D2\u8272"),
+        (owner) => this.myItems(owner).length > 0
+      );
     },
     sceneEmitterMenu() {
       const names = this.sceneNames();
@@ -18439,7 +17733,36 @@ function onUpdate(p, ctx) {
 
   // particles/src/blocks-en.js
   var EN = {
+    "\u6302\u70B9\u8F68\u8FF9": "Anchor trail",
+    "\u91C7\u6837\u53CC\u70B9\u8F68\u8FF9": "Sample two-point trail",
+    "\u5E38\u7528": "Common",
+    "\u53D1\u5C04\u5668": "Emitters",
+    "\u573A\u666F\u53D1\u5C04\u5668": "Scene emitters",
+    "\u5168\u5C40": "Global",
+    "\u76EE\u6807": "target",
+    "\u5728 [VARIANT] [AT] \u64AD\u653E [EFFECT]": "at [VARIANT] [AT] play [EFFECT]",
+    "\u5750\u6807": "point",
+    "\u5728 [VARIANT] x [X] y [Y] \u64AD\u653E [EFFECT]": "at [VARIANT] x [X] y [Y] play [EFFECT]",
+    "\u8BBE\u4E3A": "set to",
+    "[NAME] \u7684 [PROP] [VARIANT] [VALUE]": "[NAME] [PROP] [VARIANT] [VALUE]",
+    "\u589E\u52A0": "change by",
+    "\u6E10\u53D8\u5230": "fade to",
+    "\u5728 [SECONDS] \u79D2\u5185\u5C06 [NAME] \u7684 [PROP] [VARIANT] [VALUE]": "in [SECONDS] s [NAME] [PROP] [VARIANT] [VALUE]",
+    "\u8BBE\u7F6E\u989C\u8272": "set color",
+    "[NAME] [VARIANT] [PROP] \u4E3A [COLOR]": "[NAME] [VARIANT] [PROP] to [COLOR]",
+    "\u62D6\u51FA\u7C92\u5B50\u4F4D\u7F6E X \u548C Y\u3001\u78B0\u5230\u7684\u89D2\u8272 ID\u3001\u901F\u5EA6\u3001\u65B9\u5411\u4E0E\u6548\u679C\u540D\u3002": "Drag out particle X and Y, the sprite ID hit, speed, direction or effect name.",
+    "\u5F53\u7C92\u5B50\u901A\u77E5 [EVENT] [EXPAND]": "when a particle signals [EVENT] [EXPAND]",
     "\u7C92\u5B50": "Particles",
+    "\u53CC\u70B9\u8F68\u8FF9": "Two-point trails",
+    "\u5200\u5149": "Slash",
+    "\u65AD\u5F00": "break",
+    "\u89D2\u8272\u4E2D\u5FC3": "sprite center",
+    "\u89D2\u8272": "Sprite",
+    "\u78B0\u5230\u7684\u89D2\u8272 ID": "ID of sprite hit",
+    "\u524D\u65B9 36 \u6B65": "36 steps ahead",
+    "\u8F68\u8FF9 [NAME] \u8DDF\u968F\u6302\u70B9 [ROOT] \u5230 [TIP] \u989C\u8272 [COLOR] \u4FDD\u7559 [SECONDS] \u79D2": "trail [NAME] follow anchors [ROOT] to [TIP] color [COLOR] keep [SECONDS] secs",
+    "\u8F68\u8FF9 [NAME] \u91C7\u6837 x [X1] y [Y1] \u5230 x [X2] y [Y2] \u989C\u8272 [COLOR] \u4FDD\u7559 [SECONDS] \u79D2": "trail [NAME] sample x [X1] y [Y1] to x [X2] y [Y2] color [COLOR] keep [SECONDS] secs",
+    "\u8BA9\u8F68\u8FF9 [NAME] [ACTION]": "trail [NAME] [ACTION]",
     "\u7C92\u5B50\u7F16\u8F91\u5668": "Particle editor",
     "\u5149\u4E0E\u7C92\u5B50": "Lights & particles",
     "\u5728 [AT] \u64AD\u653E [EFFECT]": "at [AT] play [EFFECT]",
@@ -19306,6 +18629,7 @@ void main(){
       getRegistry(runtime).getCapability("particles")?.dispose();
       this.controller = new ParticleController(runtime);
       const controller = this.controller;
+      this.trails = new Trails(runtime, controller);
       this.text = createBlockText(runtime, { en: EN });
       this.sceneEmitters = createSceneEmitters(runtime, controller);
       this.emitterRig = createEmitterRig(runtime, controller, this.sceneEmitters);
@@ -19358,21 +18682,23 @@ void main(){
         runtime.off?.("PROJECT_START", onStop);
         runtime.off?.("SCENE_SWITCHED", onSwitched);
         this.stopRuntime();
+        this.trails.dispose();
         this.emitterRig.dispose();
         this.sceneEmitters.dispose();
         dispose();
       };
     }
     getInfo() {
-      const { blocks, menus } = particleBlocks(this);
+      const { blocks, menus, blockVariants } = particleBlocks(this);
       return {
         id: ID,
         name: this.text("\u7C92\u5B50"),
         ...ENGINE_COLOURS,
         menuIconURI: icon_namespaceObject,
-        blockIconURI: icon_namespaceObject,
+        blockIconURI: blockIcon,
         blocks,
-        menus
+        menus,
+        blockVariants
       };
     }
   };

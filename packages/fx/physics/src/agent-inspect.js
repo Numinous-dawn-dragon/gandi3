@@ -18,12 +18,14 @@ export const agentInspectMethods = {
         if (entry) {
             const body = entry.record.native,
                 config = entry.record.config,
-                v = body?.getLinearVelocity?.();
+                v = body?.getLinearVelocity?.(),
+                remaining = entry.world.driveRemaining(entry.id);
             out.body = {
                 type: config.type,
                 mass: round(body?.getMass?.()),
                 awake: body?.isAwake?.(),
                 active: body?.isActive?.(),
+                ...(remaining > 0 ? {driveRemaining: Math.ceil(remaining * 1000) / 1000} : {}),
                 ...(v ? {vx: round(v.x * UNIT_SCALE), vy: round(v.y * UNIT_SCALE)} : {}),
                 ...(config.sensor ? {sensor: true} : {}),
                 ...(config.hiddenMode && config.hiddenMode !== 'keep' ? {whenHidden: config.hiddenMode} : {})

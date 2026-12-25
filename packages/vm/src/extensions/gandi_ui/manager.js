@@ -12,10 +12,18 @@ class Manager {
         this.paused = new Set();
         this.trees = new WeakMap();
         this.images = new WeakMap();
+        this.followers = new WeakMap();
+        runtime.on('targetWasRemoved', target => this.followers.get(target)?.delete(target.id));
         this.down = new Set();
-        this.last = 0;
-        runtime.on('SCENE_WILL_SWITCH', () => this.blur());
+        this.last = null;
+        runtime.on('SCENE_WILL_SWITCH', () => {
+            this.blur();
+            this.current?.disposeAnimations();
+            this.pendingTree()?.disposeAnimations();
+            this.last = null;
+        });
         runtime.on('PROJECT_RUN_PAUSE', paused => {
+            this.last = null;
             if (paused) this.blur();
         });
         runtime.on('RUNTIME_DISPOSED', () => this.reset());
@@ -43,28 +51,49 @@ class Manager {
         for (const target of ui.costumeInstances.keys()) this.restoreMember(target);
     }
 
+    componentCycle (rows) {
+        return new Library(rows).cycle();
+    }
+
+    releaseMaterials (tree) {
+        if (!tree || !this.runtime.gameShaders) return;
+        for (const n of tree.nodes.values()) if (n.materials) this.runtime.gameShaders.releaseUI(n);
+    }
+
+    // 首帧脚本可以在第一次绘制前创建并等待动画，停止时 current 尚未指向它。
+    pendingTree () {
+        const tree = this.trees.get(this.runtime.getTargetForStage?.());
+        return tree !== this.current ? tree : null;
+    }
+
     reset () {
-        this.restore(this.current);
         this.blur();
+        for (const tree of [this.current, this.pendingTree()]) {
+            if (!tree) continue;
+            this.releaseMaterials(tree);
+            this.restore(tree);
+            tree.disposeAnimations();
+        }
         for (const id of this.paused) this.runtime.scenes.resumeScene(id);
         this.paused.clear();
         this.trees = new WeakMap();
         this.current = null;
         this.ctx = null;
         this.renderer = null;
-        this.last = 0;
+        this.last = null;
+        this.runtime.renderer?.clearUIBackdrops?.();
         if (this.runtime.renderer && this.runtime.renderer.setUIOverlay) this.runtime.renderer.setUIOverlay(null);
     }
 
     resetStage (stage) {
         if (!stage) return;
-        this.paused.delete(stage.sceneId);
+        this.pause(stage, false);
         const tree = this.trees.get(stage);
         if (!tree) return;
+        this.releaseMaterials(tree);
         this.restore(tree);
         if (this.current === tree) this.blur();
-        for (const win of tree.windows) win.done = true;
-        for (const n of tree.nodes.values()) for (const track of n.tracks.values()) track.done = true;
+        tree.disposeAnimations();
         this.trees.delete(stage);
     }
 
@@ -120,8 +149,8 @@ class Manager {
         const renderer = rt.renderer;
         const ui = this.tree();
         const now = rt.projectMSecsNow();
-        const dt = this.last && ui === this.current ? Math.max(0, now - this.last) : 0;
-        this.last = now;
+        const dt = !rt.paused && this.last !== null && ui === this.current ? Math.max(0, now - this.last) : 0;
+        this.last = rt.paused ? null : now;
         if (ui !== this.current) {
             this.restore(this.current);
             this.blur();
@@ -131,6 +160,7 @@ class Manager {
         if (ui) costumes.update(ui);
         if (!ui || !ui.nodes.size) {
             if (this.ctx) {
+                renderer?.clearUIBackdrops?.();
                 if (renderer && renderer.setUIOverlay) renderer.setUIOverlay(null);
                 this.ctx = null;
             }
@@ -152,9 +182,22 @@ class Manager {
         }
         if (ui.step(dt, this.ctx)) renderer.setUIOverlay(this.ctx.canvas);
         for (const n of ui.nodes.values()) {
-            if (!n.actor || !n.onStage) continue;
-            const actor = rt.getTargetById(n.actor);
-            if (actor && actor.setXY) actor.setXY(...ui.position(n));
+            if (!n.onStage) continue;
+            if (n.followers?.size) {
+                const pos = ui.position(n);
+                for (const id of n.followers) {
+                    const follower = rt.getNativeTargetById(id);
+                    if (!follower) n.followers.delete(id);
+                    else if (!follower.DollyPro?.isDeleting &&
+                        (!follower.sceneId || follower.sceneId === '*' || follower.sceneId === ui.stage.sceneId)) {
+                        follower.setXY(...pos);
+                    }
+                }
+            }
+            if (!n.actor) continue;
+            const actor = rt.getNativeTargetById ? rt.getNativeTargetById(n.actor) : rt.getTargetById(n.actor);
+            if (actor && actor.setXY && !actor.DollyPro?.isDeleting &&
+                (!actor.sceneId || actor.sceneId === '*' || actor.sceneId === ui.stage.sceneId)) actor.setXY(...ui.position(n));
         }
     }
 
@@ -224,9 +267,25 @@ class Manager {
         if (this.field) this.field.value = String(n.p.value);
     }
 
+    spriteFor (ui, value, owner) {
+        if (value === '' || value == null) return null;
+        const rt = this.runtime;
+        if (ui.preview && rt.scenes?.peerTargets) {
+            // 编辑中的休眠场景未进入运行表，造型名仍应能在本场景原件里预览。
+            const key = String(value);
+            const kind = rt.gandiTargetKind?.(key) || 'auto';
+            if (kind === 'name' || kind === 'auto') {
+                const name = kind === 'name' ? key.slice(5) : key;
+                const found = rt.scenes.peerTargets(ui.stage).find(t => !t.isStage && t.isOriginal !== false && t.getName() === name);
+                if (found) return found;
+            }
+        }
+        return rt.resolveGandiTarget ? rt.resolveGandiTarget(value, owner || ui.stage) : rt.getSpriteTargetByName(value);
+    }
+
     updateMask (ui, n) {
         const mask = n.p.maskMode === 'none' ? null :
-            this.picture(ui, n.p.maskSprite || n.owner?.getName(), n.p.maskImage);
+            this.picture(ui, n.p.maskSprite || n.owner?.getName(), n.p.maskImage, n.owner);
         if (mask !== n.mask) {
             n.mask = mask;
             ui.dirty = true;
@@ -235,8 +294,7 @@ class Manager {
 
     updateSprite (ui, n, item) {
         const rt = this.runtime;
-        const target = name => name && rt.getSpriteTargetByName(name);
-        const actor = n.badge ? n.parent === ui.root ? n.badge : null : target(n.p.follow);
+        const actor = n.badge ? n.parent === ui.root ? n.badge : null : this.spriteFor(ui, n.p.follow, n.owner);
         const m = rt.renderer && rt.renderer._projection;
         const bounds = n.badge && actor && actor.drawableID != null && m && actor.getBounds?.();
         const x = actor && actor.x;
@@ -249,9 +307,13 @@ class Manager {
             n.world = pos;
             ui.dirty = true;
         }
-        const name = n.p.itemCostume && item !== undefined ? String(item) : n.p.image;
+        const fromItem = n.p.itemCostume && item !== undefined;
+        const name = fromItem ? String(item ?? '') : n.p.image;
+        // A vacant inventory slot must not fall back to the atlas sprite's current costume.
+        const emptySlot = !name && (fromItem || n.binding?.props?.image !== undefined);
         const image = n.member ? n.content ? null : this.assetPicture(ui, n.costume) :
-            n.p.sprite ? this.picture(ui, n.p.sprite, name) :
+            emptySlot ? null :
+            n.p.sprite ? this.picture(ui, n.p.sprite, name, n.owner) :
                 name && n.binding?.props?.image !== undefined && n.owner ? this.picture(ui, n.owner.getName(), name) :
                     this.vector(ui, n.artwork);
         if (image !== n.image) {
@@ -287,12 +349,8 @@ class Manager {
         return entry.image;
     }
 
-    picture (ui, sprite, name) {
-        if (!sprite) return null;
-        const rt = this.runtime;
-        const source = sprite === '@stage' ? ui.stage : ui.preview ?
-            rt.scenes.peerTargets(ui.stage).find(t => !t.isStage && t.getName() === sprite) :
-            rt.getSpriteTargetByName(sprite);
+    picture (ui, sprite, name, owner) {
+        const source = sprite === '@stage' ? ui.stage : this.spriteFor(ui, sprite, owner);
         const costumes = source && source.sprite && source.sprite.costumes;
         const costume = costumes && (name ? costumes.find(c => c.name === name) : costumes[source.currentCostume]);
         return this.assetPicture(ui, costume);

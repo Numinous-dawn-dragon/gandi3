@@ -1,7 +1,7 @@
 // 角色：物体类型选「角色」的物体由这里驱动，游戏里的主角、敌人、会走的道具都用它。
 //
 // 刚体物理追求真实：撞了会弹、被推会动、落地会抖。游戏角色要的是另一回事：每一下按键都有确定的
-// 结果。所以角色在 planck 里是运动学物体（不受力、不被推），每一步由这里算好位移：先横着走、再竖着
+// 结果。所以角色在 planck 里是运动学物体（不受力、不被推），每一步由这里算好位移：横版先横着走、再竖着
 // 走，每一段都用形状扫掠找最先碰到的东西，停在它前面，碰到的方向上速度清零 —— 不会弹，也不会被
 // 挤进墙里。平台跳跃的手感（加减速、土狼时间、起跳缓冲、按住跳得高、下落更快、顶点悬停）、
 // 顶头时的角落修正、上下小台阶、贴着坡走、站在移动平台上被带着走、站在绳桥和果冻上都在这里。
@@ -13,6 +13,7 @@
 // 被敌人碰到掉血，都由这些事件接到脚本上。
 import {AABB, Transform, Vec2, Distance, DistanceInput, DistanceOutput, SimplexCache} from 'planck';
 import {UNIT_SCALE} from './config.js';
+import {advanceElevation, blocksAt, overlapZ} from './elevation.js';
 import {CHARACTER_REST_GAP as REST_GAP} from './world.js';
 
 export const CHARACTER_DEFAULTS = {
@@ -179,12 +180,15 @@ export class Characters {
         return s;
     }
     /** 积木每帧调一次：x、y 在 -1 到 1 之间（平台跳跃只看 x），jump 是跳键按着没有。 */
-    input(id, x, y, jump) {
+    input(id, x, y, jump, control = null) {
         const s = this.state(id);
         s.input.x = Math.max(-1, Math.min(1, Number(x) || 0));
         s.input.y = Math.max(-1, Math.min(1, Number(y) || 0));
         s.input.jump = !!jump;
-        if (s.input.jump && !s.lastJump) s.buffer = s.config.jumpBuffer;
+        s.control = control;
+        if (control ? control.pressed : s.input.jump && !s.lastJump) {
+            s.buffer = control ? s.config.jumpBuffer || Number.EPSILON : s.config.jumpBuffer;
+        }
         s.lastJump = s.input.jump;
         s.patrol = null;
         s.idle = 0;
@@ -198,6 +202,7 @@ export class Characters {
     /** 巡逻：一直朝着一个方向走，碰墙掉头；ledge 为真时走到平台边缘也掉头。 */
     patrol(id, speed, ledge) {
         const s = this.state(id);
+        s.control = null;
         s.patrol = {speed: Math.abs(Number(speed) || 0), ledge: !!ledge};
         if (!s.facing) s.facing = speed < 0 ? -1 : 1;
         s.idle = 0;
@@ -217,6 +222,7 @@ export class Characters {
     }
     /** 这个角色实际按哪种模式走。 */
     modeOf(world, s) {
+        if (s.control) return s.control.mode;
         const m = s.config.mode;
         if (m !== 'auto') return m;
         return world.config.view === 'side' ? 'platformer' : 'topdown';
@@ -324,6 +330,13 @@ export class Characters {
             b = record.native,
             c = s.config;
         if (!b.isActive()) return;
+        if (s.control && s.control.frame !== this.controller.runtime.input.frame) {
+            s.control = null;
+            s.input.x = s.input.y = s.buffer = 0;
+            s.input.jump = false;
+        }
+        const drive = world.characterDrive(record.id, s);
+        if (s.control && drive?.vy != null) s.buffer = 0;
         this.adoptExternal(s, b);
         s.idle += dt;
         // 没人喂输入的角色（没写脚本、或者停了）照样受重力、落地，只是不走
@@ -335,6 +348,7 @@ export class Characters {
             mode = this.modeOf(world, s);
         if (mode === 'grid') return this.moveGrid(world, record, s, dt);
         const topdown = mode === 'topdown';
+        const elevated = topdown && record.elevation?.kind === 'actor';
         const wasInWater = s.inWater;
         s.inWater = !topdown && this.inFluid(world, record, s.inWater);
         // 出水：划水的速度只够在水里用，冲出水面只窜一小下，开阔水面上不能当跳台。
@@ -351,7 +365,7 @@ export class Characters {
         if (dir) s.facing = dir < 0 ? -1 : 1;
         if (topdown && !s.patrol) this.face(s, s.input.x, s.input.y);
         const speedScale = s.inWater ? c.swimSpeed : 1,
-            maxSpeed = (s.patrol ? s.patrol.speed : c.maxSpeed) * speedScale;
+            maxSpeed = (s.patrol ? s.patrol.speed : s.control?.speed ?? c.maxSpeed) * speedScale;
         const rate = (value, target, grounded) => {
             const ground = grounded || topdown,
                 accel = ground ? c.acceleration : c.airAcceleration,
@@ -424,7 +438,7 @@ export class Characters {
                     s.dropTime = 0.25;
                     s.grounded = false;
                 }
-                if (s.buffer > 0 && s.coyote > 0 && g < 0) {
+                if (s.buffer > 0 && (s.coyote > 0 || (s.control && s.grounded)) && g < 0) {
                     s.vy = Math.sqrt(2 * -g * c.jumpHeight);
                     s.buffer = s.coyote = 0;
                     s.rising = true;
@@ -460,6 +474,18 @@ export class Characters {
             s.buffer = Math.max(0, s.buffer - dt);
         }
 
+        // 覆盖输入和重力算出的速度，随后仍走原有的形状扫掠、斜坡和贴地处理。
+        if (drive) {
+            if (drive.vx !== null) s.vx = drive.vx;
+            if (drive.vy !== null) {
+                s.vy = drive.vy;
+                s.rising = false;
+                if (s.vy > 0) {
+                    s.grounded = false;
+                    s.coyote = 0;
+                }
+            }
+        }
         /* ---- 位移 ---- */
         const start = b.getPosition(),
             angle = b.getAngle();
@@ -486,10 +512,16 @@ export class Characters {
             // 别的角色不挡路（它们之间用事件）。动态物体和墙一样挡着：能推多快由 pushBody 定，
             // 角色只跟着它走。不能让运动学的身体硬顶过去：那样力气无限大，箱子会被挤进墙里
             if (r?.config.type === 'character') return false;
+            if (elevated && r?.elevation) return blocksAt(record.elevation, r, x, y);
             return true;
         };
+        const manualTopdown = topdown && !s.patrol;
         const cast = (px, py, rx, ry, oneWay = true) =>
-            world.castBody(record, px, py, angle, rx, ry, blocks, {oneWay, grazing: false, floor: walkable});
+            world.castBody(record, px, py, angle, rx, ry, blocks, {
+                oneWay, grazing: false, floor: walkable,
+                // 切向滑行只跳过近乎平行的接触，浅角斜墙也要挡住。
+                grazingCos: manualTopdown ? 1e-5 : undefined
+            });
         const drop = s.dropTime > 0 || !!s.climb;
         s.dropTime = Math.max(0, (s.dropTime || 0) - dt);
         s.wall = 0;
@@ -505,7 +537,10 @@ export class Characters {
             dx = ((s.vx * slopeRate + belt) * dt) / UNIT_SCALE + (s.carry?.x || 0);
         this.castingVertical = false;
         const startX = x;
-        if (dx) {
+        const dy = (s.vy * dt) / UNIT_SCALE + (s.carry?.y || 0);
+        if (manualTopdown) {
+            ({x, y} = this.slideTopdown(cast, s, x, y, dx, dy, hits));
+        } else if (dx) {
             // 地上走：迈小台阶；空中往下落时撞到平台边：差几像素就够上去的，抬上去（不然差一点点就摔下去）
             const stepUp = topdown ? 0 : s.grounded ? c.stepHeight : s.vy <= 0 ? c.cornerCorrection : 0;
             // 横向走多少不因为坡变：碰到能站的面就顺着它接着走剩下的，一步里可能换好几个面（坡脚、坡顶）
@@ -548,20 +583,12 @@ export class Characters {
                         }
                     }
                 }
-                // 俯视：差一点就能从墙角旁边过去的，往旁边引过去（只在基本横着走的时候）
-                const around =
-                    topdown && !s.patrol && Math.abs(s.input.y) < 0.3
-                        ? this.slideAround(cast, x, y, restX, 0, c.cornerCorrection)
-                        : 0;
-                if (around) y += around;
-                else {
-                    s.wall = dx > 0 ? 1 : -1;
-                    if (s.vx * dx > 0) s.vx = 0;
-                    hits.push({fixture: hit.fixture, kind: 'side'});
-                    if (s.patrol) {
-                        s.facing = -s.facing;
-                        if (topdown) this.face(s, -s.faceX, s.faceY);
-                    }
+                s.wall = dx > 0 ? 1 : -1;
+                if (s.vx * dx > 0) s.vx = 0;
+                hits.push({fixture: hit.fixture, kind: 'side'});
+                if (s.patrol) {
+                    s.facing = -s.facing;
+                    if (topdown) this.face(s, -s.faceX, s.faceY);
                 }
                 break;
             }
@@ -581,9 +608,8 @@ export class Characters {
         const wasGrounded = s.grounded;
         s.grounded = false;
         s.groundHit = null;
-        const dy = (s.vy * dt) / UNIT_SCALE + (s.carry?.y || 0);
         this.castingVertical = true;
-        if (dy) {
+        if (!manualTopdown && dy) {
             let hit = cast(x, y, 0, dy, !drop);
             if (hit && dy > 0 && !topdown && c.cornerCorrection > 0) {
                 // 角落修正：头只擦到边角，往旁边挪一点就能过去
@@ -601,16 +627,9 @@ export class Characters {
                 const t = Math.max(0, hit.lambda - SKIN / Math.abs(dy));
                 y += dy * t;
                 if (topdown) {
-                    const around =
-                        !s.patrol && Math.abs(s.input.x) < 0.3
-                            ? this.slideAround(cast, x, y, 0, dy, c.cornerCorrection)
-                            : 0;
-                    if (around) x += around;
-                    else {
-                        if (s.vy * dy > 0) s.vy = 0;
-                        hits.push({fixture: hit.fixture, kind: 'side'});
-                        if (s.patrol && s.faceY) this.face(s, s.faceX, -s.faceY);
-                    }
+                    if (s.vy * dy > 0) s.vy = 0;
+                    hits.push({fixture: hit.fixture, kind: 'side'});
+                    if (s.patrol && s.faceY) this.face(s, s.faceX, -s.faceY);
                 } else if (dy < 0 && hit.normal.y > walkable) {
                     this.land(world, s, hit, hits, c);
                 } else if (dy > 0) {
@@ -655,12 +674,22 @@ export class Characters {
         // 站稳时把脚底和地面之间的缝校正成固定的一层：缝的大小本来随地面形状在 0.8～1.2 像素之间变，
         // 世界里角色形状上移的量（CHARACTER_REST_GAP）按这层缝算，画出来的脚正好贴地
         if (!topdown && s.grounded && s.groundHit) y += this.settle(record, x, y, b.getAngle(), s.groundHit);
+        if (s.control && s.jumped) s.jumpFrame = s.control.frame;
         s.jumped = false;
         // 站在绳桥、果冻、沙堆上
         if (!topdown && !s.grounded && s.vy <= 0 && !s.climb)
             y += this.pointSupport(world, record, s, x, y, dt, start.y, wasGrounded ? c.stepHeight : 2);
         else s.pointRide = false;
 
+        if (elevated) {
+            const result = advanceElevation(world, record, start, x, y, dt);
+            x = result.x;
+            y = result.y;
+            s.ceiling = result.bumped;
+            s.grounded = record.elevation.grounded;
+            s.ground = record.elevation.support;
+            s.inWater = record.elevation.immersed > 0;
+        }
         // 位移交给 planck：运动学物体按速度走到这里，路上推开动态物体
         const vx = (x - start.x) / dt,
             vy = (y - start.y) / dt;
@@ -669,6 +698,57 @@ export class Characters {
         b.setAwake(true);
         s.written = {x: vx, y: vy};
         this.touchEvents(world, record, s, hits);
+    }
+    // 俯视手动移动按完整向量扫掠。分轴时，斜墙可能同时挡住两个轴，丢掉了本可沿墙走的位移。
+    slideTopdown(cast, s, x, y, dx, dy, hits) {
+        const c = s.config;
+        for (let turn = 0; turn < 4; turn++) {
+            const len = Math.hypot(dx, dy);
+            if (len < 1e-7) break;
+            const hit = cast(x, y, dx, dy);
+            if (!hit) {
+                x += dx;
+                y += dy;
+                break;
+            }
+            const {x: nx, y: ny} = hit.normal;
+            const t = Math.max(0, hit.lambda - SKIN / len);
+            x += dx * t;
+            y += dy * t;
+            dx *= 1 - t;
+            dy *= 1 - t;
+            const body = hit.fixture.getBody();
+            const side = Math.abs(nx) > Math.abs(ny);
+            if (side && body.getType() === 'dynamic' && dx * nx < 0) {
+                this.pushBody(s, c, body, Math.sign(dx), c.maxSpeed * Math.abs(s.input.x));
+                s.pushing = true;
+                dx = 0;
+                continue;
+            }
+            // 正对墙角时保留原来的小范围绕角辅助。斜面和圆边交给切向滑行。
+            if (!turn && Math.abs(nx) > 0.999 && !dy && dx) {
+                const off = this.slideAround(cast, x, y, dx, 0, c.cornerCorrection);
+                if (off) {
+                    y += off;
+                    break;
+                }
+            } else if (!turn && Math.abs(ny) > 0.999 && !dx && dy) {
+                const off = this.slideAround(cast, x, y, 0, dy, c.cornerCorrection);
+                if (off) {
+                    x += off;
+                    break;
+                }
+            }
+            hits.push({fixture: hit.fixture, kind: 'side'});
+            if (side) s.wall = -Math.sign(nx);
+            const into = Math.min(0, dx * nx + dy * ny);
+            dx -= into * nx;
+            dy -= into * ny;
+            const speed = Math.min(0, s.vx * nx + s.vy * ny);
+            s.vx -= speed * nx;
+            s.vy -= speed * ny;
+        }
+        return {x, y};
     }
     /** 推一个动态物体：质量越大推得越慢。只把它加速到该有的速度，已经更快了不管（别刹住滑着的箱子）。 */
     pushBody(s, c, body, side, walk) {
@@ -702,7 +782,10 @@ export class Characters {
                     const type = other.getShape().getType();
                     if (type === 'chain' || type === 'edge') return true;
                     const r = world.bodies.get(other.getUserData()?.bodyId);
+                    if (r && world.passes(record.id, r.id)) return true;
                     if (!r || r.config.type === 'character' || r.config.oneWay || body.getType() === 'dynamic')
+                        return true;
+                    if (record.elevation?.kind === 'actor' && r.elevation && !blocksAt(record.elevation, r, px, py))
                         return true;
                     // 只看形状的内核（不算 planck 多边形 1 像素的外皮）：贴着墙站着不算卡住，
                     // 不然贴墙走的角色每一步被往上挪一点，会顺着墙爬上去
@@ -1070,6 +1153,7 @@ export class Characters {
             const body = fixture.getBody(),
                 id = body.getUserData()?.id;
             if (!id || id === record.id || !world.bodies.has(id)) return true;
+            if (record.elevation && !overlapZ(record, world.bodies.get(id))) return true;
             const shape = fixture.getShape();
             for (let k = 0; k < shape.getChildCount(); k++) {
                 shape.computeAABB(area, body.getTransform(), k);
@@ -1131,6 +1215,7 @@ export class Characters {
             for (let j = i + 1; j < boxes.length && boxes[j].now.left < A.now.right; j++) {
                 const B = boxes[j];
                 if (!(A.now.bottom < B.now.top && A.now.top > B.now.bottom)) continue;
+                if (A.r.elevation && !overlapZ(A.r, B.r)) continue;
                 const key = A.r.id < B.r.id ? A.r.id + '|' + B.r.id : B.r.id + '|' + A.r.id,
                     sa = this.state(A.r.id);
                 seen.add(key);

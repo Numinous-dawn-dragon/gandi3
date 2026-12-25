@@ -1,8 +1,9 @@
 import {getRegistry} from '@gandi-engine/fx-core/src/registry.js';
 import {ParticleController} from './controller.js';
+import {Trails} from './trails.js';
 import {createBlockText} from '@gandi-engine/fx-core/src/l10n.js';
 import {ID, LIMITS} from './config.js';
-import {icon_namespaceObject as icon} from './assets/icon.svg.js';
+import {icon_namespaceObject as icon, blockIcon} from './assets/icon.svg.js';
 import {particleBlocks, particleMethods} from './blocks.js';
 import {EN} from './blocks-en.js';
 import {createEmitterRig, createSceneEmitters, migrateStoredEmitters, EMITTER_DEFAULTS, SCENE_EMITTER_DEFAULTS, SCENE_DEFAULTS, TUNE_KEYS,
@@ -24,6 +25,7 @@ export class GandiParticlesExtension {
         getRegistry(runtime).getCapability('particles')?.dispose();
         this.controller = new ParticleController(runtime);
         const controller = this.controller;
+        this.trails = new Trails(runtime, controller);
         this.text = createBlockText(runtime, {en: EN});
         this.sceneEmitters = createSceneEmitters(runtime, controller);
         this.emitterRig = createEmitterRig(runtime, controller, this.sceneEmitters);
@@ -94,6 +96,7 @@ export class GandiParticlesExtension {
             runtime.off?.('PROJECT_START', onStop);
             runtime.off?.('SCENE_SWITCHED', onSwitched);
             this.stopRuntime();
+            this.trails.dispose();
             this.emitterRig.dispose();
             this.sceneEmitters.dispose();
             dispose();
@@ -101,15 +104,16 @@ export class GandiParticlesExtension {
     }
 
     getInfo () {
-        const {blocks, menus} = particleBlocks(this);
+        const {blocks, menus, blockVariants} = particleBlocks(this);
         return {
             id: ID,
             name: this.text('粒子'),
             ...ENGINE_COLOURS,
             menuIconURI: icon,
-            blockIconURI: icon,
+            blockIconURI: blockIcon,
             blocks,
-            menus
+            menus,
+            blockVariants
         };
     }
 }

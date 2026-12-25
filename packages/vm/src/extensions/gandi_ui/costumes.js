@@ -15,6 +15,7 @@ const mount = (ui, costume, name, owner, container = ui.root) => {
     const root = ui.add('group', name, container, {width: doc.width, height: doc.height, radius: 0});
     if (!root) return null;
     root.owner = owner;
+    root.componentSource = costume;
     root.partsByName = new Map();
     root.partsById = new Map();
     for (const row of doc.nodes) {
@@ -98,25 +99,28 @@ const sync = (ui, target) => {
 const belongs = (rt, stage, target) => !rt.scenes || !stage.sceneId || target.sceneId === stage.sceneId ||
     rt.scenes.isInScene(target, stage.sceneId);
 
+const present = (rt, target) => !target.DollyPro?.isDeleting &&
+    (rt.getNativeTargetById ? rt.getNativeTargetById(target.id) : rt.getTargetById(target.id)) === target;
+
 const update = ui => {
     const rt = ui.host.runtime;
     const stage = ui.stage;
     for (const [target, member] of ui.members) {
-        if (rt.getTargetById(target.id) !== target || !belongs(rt, stage, target)) ui.remove(member);
+        if (!present(rt, target) || !belongs(rt, stage, target)) ui.remove(member);
         else updateMember(ui, member);
     }
     for (const [target, badge] of ui.badges) {
-        if (rt.getTargetById(target.id) !== target || !belongs(rt, stage, target)) ui.remove(badge);
+        if (!present(rt, target) || !belongs(rt, stage, target)) ui.remove(badge);
         else {
             const visible = target.visible && !target._animVis?.hide;
             if (visible !== badge.p.visible) ui.set(badge, 'visible', visible);
         }
     }
     for (const root of ui.manualCostumes) {
-        if (rt.getTargetById(root.owner.id) !== root.owner) ui.remove(root);
+        if (!present(rt, root.owner)) ui.remove(root);
     }
     for (const [target, entry] of ui.costumeInstances) {
-        if (rt.getTargetById(target.id) === target && belongs(rt, stage, target)) continue;
+        if (present(rt, target) && belongs(rt, stage, target)) continue;
         if (ui.refs.has(entry.root.ref)) ui.remove(entry.root);
         ui.costumeInstances.delete(target);
         overlay(target, false);

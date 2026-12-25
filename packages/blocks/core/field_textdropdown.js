@@ -29,7 +29,7 @@ goog.provide('Blockly.FieldTextDropdown');
 goog.require('Blockly.DropDownDiv');
 goog.require('Blockly.FieldDropdown');
 goog.require('Blockly.FieldTextInput');
-goog.require('goog.userAgent');
+goog.require('Blockly.WidgetDiv');
 
 
 /**
@@ -64,6 +64,8 @@ goog.inherits(Blockly.FieldTextDropdown, Blockly.FieldTextInput);
  */
 Blockly.FieldTextDropdown.prototype.TRUNCATE_LONG_TEXT = false;
 Blockly.FieldTextDropdown.prototype.MULTILINE_EDIT = false;
+Blockly.FieldTextDropdown.prototype.dropdownFirst_ = true;
+Blockly.FieldTextDropdown.prototype.CURSOR = 'pointer';
 
 /**
  * Construct a FieldTextDropdown from a JSON arg object,
@@ -90,7 +92,14 @@ Blockly.FieldTextDropdown.prototype.init = function() {
     // Text input + dropdown has already been initialized once.
     return;
   }
+  if (this.dropdownFirst_) this.className_ += ' blocklyDropdownText';
   Blockly.FieldTextDropdown.superClass_.init.call(this);
+  if (this.dropdownFirst_ && this.box_) {
+    this.box_.setAttribute('rx', Blockly.BlockSvg.CORNER_RADIUS);
+    this.box_.setAttribute('ry', Blockly.BlockSvg.CORNER_RADIUS);
+    this.box_.setAttribute('stroke', this.sourceBlock_.getColourTertiary());
+    this.box_.setAttribute('fill', this.sourceBlock_.getColour());
+  }
   // Add dropdown arrow: "option ▾" (LTR) or "▾ אופציה" (RTL)
   // Positioned on render, after text size is calculated.
   if (!this.arrow_) {
@@ -106,33 +115,35 @@ Blockly.FieldTextDropdown.prototype.init = function() {
           'width': this.arrowSize_ + 'px'
         });
     this.arrow_.setAttributeNS('http://www.w3.org/1999/xlink',
-        'xlink:href', Blockly.mainWorkspace.options.pathToMedia + 'dropdown-arrow-dark.svg');
+        'xlink:href', Blockly.mainWorkspace.options.pathToMedia +
+        (this.dropdownFirst_ ? 'dropdown-arrow.svg' : 'dropdown-arrow-dark.svg'));
     this.arrow_.style.cursor = 'pointer';
     this.fieldGroup_.appendChild(this.arrow_);
-    this.mouseUpWrapper_ =
-        Blockly.bindEvent_(this.arrow_, 'mouseup', this, this.showDropdown_);
   }
-  // Prevent the drop-down handler from changing the field colour on open.
-  this.disableColourChange_ = true;
+  this.disableColourChange_ = !this.dropdownFirst_;
 };
 
 /**
  * Close the input widget if this input is being deleted.
  */
 Blockly.FieldTextDropdown.prototype.dispose = function() {
-  if (this.mouseUpWrapper_) {
-    Blockly.unbindEvent_(this.mouseUpWrapper_);
-    this.mouseUpWrapper_ = null;
-    Blockly.Touch.clearTouchIdentifier();
-  }
+  this.selectedItem = null;
+  if (Blockly.DropDownDiv.owner_ === this) Blockly.DropDownDiv.hideWithoutAnimation();
   Blockly.FieldTextDropdown.superClass_.dispose.call(this);
 };
 
-/**
- * If the drop-down isn't open, show the text editor.
- */
+// 只记按下的位置，是否真的点击由 Gesture 决定。拖动结束、销毁旧字段都不能夺走指针。
+Blockly.FieldTextDropdown.prototype.onMouseDown_ = function(e) {
+  this.arrowPressed_ = e.target === this.arrow_;
+  Blockly.FieldTextDropdown.superClass_.onMouseDown_.call(this, e);
+};
+
 Blockly.FieldTextDropdown.prototype.showEditor_ = function() {
-  if (!this.dropDownOpen_ && !Blockly.locked) {
+  if (this.dropDownOpen_ || Blockly.locked) return;
+  if (this.dropdownFirst_ || this.arrowPressed_) {
+    this.arrowPressed_ = false;
+    this.showDropdown_();
+  } else {
     Blockly.FieldTextDropdown.superClass_.showEditor_.call(this, null, null,
         true, function() {
           // When the drop-down arrow is clicked, hide text editor and show drop-down.
@@ -143,14 +154,68 @@ Blockly.FieldTextDropdown.prototype.showEditor_ = function() {
   }
 };
 
-/**
- * Return a list of the options for this dropdown.
- * See: Blockly.FieldDropDown.prototype.getOptions_.
- * @return {!Array.<!Array.<string>>} Array of option tuples:
- *     (human-readable text, language-neutral name).
- * @private
- */
-Blockly.FieldTextDropdown.prototype.getOptions_ = Blockly.FieldDropdown.prototype.getOptions_;
+// 自定义输入共用原生文本编辑器。可翻译的现有选项显示标签，未编辑时保留实际值。
+Blockly.FieldTextDropdown.prototype.showCustomInput_ = function(query, options) {
+  if (Blockly.locked || !this.sourceBlock_ || !this.sourceBlock_.workspace) return;
+  var label = this.text_;
+  for (var i = 0; i < options.length; i++) {
+    if (this.isEqual(options[i][1], this.text_) && typeof options[i][0] == 'string') {
+      label = options[i][0];
+      break;
+    }
+  }
+  Blockly.FieldTextDropdown.superClass_.showEditor_.call(this);
+  var input = Blockly.FieldTextInput.htmlInput_;
+  input.value = query || label;
+  input.defaultValue = label;
+  this.customEdited_ = !!query;
+  this.resizeEditor_();
+  input.select();
+};
+
+// 输入法还在选词时不提交。只在结束编辑时改字段，Esc 无修改，确认则只记一条撤销。
+Blockly.FieldTextDropdown.prototype.onHtmlInputKeyDown_ = function(e) {
+  if (this.dropdownFirst_) {
+    if (e.isComposing || e.keyCode == 229) {
+      e.stopPropagation();
+      return;
+    }
+    if (e.keyCode == 27) this.customEdited_ = false;
+  }
+  Blockly.FieldTextDropdown.superClass_.onHtmlInputKeyDown_.call(this, e);
+};
+
+Blockly.FieldTextDropdown.prototype.onHtmlInputChange_ = function(e) {
+  if (!this.dropdownFirst_) {
+    Blockly.FieldTextDropdown.superClass_.onHtmlInputChange_.call(this, e);
+    return;
+  }
+  if (e.type == 'input') {
+    this.customEdited_ = true;
+    this.resizeEditor_();
+  }
+};
+
+Blockly.FieldTextDropdown.prototype.maybeSaveEdit_ = function(prefix) {
+  if (!this.dropdownFirst_ || this.customEdited_) {
+    Blockly.FieldTextDropdown.superClass_.maybeSaveEdit_.call(this, prefix);
+  }
+  this.customEdited_ = false;
+};
+
+Blockly.FieldTextDropdown.prototype.getOptions = Blockly.FieldDropdown.prototype.getOptions;
+Blockly.FieldTextDropdown.prototype.isOptionListDynamic = Blockly.FieldDropdown.prototype.isOptionListDynamic;
+Blockly.FieldTextDropdown.prototype.isEqual = Blockly.FieldDropdown.prototype.isEqual;
+Blockly.FieldTextDropdown.prototype.boxFillAtRest_ = Blockly.FieldDropdown.prototype.boxFillAtRest_;
+Blockly.FieldTextDropdown.prototype.onItemSelected = function(menu, item) {
+  if (!this.dropdownFirst_) {
+    Blockly.FieldDropdown.prototype.onItemSelected.call(this, menu, item);
+    return;
+  }
+  var value = item.getValue();
+  if (typeof value == 'function') value();
+  else this.setText(this.callValidator(value));
+};
 
 /**
  * Position a drop-down arrow at the appropriate location at render-time.
@@ -164,7 +229,11 @@ Blockly.FieldTextDropdown.prototype.positionArrow = Blockly.FieldDropdown.protot
  * Create the dropdown menu.
  * @private
  */
-Blockly.FieldTextDropdown.prototype.showDropdown_ = Blockly.FieldDropdown.prototype.showEditor_;
+Blockly.FieldTextDropdown.prototype.showDropdown_ = function() {
+  this.value_ = this.getValue();
+  this.selectedItem = null;
+  Blockly.FieldDropdown.prototype.showEditor_.call(this);
+};
 
 /**
  * Callback when the drop-down menu is hidden.

@@ -7,7 +7,8 @@ import {ParticleRegions} from './regions.js';
 import {ParticlePhysicsHost} from './physics-host.js';
 import {acquireStepFrame} from '@gandi-engine/fx-core/src/step-frame.js';
 import {sceneClockOf} from '@gandi-engine/fx-core/src/scene-clock.js';
-import {ParticleRenderer} from './renderer.js';
+import {singleTarget} from '@gandi-engine/fx-core/src/targets.js';
+import {CloudRenderer} from './cloud-renderer.js';
 import {migrateLegacyState, instantiateAsset, resolveAsset, presetAsset, presetAssets, exampleAssets, PRESETS} from './presets.js';
 import {EmitterSimulation} from './simulation.js';
 import {uiText, uiLocale} from '@gandi-engine/fx-core/src/l10n.js';
@@ -21,23 +22,12 @@ import {resolveCostume} from '@gandi-engine/fx-core/src/costume-sources.js';
 import {usesScreenCoordinates, screenWorldMatrix, cameraSignature, pointerInWorld} from '@gandi-engine/fx-core/src/script/coordinates.js';
 import {ensureEmitterTargetReference} from './runtime-checkpoint.js';
 import {updateRecycleView} from './simulation-viewport.js';
-import {instanceRadius} from './ribbon-geometry.js';
 import {assetToEffect, effectToAsset, normalizeEffect, assetIsFinite, cleanEmitterItem, EFFECT_VERSION} from './effect-doc.js';
 
 const TOUCH_POINT=new Float32Array(3);
 /** 「碰到粒子」的格子：边长，和格子坐标对 → 一个整数键。 */
 const TOUCH_CELL=32;
 const touchKey=(x,y)=>((x+32768)&0xffff)*65536+((y+32768)&0xffff);
-/*
- * drawable 在主绘制表里的下标，不在表里是 -1（和 `_drawList.indexOf` 同一个答案）。每发射器每帧都要问：
- * indexOf 是扫整张表，渲染器的 getDrawableOrder 按 id 记着下标。休眠场景里的 drawable 那边答的是
- * 场景自己那张表里的下标，这里要的是「不在主表里」，先排掉。
- */
-const drawIndexOf=(r,id)=>{
-    if(typeof r.getDrawableOrder!=='function'||typeof r._offstageOf!=='function')return r._drawList.indexOf(id);
-    if(r._offstageOf(id)!==null)return -1;
-    return r.getDrawableOrder(id);
-};
 const merge=(base,patch)=>{
     const out=copy(base);
     for(const [key,value]of Object.entries(patch||{})){
@@ -55,7 +45,7 @@ export class ParticleController {
         // 力场里「吸引到鼠标 / 某个角色」要的位置（舞台坐标）
         this.worldApi={
             mouse:()=>pointerInWorld(this.runtime),
-            spritePosition:name=>{const t=this.runtime.getSpriteTargetByName?.(name);return t?{x:t.x,y:t.y}:null;}
+            spritePosition:(name,stage)=>{const t=singleTarget(this.runtime,name,stage);return t?{x:t.x,y:t.y}:null;}
         };
         // 接进物理世界的发射器（物理扩展的 particleCoupling.attach，临时的、不进物理的存档）
         this.physicsAttached=new Set();this.physicsLinkSeen=null;
@@ -74,7 +64,7 @@ export class ParticleController {
          */
         this.sceneClock=typeof runtime.on==='function'&&typeof runtime.emit==='function'?sceneClockOf(runtime):null;
         this.sceneDt=new Map();this.sceneSeen=new WeakMap();this.frameDelta=0;
-        this.renderer=render&&runtime.renderer?new ParticleRenderer(runtime,this.registry):null;
+        this.renderer=render&&runtime.renderer?new CloudRenderer(runtime,this.registry):null;
         if(this.renderer)this.renderer.shouldRender=()=>this.state?.enabled&&!this.stopped;
         this.events=[];const on=(event,fn)=>{runtime.on?.(event,fn);this.events.push([event,fn]);};
         on('AFTER_EXECUTE',()=>this.tick());
@@ -86,12 +76,11 @@ export class ParticleController {
         on('PROJECT_RUN_RESUME',()=>{this.paused=false;this.lastTime=null;});
         on('PROJECT_LOADED',()=>this.loadState());
         on('RUNTIME_DISPOSED',()=>this.dispose());
-        this.unregister=this.registry.registerProvider('particles',{particles:true,editor:true,surfaces:true},this);
+        this.unregister=this.registry.registerProvider('particles',{particles:true,editor:true},this);
         this.loadState();
     }
     loadState(){
         this.scripts.clear();
-        this.regions.clear();
         if(this.saveTimer){clearTimeout(this.saveTimer);this.saveTimer=null;}
         this.state=normalizeState();this.state.assets=this.readStored();this.assetModules?.clear();this.docCache=new WeakMap();
         for(const id of this.physicsAttached)this.physicsLink()?.detach(id);this.physicsAttached.clear();
@@ -662,14 +651,7 @@ export class ParticleController {
         };
         if(single)step(1/60);else if(work)this.advanceTime(delta,step);
         for(const e of this.emitters.values())if(e.revision!==e.frameRevision||e.prewarming!==e.framePrewarming)changed=true;
-        this.regions.prune();this.simulationMs=this.now()-start;if(changed)this.requestDraw();
-    }
-    lightingRevision(){
-        const videos=this.registry.getCapability('lighting')?.videos?.entries;
-        return `${this.lightBudget.pending?Math.floor(this.now()/(1000/60)):0}|`+[...this.emitters.values()].map(e=>{
-            const a=e.config.appearance,target=a.videoTargetId||this.runtime.targets?.find(t=>t.getName?.()===a.videoTargetName)?.id;
-            this.regions.refresh(e);return `${e.revision}:${e.regionRevision||0}:${e.pose.x}:${e.pose.y}:${e.pose.angle}:${e.hidden}:${e.prewarming}:${videos?.get(target)?.frame||0}:${usesScreenCoordinates(e)?cameraSignature(this.runtime.renderer):''}`;
-        }).join('|');
+        this.simulationMs=this.now()-start;if(changed)this.requestDraw();
     }
     requestDraw(){this.renderRevision=(this.renderRevision||0)+1;this.runtime.requestRedraw?.();if(this.runtime.renderer)this.runtime.renderer.dirty=true;}
     /**
@@ -1034,11 +1016,10 @@ export class ParticleController {
         this.flush();this.runtime.gandi||={};this.runtime.gandi.configs||={};this.runtime.gandi.configs[CONFIG_KEY]=result.normalized;this.loadState();this.flush();return {ok:true};
     }
     lightSamples(maximum){
-        if(this.stopped||!this.state.enabled||this.renderer?.graphics?.state?.blocked||maximum<=0||this.state.lightingBudget.maximum<=0){this.lightBudget.reset();return [];}
+        if(this.stopped||!this.state.enabled||maximum<=0||this.state.lightingBudget.maximum<=0){this.lightBudget.reset();return [];}
         const candidates=[];
         for(const e of this.emitters.values()){
             const entry=this.renderer?.entries.get(e.config.id),config=e.config;
-            if(config.lighting.mode==='area'&&this.registry.getCapability('lighting')?.areaLightingAvailable)continue;
             if(e.prewarming||e.hidden||!this.screenOpticsSupported(e)||config.order.mode==='overlay'||entry?.shaded===false||config.lighting.illuminate<=0)continue;
             this.regions.refresh(e);const samples=e.samples(config.lighting.samples,entry?this.renderer.sourceSampler(entry):null);
             if(usesScreenCoordinates(e)){
@@ -1049,29 +1030,6 @@ export class ParticleController {
         }
         return this.lightBudget.update(candidates,maximum,this.state.lightingBudget,this.now());
     }
-    areaLightSources(){
-        if(!this.renderer||this.stopped||!this.state.enabled||this.renderer.graphics?.state?.blocked)return [];
-        const result=[],r=this.runtime.renderer,separator=r.layerManager?.shaderSeparators?.[0]?.[2]??Infinity;
-        for(const e of this.emitters.values()){
-            const c=e.config,entry=this.renderer.entries.get(c.id);if(c.lighting.mode!=='area'||c.lighting.illuminate<=0||!entry||e.prewarming||e.hidden||c.order.mode==='overlay'||!this.screenOpticsSupported(e)||!e.pool.count&&!e.trailPoints.length||drawIndexOf(r,entry.drawableID)>=separator)continue;
-            this.renderer.prepare(entry);this.renderer.configureResources(entry);const texture=this.renderer.textureFor(entry);
-            const boundsKey=`${entry.revision}:${usesScreenCoordinates(e)?cameraSignature(r):''}`;
-            if(entry.areaBoundsKey!==boundsKey){
-                let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;const data=entry.data;
-                for(let n=0;n<entry.count;n++){const k=n*(/* inlined export .INSTANCE_STRIDE */16);if(data[k+11]<=.001&&(!data[k+6]||data[k+7]<=.001))continue;const radius=instanceRadius(data,k);left=Math.min(left,data[k]-radius);right=Math.max(right,data[k]+radius);bottom=Math.min(bottom,data[k+1]-radius);top=Math.max(top,data[k+1]+radius);}
-                let bounds=Number.isFinite(left)?{left,right,bottom,top}:null;
-                if(bounds&&usesScreenCoordinates(e)){
-                    const m=screenWorldMatrix(r);if(!m)continue;const corners=[[left,bottom],[left,top],[right,bottom],[right,top]].map(([x,y])=>[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]]);
-                    bounds={left:Math.min(...corners.map(p=>p[0])),right:Math.max(...corners.map(p=>p[0])),bottom:Math.min(...corners.map(p=>p[1])),top:Math.max(...corners.map(p=>p[1]))};
-                }entry.areaBounds=bounds;entry.areaBoundsKey=boundsKey;
-            }
-            if(!entry.areaBounds)continue;
-            this.regions.refresh(e);result.push({id:`particles:${c.id}`,ownerId:`particles:${c.id}`,revision:`${e.revision}:${e.regionRevision||0}:${e.pose.x}:${e.pose.y}:${e.pose.angle}:${texture.revision}:${cameraSignature(r)}`,
-                bounds:entry.areaBounds,
-                layer:c.lighting.layer,radius:c.lighting.radius,height:c.lighting.height,falloff:c.lighting.falloff,intensity:c.lighting.illuminate,priority:c.lighting.priority,shadows:c.lighting.shadows,
-                draw:(projection,size,options)=>this.renderer.draw(entry,projection,'emissionSource',{framebufferWidth:size[0],framebufferHeight:size[1],...options})});
-        }return result;
-    }
     configureLightingBudget(patch){
         this.state.lightingBudget=normalizeState({lightingBudget:{...this.state.lightingBudget,...patch}}).lightingBudget;
         this.changed();return {...this.state.lightingBudget};
@@ -1081,35 +1039,15 @@ export class ParticleController {
         const quality=this.state.quality,stats=this.renderer?.frameStats||{},images=this.renderer?.images;
         let imageBytes=0,pixelBytes=0;for(const resource of images?.entries.values()||[]){if(resource.skinId!==null)imageBytes+=resource.width*resource.height*4;pixelBytes+=resource.pixels?.data?.byteLength||0;}
         return {quality:{...quality},backend:this.renderer?.backend,fallbackReason:this.renderer?.fallbackReason,birthScale:this.birthScale,frame:{...stats},imageBytes,pixelBytes,resourceBudgetSupported:images?.version>=2,
-            overFill:(stats.fill||0)>quality.fillScreens,overBatches:(stats.drawCalls||0)>quality.batches,overImages:imageBytes>quality.textureMiB*1048576,gpu:this.renderer?.timer?.inspect()||null};
+            overFill:(stats.fill||0)>quality.fillScreens,overBatches:(stats.drawCalls||0)>quality.batches,overImages:imageBytes>quality.textureMiB*1048576};
     }
     screenOpticsSupported(e){return !usesScreenCoordinates(e)||this.registry.getCapability('lighting')?.fxScreenSurfacesVersion===1;}
-    surfaces(){
-        if(!this.renderer?.interceptSupported||this.stopped||!this.state.enabled)return [];
-        const result=[],r=this.runtime.renderer,separator=r.layerManager?.shaderSeparators?.[0]?.[2]??Infinity;
-        for(const e of this.emitters.values()){
-            const c=e.config,entry=this.renderer.entries.get(c.id);
-            if(!entry||e.prewarming||e.hidden||!this.screenOpticsSupported(e)||usesScreenCoordinates(e)&&!screenWorldMatrix(r)||c.order.mode==='overlay'||!e.pool.count&&!e.trailPoints.length||drawIndexOf(r,entry.drawableID)>=separator)continue;
-            const target=e.surfaceTarget||=( {id:`particles:${c.id}`,isStage:false,isOriginal:true,visible:true,drawableID:entry.drawableID,effects:{},sprite:{name:c.name},getName:()=>e.config.name} );
-            this.regions.refresh(e);target.currentCostume=`${e.revision}:${e.regionRevision||0}:${e.pose.x}:${e.pose.y}:${e.pose.angle}:${this.renderer.textureFor(entry).revision}:${usesScreenCoordinates(e)?cameraSignature(r):''}`;
-            target.fxSurface={revision:target.currentCostume,
-                material:{enabled:c.lighting.occlude,participatesInLighting:c.lighting.receive,affectsLayers:c.lighting.affectsLayers,transmission:c.lighting.transmission,staticOccluder:false},
-                textureLight:{enabled:c.lighting.glow>0,intensity:c.lighting.glow,coreVisibility:1,layer:c.lighting.layer,radius:c.lighting.radius,samples:c.lighting.samples},
-                normal:Boolean(entry.normal?.ready),normalResource:entry.normal,
-                normalBasis:usesScreenCoordinates(e)?(projection,size)=>this.renderer.normalBasisFor(entry,projection,size):null,
-                withFallbackNormal:callback=>this.renderer.withFallbackNormal(entry,callback),
-                prepareFallback:()=>this.renderer.prepareFallback(entry)};
-            result.push(target);
-        }return result;
-    }
     emitterStatus(id){
         const e=this.emitters.get(id);if(!e)return null;
         const lighting=this.registry.getCapability('lighting'),requested=e.config.lighting.illuminate>0?e.config.lighting.samples:0;
-        const graphicsBlocked=Boolean(this.renderer?.graphics?.state?.blocked||lighting?.graphics?.state?.blocked);
-        const linked=Boolean(lighting?.state.enabled&&this.state.enabled&&!this.stopped&&!graphicsBlocked);
+        const linked=Boolean(lighting?.state.enabled&&this.state.enabled&&!this.stopped);
         const allocated=linked?(lighting._activeTextureEmitters||[]).filter(sample=>sample.sourceTargetId===`particles:${id}`).length:0;
         const excluded=e.config.order.mode==='overlay'||this.renderer?.entries.get(id)?.shaded===false;
-        const area=e.config.lighting.mode==='area'&&lighting?.areaLightingAvailable,areaActive=lighting?._activeAreaSources?.some(s=>s.id===`particles:${id}`);
         return {id,count:e.pool.count,emitting:e.emitting,paused:e.paused||this.paused,events:e.events.count,recycled:e.recycled,
             physics:this.registry.getCapability('physics')?.particleCoupling?.status(id)||{state:'unlinked',mode:'none',points:0,error:''},
             camera:{mode:e.config.cameraMode,effective:usesScreenCoordinates(e)?'unfollow':'follow',installed:Boolean(this.runtime.ext_GandiKamera)},
@@ -1121,15 +1059,14 @@ export class ParticleController {
             state:e.motionOwner?.world?.prewarmTask?'prewarming':this.stopped||!this.state.enabled?'disabled':e.prewarming?'prewarming':e.paused||this.paused?'paused':e.emitting?'emitting':e.pool.count||e.trailPoints.length?'draining':'idle',
             binding:this.target(e.config.binding)?.getName?.()||e.config.binding?.targetName||'',
             lighting:{installed:Boolean(lighting),enabled:Boolean(lighting?.state.enabled),requested,allocated,
-                state:graphicsBlocked?'graphics-unavailable':!lighting?'standalone':!lighting.state.enabled?'disabled':excluded?'foreground':!this.screenOpticsSupported(e)?'screen-unsupported':!requested?'no-illumination':!e.pool.count&&!e.trailPoints.length?'idle':area?(areaActive?'area':'area-budget'):allocated?'linked':'no-slots'}};
+                state:!lighting?'standalone':!lighting.state.enabled?'disabled':excluded?'foreground':!this.screenOpticsSupported(e)?'screen-unsupported':!requested?'no-illumination':!e.pool.count&&!e.trailPoints.length?'idle':allocated?'linked':'no-slots'}};
     }
-    inspect(){return {version:this.version,build:this.build,scripts:this.scripts.inspect(),regions:this.regions.inspect(),protocol:this.registry.inspect?.().protocol||null,enabled:this.state.enabled,paused:this.paused,stopped:this.stopped,frame:this.frame,particles:this.total(),
+    inspect(){return {version:this.version,build:this.build,scripts:this.scripts.inspect(),protocol:this.registry.inspect?.().protocol||null,enabled:this.state.enabled,paused:this.paused,stopped:this.stopped,frame:this.frame,particles:this.total(),
         simulationMs:this.simulationMs,droppedTime:this.clock.droppedTime,performance:this.performanceStatus(),lightingBudget:{...this.state.lightingBudget,allocated:this.lightBudget.selected.length,settling:this.lightBudget.pending},renderer:this.renderer?.inspect()||null,
         lighting:Boolean(this.registry.getCapability('lighting')),emitters:[...this.emitters.values()].map(e=>({id:e.config.id,name:e.config.name,count:e.pool.count,
             emitting:e.emitting,paused:e.paused,layer:e.config.lighting.layer,order:e.config.order.mode,dropped:e.dropped,recycled:e.recycled,events:e.events.count,droppedEvents:e.events.dropped,
             prewarming:Boolean(e.prewarming||e.motionOwner?.world?.prewarmTask),prewarmProgress:this.emitterStatus(e.config.id).prewarmProgress,collisionLimited:e.collisionLimited,lighting:this.emitterStatus(e.config.id).lighting,config:redact(e.config)}))};}
     dispose(){
-        this.regions.clear();
         this.scripts.clear();
         if(this.disposed)return;this.disposed=true;this.frameLease.release();this.flush();
         // 交给光照的灯、接进物理的发射器都撤掉

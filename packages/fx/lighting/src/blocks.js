@@ -1,7 +1,10 @@
+import {variantFor, eventOutputs} from '@gandi-engine/fx-core/src/block-palette.js';
 import {parseShaderLog, shaderFileMenu, shaderProblemText, shaderSource} from '@gandi-engine/fx-core/src/shader-check.js';
 import {hasEditor, redrawAfterCommands} from '@gandi-engine/fx-core/src/host.js';
 import {createBlockText} from '@gandi-engine/fx-core/src/l10n.js';
 import {parseColor} from '@gandi-engine/fx-core/src/color.js';
+import {appendSprites, explicitTarget, literalResource, markActorBlocks, resourceName, resourceValue, selectedTargets}
+    from '@gandi-engine/fx-core/src/targets.js';
 import {SCENE_STYLES, STYLE_KEYS, findStyle} from './styles.js';
 import {LIGHT_PRESETS, findPreset} from './model.js';
 import {LIGHT_RANGES, SCENE_RANGES, MATERIAL_RANGES, clampProp} from './runtime.js';
@@ -53,11 +56,15 @@ const SCREEN_COLOR_KEYS = {ambient: 'ambientColor', sky: 'skyColor', sun: 'sunCo
 const SCREEN_PROPS = [
     ['exposure', '曝光'], ['ambientIntensity', '环境光强度'], ['sunIntensity', '日月光强度'], ['sunDirection', '日月光方向'],
     ['sunElevation', '日月光高度'], ['bloom', '泛光'], ['mist', '雾气'], ['vignette', '暗角'], ['saturation', '饱和度'],
-    ['contrast', '对比度'], ['warmth', '色温'], ['relief', '立体感'], ['skyIntensity', '天光强度'], ['sunShadowSoftness', '日月光影子柔和']
+    ['contrast', '对比度'], ['warmth', '色温'], ['relief', '立体感'], ['skyIntensity', '天光强度'], ['sunShadowSoftness', '日月光影子柔和'],
+    ['bevel', '自动浮雕宽度'], ['specular', '边缘高光']
 ];
 const MY_PROPS = [
-    ['emission', '自发光'], ['receive', '受光'], ['receiveLights', '受灯光'], ['relief', '立体感'], ['lift', '离地'], ['height', '高度']
+    ['emission', '自发光'], ['receive', '受光'], ['receiveLights', '受灯光'], ['relief', '立体感'], ['lift', '离地'], ['height', '高度'],
+    ['bevel', '自动浮雕宽度'], ['specular', '边缘高光']
 ];
+const SURFACES = [['auto', '自动'], ['flat', '平面受光'], ['normal', '只用法线贴图'], ['bevel', '自动浮雕']];
+const SURFACE_PROPS = MY_PROPS.filter(([key]) => key !== 'lift' && key !== 'height');
 const CASTS = [['auto', '自动'], ['wall', '墙体'], ['object', '物体'], ['none', '不挡']];
 const COMPARE = [['above', '高于'], ['below', '低于']];
 
@@ -89,6 +96,8 @@ const screenSwitchOf = keyFinder(SCREEN_SWITCHES);
 const screenColorOf = keyFinder(SCREEN_COLORS);
 const screenPropOf = keyFinder(SCREEN_PROPS);
 const myPropOf = keyFinder(MY_PROPS);
+const surfaceOf = keyFinder(SURFACES);
+const surfacePropOf = keyFinder(SURFACE_PROPS);
 const castOfKey = keyFinder(CASTS);
 const compareOf = keyFinder(COMPARE);
 const isMine = keyFinder([[MINE, '我的灯']]);
@@ -153,43 +162,56 @@ export function lightingBlocks (ext) {
     const me = {filter: ['sprite']};
     const mine = () => menu('lights', MINE);
 
+    const variant = variantFor(t);
     const info = {
+        blockVariants: [
+            [
+                variant('setStyle', '立即切换', '画面 [VARIANT] 为 [STYLE]'),
+                variant('fadeStyle', '渐变', '画面 [VARIANT] [SECONDS] 秒到 [STYLE]')
+            ],
+            [
+                variant('setLight', '设为', '[NAME] 的 [PROP] [VARIANT] [VALUE]'),
+                variant('changeLight', '增加', '[NAME] 的 [PROP] [VARIANT] [VALUE]'),
+                variant('fadeLight', '渐变到', '在 [SECONDS] 秒内将 [NAME] 的 [PROP] [VARIANT] [VALUE]'),
+                variant('setLightColor', '设置颜色', '[NAME] [VARIANT] [COLOR]')
+            ],
+            [
+                variant('setScreenColor', '设置颜色', '[VARIANT] [PROP] 为 [COLOR]'),
+                variant('fadeScreenColor', '渐变颜色', '[VARIANT] [SECONDS] 秒内 [PROP] 变为 [COLOR]')
+            ],
+            [
+                variant('setScreen', '设为', '画面的 [PROP] [VARIANT] [VALUE]'),
+                variant('changeScreen', '增加', '画面的 [PROP] [VARIANT] [VALUE]'),
+                variant('fadeScreen', '渐变到', '在 [SECONDS] 秒内将画面的 [PROP] [VARIANT] [VALUE]')
+            ],
+            [
+                variant('setMine', '设为', '我的 [PROP] [VARIANT] [VALUE]'),
+                variant('changeMine', '增加', '我的 [PROP] [VARIANT] [VALUE]'),
+                variant('fadeMine', '渐变到', '在 [SECONDS] 秒内将我的 [PROP] [VARIANT] [VALUE]')
+            ]
+        ],
         blocks: [
             ...(hasEditor() ? [{blockType: 'button', text: t('打开装配编辑器'), func: 'openRig'}] : []),
 
-            /* 最常用的八块不进任何一节：一进分类先看到积木，不是一排标题 */
+            fold('常用', false),
             cmd('setStyle', '把画面变成 [STYLE]', {STYLE: menu('styles', 'night')}),
             wait('fadeStyle', '在 [SECONDS] 秒内把画面变成 [STYLE]', {SECONDS: num(2), STYLE: menu('styles', 'night')}),
             cmd('switchLight', '让 [NAME] [ONOFF]', {NAME: mine(), ONOFF: menu('switches', 'on')}),
             cmd('setLight', '把 [NAME] 的 [PROP] 设为 [VALUE]', {NAME: mine(), PROP: menu('lightProps', 'intensity'), VALUE: num(200)}),
-            cmd('flashLight', '让 [NAME] 闪一下', {NAME: mine()}),
-            cmd('flashAt', '在 x [X] y [Y] 闪一下 [COLOR] 范围 [RADIUS]', {X: num(0), Y: num(0), COLOR: color('#ffd28a'), RADIUS: num(200)}),
-            cmd('flashScreen', '画面闪一下 [COLOR]', {COLOR: color('#dfe8ff')}),
-            // 问的是「我」：舞台监视器上没有「我」，不给那个勾（和物理的「我的 …」一样）
-            rep('brightness', '我这里的亮度', {}, {...me, compile: {sync: true, returns: 'number'}}),
-
-            fold('灯', false),
             cmd('changeLight', '把 [NAME] 的 [PROP] 增加 [VALUE]', {NAME: mine(), PROP: menu('lightProps', 'intensity'), VALUE: num(50)}),
             wait('fadeLight', '在 [SECONDS] 秒内把 [NAME] 的 [PROP] 变为 [VALUE]', {
                 SECONDS: num(1), NAME: mine(), PROP: menu('lightProps', 'intensity'), VALUE: num(0)
             }),
-            cmd('setLightGroup', '把 [NAME] 的灯组设为 [GROUP]', {NAME: mine(), GROUP: text(t('灯组1'))}),
             cmd('setLightColor', '把 [NAME] 的颜色设为 [COLOR]', {NAME: mine(), COLOR: color('#ff5a4d')}),
-            cmd('setLightShader', '把 [NAME] 的着色器设为 [CODE]', {NAME: mine(), CODE: menu('shaderFiles', '')}),
-            cmd('setLightParam', '把 [NAME] 的着色器参数 [INDEX] 设为 [VALUE]', {NAME: mine(), INDEX: num(0), VALUE: num(0)}),
-            cmd('setLightFlicker', '把 [NAME] 的闪烁设为 [FLICKER]', {NAME: mine(), FLICKER: menu('flickers', 'fire')}),
+            cmd('flashLight', '让 [NAME] 闪一下', {NAME: mine()}),
+            cmd('flashAt', '在 x [X] y [Y] 闪一下 [COLOR] 范围 [RADIUS]', {X: num(0), Y: num(0), COLOR: color('#ffd28a'), RADIUS: num(200)}),
+            // 问的是「我」：舞台监视器上没有「我」，不给那个勾（和物理的「我的 …」一样）
+            rep('brightness', '我这里的亮度', {}, {...me, compile: {sync: true, returns: 'number'}}),
             rep('lightValue', '[NAME] 的 [PROP]', {NAME: mine(), PROP: menu('lightValues', 'intensity')}),
             boo('isLightOn', '[NAME] 亮着？', {NAME: mine()}),
-            cmd('resetLight', '把 [NAME] 恢复原样', {NAME: mine()}),
-
-            fold('放灯', true),
-            cmd('placeLight', '在 x [X] y [Y] 放一盏 [PRESET] 叫 [NAME]', {
-                X: num(0), Y: num(0), PRESET: menu('presets', 'torch'), NAME: text(t('灯1'))
-            }),
-            cmd('moveLight', '把灯 [NAME] 移到 x [X] y [Y]', {NAME: menu('sceneLights'), X: num(0), Y: num(0)}),
-            cmd('removeLight', '删除灯 [NAME]', {NAME: menu('removable')}),
 
             fold('画面', true),
+            cmd('flashScreen', '画面闪一下 [COLOR]', {COLOR: color('#dfe8ff')}),
             cmd('switchScreen', '让 [PROP] [ONOFF]', {PROP: menu('screenSwitches', 'lighting'), ONOFF: menu('switches', 'off')}),
             cmd('setScreenColor', '把 [PROP] 的颜色设为 [COLOR]', {PROP: menu('screenColors', 'ambient'), COLOR: color('#34416f')}),
             wait('fadeScreenColor', '在 [SECONDS] 秒内把 [PROP] 的颜色变为 [COLOR]', {
@@ -202,7 +224,21 @@ export function lightingBlocks (ext) {
             }),
             rep('screenValue', '画面的 [PROP]', {PROP: menu('screenProps', 'exposure')}, {compile: {sync: true, returns: 'number'}}),
 
-            fold('我', true),
+            fold('灯与材质', true),
+            cmd('setLightGroup', '把 [NAME] 的灯组设为 [GROUP]', {NAME: mine(), GROUP: text(t('灯组1'))}),
+            cmd('setLightShader', '把 [NAME] 的着色器设为 [CODE]', {NAME: mine(), CODE: menu('shaderFiles', '')}),
+            cmd('setLightParam', '把 [NAME] 的着色器参数 [INDEX] 设为 [VALUE]', {NAME: mine(), INDEX: num(0), VALUE: num(0)}),
+            cmd('setLightFlicker', '把 [NAME] 的闪烁设为 [FLICKER]', {NAME: mine(), FLICKER: menu('flickers', 'fire')}),
+            cmd('resetLight', '把 [NAME] 恢复原样', {NAME: mine()}),
+
+            fold('放灯', true),
+            cmd('placeLight', '在 x [X] y [Y] 放一盏 [PRESET] 叫 [NAME]', {
+                X: num(0), Y: num(0), PRESET: menu('presets', 'torch'), NAME: text(t('灯1'))
+            }),
+            cmd('moveLight', '把灯 [NAME] 移到 x [X] y [Y]', {NAME: menu('sceneLights'), X: num(0), Y: num(0)}),
+            cmd('removeLight', '删除灯 [NAME]', {NAME: menu('removable')}),
+
+            fold('受光', true),
             cmd('setGroupReceive', '把我对灯组 [GROUP] 的接收设为 [VALUE] %', {GROUP: text(t('灯组1')), VALUE: num(100)}, me),
             cmd('setMine', '把我的 [PROP] 设为 [VALUE]', {PROP: menu('myProps', 'emission'), VALUE: num(150)}, me),
             cmd('changeMine', '把我的 [PROP] 增加 [VALUE]', {PROP: menu('myProps', 'emission'), VALUE: num(10)}, me),
@@ -211,21 +247,28 @@ export function lightingBlocks (ext) {
             }, me),
             rep('myValue', '我的 [PROP]', {PROP: menu('myProps', 'emission')}, {...me, compile: {sync: true, returns: 'number'}}),
             cmd('setCast', '把我的挡光设为 [CAST]', {CAST: menu('casts', 'none')}, me),
+            cmd('setSurface', '把 [TARGET] 的表面设为 [MODE] [EXPAND]', {
+                TARGET: menu('surfaces', '_myself_'), MODE: menu('surfaceModes', 'flat')
+            }, {layout: {summary: t('设置受光表面'), rows: [{before: 'KEY', repeat: true}]}, expandable: {
+                slot: [{name: 'KEY', ...menu('surfaceProps', 'specular')}, {text: '='}, {name: 'VALUE', ...num(0)}],
+                min: 0, start: 0, max: 6, between: ', '
+            }}),
             {
                 opcode: 'whenBrightness',
                 blockType: 'hat',
-                text: t('当我这里的亮度 [OP] [VALUE]'),
+                text: t('当我这里的亮度 [OP] [VALUE] [EXPAND]'),
                 arguments: {OP: menu('compare', 'above'), VALUE: num(50)},
                 // 条件从不成立变成成立的那一刻触发一次，每只角色、每个克隆体各算各的
                 isEdgeActivated: true,
                 shouldRestartExistingThreads: false,
-                ...me
+                ...me,
+                ...eventOutputs(['LIGHT'], t('拖出触发事件时的实际亮度。'))
             }
         ],
         menus: {
             // 名字类的能塞积木（名字可能是拼出来的）；这几个菜单名跟着存进作品，不能改
             styles: {acceptReporters: true, items: 'styleMenu'},
-            lights: {acceptReporters: true, items: 'lightMenu'},
+            lights: {acceptReporters: true, isTypeable: true, items: 'lightMenu'},
             shaderFiles: {acceptReporters: true, isTypeable: true, items: 'shaderFileMenu'},
             sceneLights: {acceptReporters: true, items: 'sceneLightMenu'},
             removable: {acceptReporters: true, items: 'removableMenu'},
@@ -239,10 +282,14 @@ export function lightingBlocks (ext) {
             screenColors: {items: items(SCREEN_COLORS)},
             screenProps: {items: items(SCREEN_PROPS)},
             myProps: {items: items(MY_PROPS)},
+            surfaces: {acceptReporters: true, isTypeable: true, items: 'surfaceMenu'},
+            surfaceModes: {items: items(SURFACES)},
+            surfaceProps: {acceptReporters: true, items: items(SURFACE_PROPS)},
             casts: {items: items(CASTS)},
             compare: {items: items(COMPARE)}
         }
     };
+    markActorBlocks(info.blocks, block => block.arguments.NAME?.menu === 'lights');
     redrawAfterCommands(ext, info.blocks);
     return info;
 }
@@ -264,41 +311,49 @@ export const lightingMethods = {
     /* ---------------------------------------------------------------- 找灯 */
 
     /**
-     * 按名字找灯：先我身上的，找不到再到我所在的场景里找。
+     * 按名字找灯：先我身上的，再到我所在的场景里找，最后按角色查找身上所有灯。
+     * 显式对象选择不与灯名混用，也不在找不到对象时改动其他灯。
      * @param {object} util 积木的 util（要它的 target）
      * @param {*} name NAME 参数
-     * @returns {{target: object, stage: object, rig: Array<object>, scene: Array<object>, key: string}}
-     *   rig 是我身上对上的那几件（含积木的临时改动），scene 是场景里对上的那几盏
+     * @returns {{stage: object, rig: Array<{target: object, item: object}>, scene: Array<object>}}
      */
     _find (util, name) {
         const target = util.target;
         const stage = this.lighting.stageFor(target);
-        const key = String(name ?? '').trim();
-        const mine = target && !target.isStage ? this.lightRig.items(target) : [];
-        if (isMine(key)) {
-            // 舞台没有「我身上」：「我的灯」就是这个场景里的全部
-            return target && target.isStage ?
-                {target, stage, rig: [], scene: this.lighting.sceneLamps(stage), key} :
-                {target, stage, rig: mine, scene: [], key};
+        const key = String(resourceName(name) ?? '').trim();
+        const rig = [];
+        if (!key) return {stage, rig, scene: []};
+        if (!explicitTarget(this.runtime, name)) {
+            const all = !literalResource(name) && isMine(key);
+            if (target && !target.isStage) {
+                for (const item of this.lightRig.items(target)) {
+                    if (all || item.name === key || item.id === key) rig.push({target, item});
+                }
+            }
+            if (all) return {stage, rig, scene: target?.isStage ? this.lighting.sceneLamps(stage) : []};
+            if (rig.length || util.gandiOwner) return {stage, rig, scene: []};
+            const scene = this.lighting.lampsNamed(stage, key);
+            if (scene.length || literalResource(name)) return {stage, rig, scene};
         }
-        const rig = mine.filter(it => it.name === key || it.id === key);
-        if (rig.length) {
-            return {target, stage, rig, scene: [], key};
+        // 已展开作用对象时，灯名只筛选该角色身上的挂灯，不改场景灯或另一组角色。
+        if (util.gandiOwner) return {stage, rig, scene: []};
+        for (const owner of selectedTargets(this.runtime, name, target)) {
+            for (const item of this.lightRig.items(owner)) rig.push({target: owner, item});
         }
-        return {target, stage, rig: [], scene: this.lighting.lampsNamed(stage, key), key};
+        return {stage, rig, scene: []};
     },
 
     /** 给对上的每一盏灯写一个值：`valueOf(现在的数据)` 回要写的补丁，回 null 就跳过这一盏。 */
     _write (found, valueOf) {
-        for (const it of found.rig) {
+        for (const {target, item: it} of found.rig) {
             const patch = valueOf(it);
             if (!patch) {
                 continue;
             }
             for (const key of Object.keys(patch)) {
-                this.lighting.cancelRigTween(found.target, it.id, key);
+                this.lighting.cancelRigTween(target, it.id, key);
             }
-            this.lightRig.override(found.target, patch, it.id);
+            this.lightRig.override(target, patch, it.id);
         }
         // 场景里重名的共用一份改动：按名字各写一次
         const done = new Set();
@@ -349,8 +404,8 @@ export const lightingMethods = {
         const value = clampProp(LIGHT_RANGES, key, to);
         const found = this._find(util, args.NAME);
         const waits = [];
-        for (const it of found.rig) {
-            waits.push(this.lighting.fadeRigLight(found.target, it, key, value, seconds));
+        for (const {target, item} of found.rig) {
+            waits.push(this.lighting.fadeRigLight(target, item, key, value, seconds));
         }
         for (const name of new Set(found.scene.map(l => l.name))) {
             waits.push(this.lighting.fadeLamp(found.stage, name, key, value, seconds));
@@ -370,27 +425,28 @@ export const lightingMethods = {
     },
     /** 灯的着色器：写一个 vec3 light(Light l)。编不过的灯照旧亮，原因用「灯的 [着色器错误]」读。 */
     setLightShader (args, util) {
+        const found = this._find(util, args.NAME);
         let source;
         try {
             source = shaderSource(this.runtime, args.CODE);
         } catch (error) {
-            this.shaderLint = error.message;
+            this._write(found, () => ({shaderLint: error.message}));
             return;
         }
         const code = this.lighting.checkLightShader(source.code);
-        this.shaderLint = this.lighting.shaderProblem;
-        if (code === null) return;
-        this.shaderCode = code;
-        this._write(this._find(util, args.NAME), () => ({shader: code, shaderFile: source.file}));
+        const shaderLint = this.lighting.shaderProblem;
+        this._write(found, () => code === null ? {shaderLint} :
+            {shader: code, shaderFile: source.file, shaderLint: ''});
     },
     setLightParam (args, util) {
         const index = Math.max(0, Math.min(3, Math.floor(Number(args.INDEX) || 0))),
             value = Number(args.VALUE);
-        if (!Number.isFinite(value)) return;
-        this.shaderParams ||= [0, 0, 0, 0];
-        this.shaderParams[index] = value;
-        const params = [...this.shaderParams];
-        this._write(this._find(util, args.NAME), () => ({shaderParams: params}));
+        if (!Number.isFinite(index) || !Number.isFinite(value)) return;
+        this._write(this._find(util, args.NAME), lamp => {
+            const params = [...(lamp.shaderParams || [0, 0, 0, 0])];
+            params[index] = value;
+            return {shaderParams: params};
+        });
     },
     setLightFlicker (args, util) {
         const flicker = flickerOf(args.FLICKER);
@@ -401,8 +457,8 @@ export const lightingMethods = {
     },
     flashLight (args, util) {
         const found = this._find(util, args.NAME);
-        for (const it of found.rig) {
-            this.lighting.flashRigLight(found.target, it.id);
+        for (const {target, item} of found.rig) {
+            this.lighting.flashRigLight(target, item.id);
         }
         for (const name of new Set(found.scene.map(l => l.name))) {
             this.lighting.flashLamp(found.stage, name);
@@ -413,17 +469,22 @@ export const lightingMethods = {
         if (!key) {
             return '';
         }
-        if (key === 'shaderError') {
-            const log = this.lighting.pipeline?.shaderError?.(this.lighting.lastShaderCode || this.shaderCode || '');
-            return this.lighting.shaderProblem || this.shaderLint || (log ? shaderProblemText(parseShaderLog(log)) || String(log).slice(0, 300) : '');
-        }
         const found = this._find(util, args.NAME);
+        if (key === 'shaderError') {
+            const lamp = found.rig[0]?.item || found.scene[0]?.data;
+            if (!lamp) return '';
+            const code = this.lighting.lightShaderOf(lamp);
+            const problem = lamp.shaderLint || this.lighting.shaderFileProblem(lamp);
+            if (problem || !code) return problem || '';
+            const log = this.lighting.pipeline?.shaderError?.(code);
+            return log ? shaderProblemText(parseShaderLog(log)) || String(log).slice(0, 300) : '';
+        }
         let value;
         if (found.rig.length) {
-            const it = found.rig[0];
+            const {target, item: it} = found.rig[0];
             if (key === 'x' || key === 'y') {
                 // 挂在角色上的灯：这一刻在舞台上的位置（挂点算出来的）
-                const at = this.lighting.rigLightPosition(found.target, it.id);
+                const at = this.lighting.rigLightPosition(target, it.id);
                 value = at ? at[key] : '';
             } else {
                 // 方向读设的那个数：身上的是相对我面朝的方向
@@ -438,15 +499,14 @@ export const lightingMethods = {
     },
     isLightOn (args, util) {
         const found = this._find(util, args.NAME);
-        const shown = found.target && found.target.visible !== false;
-        return found.rig.some(it => it.on !== false && (shown || it.whenHidden === 'keep')) ||
+        return found.rig.some(({item, target}) => item.on !== false && (target.visible !== false || item.whenHidden === 'keep')) ||
             found.scene.some(lamp => lamp.data.on !== false);
     },
     resetLight (args, util) {
         const found = this._find(util, args.NAME);
-        for (const it of found.rig) {
-            this.lighting.clearRigLight(found.target, it.id);
-            this.lightRig.clearOverride(found.target, it.id);
+        for (const {target, item} of found.rig) {
+            this.lighting.clearRigLight(target, item.id);
+            this.lightRig.clearOverride(target, item.id);
         }
         for (const name of new Set(found.scene.map(l => l.name))) {
             this.lighting.resetLamp(found.stage, name);
@@ -608,6 +668,44 @@ export const lightingMethods = {
         else groups.delete(name);
         this.materialRig.override(util.target, {lightGroups: [...groups]});
     },
+    surfaceMenu () {
+        const list = [{text: this.t('自己'), value: '_myself_'}];
+        const target = this.runtime.getEditingTarget?.();
+        const map = target && this.runtime.tilemaps?.mapOf?.(target);
+        for (const layer of map?.layers || []) list.push({text: layer.name, value: resourceValue(this.runtime, layer.id)});
+        return appendSprites(this.runtime, list, this.t('角色'));
+    },
+    setSurface (args, util) {
+        const target = util.target;
+        const surface = surfaceOf(args.MODE);
+        if (!surface || args.TARGET == null || args.TARGET === '') return;
+        const patch = {surface};
+        for (let i = 1; i <= 6; i++) {
+            const key = surfacePropOf(args['KEY' + i]);
+            const value = numberOf(args['VALUE' + i]);
+            if (key && value !== null) patch[key] = clampProp(MATERIAL_RANGES, key, value);
+        }
+        const apply = owner => {
+            for (const key of Object.keys(patch)) this.lighting.cancelMaterialTween(owner, key);
+            this.materialRig.override(owner, patch);
+        };
+        if (args.TARGET === '_myself_' || args.TARGET === '自己') {
+            if (!target.isStage) apply(target);
+            return;
+        }
+        const layer = !target.isStage && !explicitTarget(this.runtime, args.TARGET) &&
+            this.runtime.tilemaps?.mapOf?.(target)?.getLayer(String(resourceName(args.TARGET)));
+        if (!layer) {
+            if (literalResource(args.TARGET)) return;
+            for (const owner of selectedTargets(this.runtime, args.TARGET, target)) apply(owner);
+            return;
+        }
+        const existing = this.materialRig.dataFor(target).layerSurfaces;
+        const surfaces = new Map(Array.isArray(existing) ? existing : []);
+        if (surface === 'auto' && Object.keys(patch).length === 1) surfaces.delete(layer.id);
+        else surfaces.set(layer.id, {...surfaces.get(layer.id), ...patch});
+        this.materialRig.override(target, {layerSurfaces: [...surfaces]});
+    },
     setMine (args, util) {
         const key = myPropOf(args.PROP);
         const value = numberOf(args.VALUE);
@@ -659,7 +757,10 @@ export const lightingMethods = {
             return false;
         }
         const now = this.lighting.brightnessOf(util.target);
-        return op === 'below' ? now < value : now > value;
+        const matches = op === 'below' ? now < value : now > value;
+        // 阈值帽子由 VM 做边沿检测。把这次采样留在线程上，后续帧的亮度变化不会覆盖它。
+        if (matches && util.thread) util.thread.hatParam = {LIGHT: now};
+        return matches;
     },
 
     /* ---------------------------------------------------------------- 下拉 */
@@ -728,17 +829,17 @@ export const lightingMethods = {
                 const name = String(it.name || it.id);
                 if (!seen.has(name)) {
                     seen.add(name);
-                    list.push({text: name, value: name});
+                    list.push({text: name, value: resourceValue(this.runtime, name)});
                 }
             }
         }
         for (const name of this._sceneLightNames()) {
             if (!seen.has(name)) {
                 seen.add(name);
-                list.push({text: name, value: name});
+                list.push({text: name, value: resourceValue(this.runtime, name)});
             }
         }
-        return list;
+        return appendSprites(this.runtime, list, this.t('角色'), owner => this.lightRig.items(owner).length > 0);
     },
     sceneLightMenu () {
         const names = this._sceneLightNames();

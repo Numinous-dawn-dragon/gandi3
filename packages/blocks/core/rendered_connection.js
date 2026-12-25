@@ -243,7 +243,7 @@ Blockly.RenderedConnection.prototype.unhideAll = function() {
   var block = this.targetBlock();
   if (block) {
     var connections;
-    if (block.isCollapsed()) {
+    if (block.isCollapsed() || block.gandiFolded_) {
       // This block should only be partially revealed since it is collapsed.
       connections = [];
       block.outputConnection && connections.push(block.outputConnection);

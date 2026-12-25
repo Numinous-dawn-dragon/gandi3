@@ -2,7 +2,7 @@
  * 场景画面：角色把「另一个场景的实时画面」当造型穿（小地图、画中画、传送门、「游戏机里玩马里奥」）。
  * 挂在 `scenes.views`，积木「把我的造型设为场景 [X] 的画面」走这里。
  *
- * 渲染器那一半在 scratch-render 的 SceneSkin / 离屏组：被看着的后台场景有 drawable，但它们
+ * 渲染器那一半在 渲染器的 stage/skins/SceneSkin.js / 离屏组：被看着的后台场景有 drawable，但它们
  * 在一个**离屏组**里，不在主绘制表上，所以主画面、点选、碰撞都看不见它们，只画进 SceneSkin。
  *
  * 这里管四件事：
@@ -815,7 +815,7 @@ class SceneViews {
      */
     stageToClient (x, y) {
         const renderer = this.runtime.renderer;
-        const canvas = renderer && renderer._gl && renderer._gl.canvas;
+        const canvas = renderer && renderer.canvas;
         if (canvas && canvas.clientWidth > 0 && canvas.clientHeight > 0 && renderer._nativeSize) {
             return [
                 (x - renderer._xLeft) * canvas.clientWidth / renderer._nativeSize[0],

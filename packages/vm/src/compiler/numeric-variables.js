@@ -698,7 +698,8 @@ module.exports = {
     demote,
     demoteAll,
     isSlotted,
-    packRows: (threads, start, end, columns) => {
+    /** again：已经在别的页里的也搬过来（克隆体删过一些，行号断了）。 */
+    packRows: (threads, start, end, columns, again = false) => {
         // Each page owns only numbers. Deleted clones cannot keep other targets alive.
         const page = Array.from({length: columns}, () => new Float64Array(end - start));
         for (let i = start; i < end; i++) {
@@ -706,7 +707,7 @@ module.exports = {
             const slots = (thread.loopBody || thread.generator).slots;
             for (let j = 0; j < columns; j++) {
                 const slot = slots[j];
-                if (!(slot instanceof NumberSlot) || slot.column) continue;
+                if (!(slot instanceof NumberSlot) || (slot.column && !again)) continue;
                 page[j][i - start] = slot.v;
                 slot.column = page[j];
                 slot.row = i - start;

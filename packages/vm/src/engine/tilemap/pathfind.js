@@ -41,8 +41,37 @@ const flowField = (region, cost, gc, gr, neighbours = fourWay) => {
     const dist = new Float32Array(w * h).fill(Infinity);
     // 进入代价先算好：每格只问一次
     const enter = new Float32Array(w * h);
+    let uniform = neighbours === fourWay;
     for (let r = 0; r < h; r++) {
-        for (let c = 0; c < w; c++) enter[(r * w) + c] = cost(c0 + c, r0 + r);
+        for (let c = 0; c < w; c++) {
+            const price = cost(c0 + c, r0 + r);
+            if (price !== 0 && price !== 1) uniform = false;
+            enter[(r * w) + c] = price;
+        }
+    }
+    const start = ((gr - r0) * w) + (gc - c0);
+    // 四邻接、无额外代价的地图只须按步数扩展一次。目标在墙上时仍保留原有的邻接语义。
+    if (uniform) {
+        const queue = new Int32Array(w * h);
+        let tail = 1;
+        queue[0] = start;
+        dist[start] = 0;
+        const visit = (at, next) => {
+            if (enter[at] && dist[at] === Infinity) {
+                dist[at] = next;
+                queue[tail++] = at;
+            }
+        };
+        for (let head = 0; head < tail; head++) {
+            const at = queue[head];
+            const next = dist[at] + 1;
+            const col = at % w;
+            if (col > 0) visit(at - 1, next);
+            if (col < w - 1) visit(at + 1, next);
+            if (at >= w) visit(at - w, next);
+            if (at + w < dist.length) visit(at + w, next);
+        }
+        return {c0, r0, w, h, dist, enter, gc, gr, neighbours, squares: true};
     }
     // 二叉堆，存格子的下标，按 dist 排
     const heap = [];
@@ -80,7 +109,6 @@ const flowField = (region, cost, gc, gr, neighbours = fourWay) => {
         return top;
     };
     const squares = neighbours === fourWay || neighbours === eightWay;
-    const start = ((gr - r0) * w) + (gc - c0);
     // 目标格自己是墙也照算：站在墙边问「去墙里那一格」，能走到它旁边
     dist[start] = 0;
     push(start);

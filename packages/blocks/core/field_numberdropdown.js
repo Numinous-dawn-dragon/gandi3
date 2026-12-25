@@ -59,6 +59,10 @@ Blockly.FieldNumberDropdown = function(value, menuGenerator, opt_min, opt_max,
 };
 goog.inherits(Blockly.FieldNumberDropdown, Blockly.FieldTextDropdown);
 
+// 数字输入仍是点文字打字、点箭头选值。
+Blockly.FieldNumberDropdown.prototype.dropdownFirst_ = false;
+Blockly.FieldNumberDropdown.prototype.CURSOR = 'text';
+
 /**
  * Construct a FieldTextDropdown from a JSON arg object,
  * dereferencing any string table references.

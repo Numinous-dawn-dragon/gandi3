@@ -110,8 +110,8 @@ const PHYSICS_DEFAULTS = Object.freeze({on: false, type: 'dynamic'});
 const hullsOf = target => objectItemsOf(target, HULL_NS, HULL_DEFAULTS).filter(h => h.on !== false && !h.sensor);
 
 /**
- * 这个角色怎么挡光。视角不同，同样的材质意思不同（渲染器那边见 scratch-render 的
- * lighting/Shadows.js）：
+ * 这个角色怎么挡光。视角不同，同样的材质意思不同（渲染器那边见 渲染器的
+ * core/Lighting.js）：
  *
  *  - 横版（side）：画面是后墙。墙体是地形、房间的外壳，整个纵深都是实心的，在画面里直接挡光；
  *    物体站在后墙前面「深度」那么远（默认 24），厚「高度」（默认 0，一片薄的），影子投到后墙。
@@ -189,7 +189,7 @@ export const standsUp = (material, cast, view) => {
  * 这个角色挡光的多边形。
  * @param {object} target 角色或克隆体
  * @param {'hull' | 'costume'} shape 按碰撞体还是按造型轮廓
- * @param {object} renderer scratch-render
+ * @param {object} renderer 渲染器
  * @returns {Array<Array<number>>} 每个多边形是 [x, y, x, y, ...]（舞台坐标）
  */
 export const occludersOf = (target, shape, renderer) => {

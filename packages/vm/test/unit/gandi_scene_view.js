@@ -63,7 +63,7 @@ const makeRenderer = () => {
         _nativeSize: [480, 360],
         _xLeft: -240,
         _yTop: 180,
-        _gl: {canvas: {clientWidth: 480, clientHeight: 360}},
+        canvas: {clientWidth: 480, clientHeight: 360},
         createDrawable (group) {
             const id = nextDrawable++;
             this._allDrawables[id] = {
@@ -426,13 +426,17 @@ test('积木穿画面：被看的场景没在运行就像点了它的绿旗一�
     t.end();
 });
 
-test('积木：四块都在新组里，舞台不能用，参数照菜单走，不抛', async t => {
+test('积木：四块世界控制在「场景画面」组前面，组里四块场景贴图只给角色，参数照菜单走，不抛', async t => {
     const {vm, ext, views, renderer, sceneB, screen} = await makeFixture();
     vm.startScene(sceneB, {fireHats: false});
     const info = ext.getInfo();
     const opcodes = ['showSceneAsCostume', 'setSceneViewInput', 'setSceneViewCamera', 'restoreCostume'];
     const groupAt = info.blocks.findIndex(e => e === `---${ext.t('group.view')}|fold-closed`);
     t.ok(groupAt > 0, '有「场景画面」组');
+    const controls = ['worldRate', 'freezeWorld', 'shakeWorld', 'worldTime'];
+    controls.forEach((op, i) => {
+        t.equal(info.blocks[groupAt - controls.length + i].opcode, op, `${op} 在组前面`);
+    });
     opcodes.forEach((op, i) => {
         const block = info.blocks[groupAt + 1 + i];
         t.equal(block.opcode, op, `${op} 在组里`);

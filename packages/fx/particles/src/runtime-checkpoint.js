@@ -53,5 +53,5 @@ export function restoreEmitterRuntime(c,plan){
  const byHandle=new Map(saved.rows.map((r,n)=>[r.handle,indices[n]])),ordered=saved.birthOrder.map(h=>byHandle.get(h));p.firstAlive=ordered[0]??-1;p.lastAlive=ordered.at(-1)??-1;ordered.forEach((i,n)=>{p.previousAlive[i]=ordered[n-1]??-1;p.nextAlive[i]=ordered[n+1]??-1;});p.serial=saved.state.serial;
  for(const k of [...scalarKeys,...boolKeys])e[k]=saved.state[k];for(const k of ['pose','previousPose','lastOrigin','trailPoints'])e[k]=copy(saved.state[k]);e.stepSerial=c.stepSerial;e.transferredThisStep=0;e.events.clear();e.contacts.clear();e.previousCollisionMatrix=null;
  if(saved.script){e.script.columns.clear();for(const [key,values]of Object.entries(saved.script.columns)){const column=new Float64Array(p.x.length);values.forEach((v,n)=>column[indices[n]]=v);e.script.columns.set(key,column);}e.script.enabled=saved.script.enabled;e.script.error=copy(saved.script.error);e.script.pending.clear();}
- e.revision++;c.regions.prune();c.changed();c.requestDraw();return {emitter:e,handles:mapping};
+ e.revision++;c.changed();c.requestDraw();return {emitter:e,handles:mapping};
 }

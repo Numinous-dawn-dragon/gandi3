@@ -233,7 +233,7 @@ const utilityFor = (runtime, target) => {
 // 元数据
 // ----------------------------------------------------------------------
 
-test('积木清单：常用的 7 块裸露在最上面，另外 44 块分六组，其中 7 块收起来不进积木栏', async t => {
+test('积木清单：常用 7 块在最上面，另外 48 块分七组，变体与旧积木保留注册', async t => {
     const {ext, vm} = await makeFixture({second: false});
     t.type(ext, GandiSceneBlocks, '积木栏里跑的就是这个扩展类的实例');
     const info = ext.getInfo();
@@ -242,7 +242,7 @@ test('积木清单：常用的 7 块裸露在最上面，另外 44 块分六组�
     const separators = info.blocks.filter(entry => typeof entry === 'string');
     const buttons = info.blocks.filter(entry => typeof entry === 'object' && !entry.opcode);
 
-    t.equal(blocks.length, 51, '51 块积木，一块都没删（W12 加了「把 [角色] 移到场景」，又加了「场景画面」四块）');
+    t.equal(blocks.length, 55, '含世界时间与镜头控制');
 
     /*
      * 重新排版**不许删 opcode**：一件事有两块积木时，收起来的那块加
@@ -254,7 +254,7 @@ test('积木清单：常用的 7 块裸露在最上面，另外 44 块分六组�
         'switchToWithParam', 'whenSceneStartsWithParam', 'getParamsJSON', 'sceneState',
         'sceneThreadCount', 'isReady', 'sceneNamesJSON'
     ], '收起来的七块就是这几块（W11 又收起两块：单对参数的切换、JSON 椭圆的 hat）');
-    t.equal(blocks.length - hidden.length, 44, '积木栏里看得见 44 块');
+    t.equal(blocks.length - hidden.length, 48, '除旧积木外有 48 个操作（含同一入口的不同选项）');
 
     /*
      * 分组标记分两种，别混为一谈：
@@ -265,10 +265,10 @@ test('积木清单：常用的 7 块裸露在最上面，另外 44 块分六组�
      */
     const groups = separators.filter(sep => /\|(fold|fold-closed)$/.test(sep));
     const subs = separators.filter(sep => !/\|(fold|fold-closed)$/.test(sep));
-    t.equal(groups.length, 6, '六个组：切换与参数 / 场景之间通信 / 同时运行多个场景 / 按需装入与卸载 / 场景清单 / 场景画面');
-    t.same(groups.map(sep => /\|fold-closed$/.test(sep)), [true, true, true, true, true, true],
-        '六个组全部默认折起');
-    t.equal(subs.length, 4, '四条组内小标题：运行与停止 / 查询状态 / 装入 / 卸载');
+    t.equal(groups.length, 7, '七个组：参数 / 通信 / 并行运行 / 资源装卸 / 场景清单 / 时间与镜头 / 场景画面');
+    t.same(groups.map(sep => /\|fold-closed$/.test(sep)), [true, true, true, true, true, true, true],
+        '七个组全部默认折起');
+    t.equal(subs.length, 0, '不再插入组内小标题');
     separators.forEach(sep => {
         t.match(sep, /^---.+/, `分隔带组名：${sep}`);
     });
@@ -306,13 +306,13 @@ test('积木清单：常用的 7 块裸露在最上面，另外 44 块分六组�
     ], '切换与参数：可扩展的那两块排在被它取代的老积木前面');
     t.same(grouped[1].blocks, ['broadcastTo', 'broadcastAll', 'sendToScene', 'whenSceneMessage', 'moveSpriteToScene'],
         '场景之间通信：广播和点对点消息，外加把角色移到别的场景');
-    t.same(grouped.map(group => group.blocks.length), [10, 5, 11, 8, 6, 4],
-        '各组块数（含收起来的）：切换与参数 10、通信 5、并行 11、装卸 8、清单 6、场景画面 4');
-    const visible = group => group.blocks.filter(opcode => !hidden.includes(opcode)).length;
-    t.same(grouped.map(visible), [7, 5, 9, 7, 5, 4],
-        '各组积木栏里看得见的块数：7 / 5 / 9 / 7 / 5 / 4');
-    t.same(grouped.map(group => group.subs.length), [0, 0, 2, 2, 0, 0],
-        '小标题只在最长的两组里：并行两小节、装卸两小节');
+    t.same(grouped.map(group => group.blocks.length), [10, 5, 11, 8, 6, 4, 4],
+        '各组块数（含收起来的）：参数 10、通信 5、并行 11、装卸 8、清单 6、时间与镜头 4、场景画面 4');
+    const variants = info.blockVariants.flatMap(group => group.slice(1).map(item => item.opcode));
+    const visible = group => group.blocks.filter(opcode => !hidden.includes(opcode) && !variants.includes(opcode)).length;
+    t.same(grouped.map(visible), [5, 4, 7, 5, 3, 4, 4],
+        '各组独立入口的数量');
+    t.same(grouped.map(group => group.subs.length), [0, 0, 0, 0, 0, 0, 0], '没有嵌套小标题');
 
     /*
      * 一件事只留一块的那几对，改到脸上就分得开为止；改的全是**文案**，opcode 一个没动。
@@ -461,7 +461,7 @@ test('积木清单：常用的 7 块裸露在最上面，另外 44 块分六组�
     t.notOk(checkboxes.includes('gandiScene_sceneExists'), '有参数的谓词没有勾选框');
 });
 
-test('收起来的六块：积木栏里没有，但注册照旧、老作品里还跑得起来', async t => {
+test('收起来的七块：积木栏里没有，但注册照旧、老作品里还跑得起来', async t => {
     const {vm, runtime, ext} = await makeFixture({second: false});
     const hidden = ext.getInfo().blocks
         .filter(entry => typeof entry === 'object' && entry.hideFromPalette)
@@ -481,7 +481,16 @@ test('收起来的六块：积木栏里没有，但注册照旧、老作品里�
     hidden.forEach(opcode => {
         t.notOk(inPalette(opcode), `积木栏的 XML 里没有 ${opcode}`);
     });
-    ['switchTo', 'switchToWithParams', 'whenSceneStartsWithParams', 'runScene',
+    const stageXML = runtime.getBlocksXML(runtime.getTargetForStage())
+        .find(entry => entry.id === 'gandiScene').xml;
+    for (const group of ext.getInfo().blockVariants) {
+        t.match(stageXML, `type="gandiScene_${group[0].opcode}"`, `默认项 ${group[0].opcode} 在舞台有入口`);
+        for (const item of group.slice(1)) {
+            t.notMatch(stageXML, `type="gandiScene_${item.opcode}"`, `${item.opcode} 不再重复占一个入口`);
+            t.notOk(inPalette(item.opcode), `${item.opcode} 在角色中也不重复`);
+        }
+    }
+    ['switchTo', 'whenSceneStarts', 'runScene',
         'sceneIsRunning', 'isSceneLoaded'].forEach(opcode => {
         t.ok(inPalette(opcode), `留下的 ${opcode} 还在积木栏里`);
     });

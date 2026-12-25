@@ -593,6 +593,7 @@ class Tilemap {
         if ('cast' in options || 'shadow' in options) layer.cast = Boolean('cast' in options ? options.cast : options.shadow);
         if (Array.isArray(options.parallax)) layer.parallax = [finite(options.parallax[0], 1), finite(options.parallax[1], 1)];
         if (Array.isArray(options.tint)) layer.tint = options.tint.slice(0, 3);
+        layer.setRelief(options);
         const at = typeof options.index === 'number' ? Math.max(0, Math.min(this.layers.length, options.index)) : this.layers.length;
         this.layers.splice(at, 0, layer);
         this.revision++;
@@ -618,6 +619,9 @@ class Tilemap {
                 if (layer.parallax[0] !== 1 || layer.parallax[1] !== 1) {
                     out.parallax = [percent(layer.parallax[0]), percent(layer.parallax[1])];
                 }
+                if (layer.height) out.height = layer.height;
+                if (layer.side) out.side = layer.side;
+                if (layer.reflect) out.reflect = layer.reflect;
                 if (layer.above) out.above = layer.above;
                 if (layer.locked) out.locked = true;
                 if (layer.sort === 'row') out.sort = 'row';
@@ -658,6 +662,7 @@ class Tilemap {
                 const k = old ? 1 : 100;
                 layer.parallax = [finite(item.parallax[0], k) / k, finite(item.parallax[1], k) / k];
             }
+            layer.setRelief(item);
             if (typeof item.above === 'string') layer.above = item.above;
             layer.locked = Boolean(item.locked);
             if (item.sort === 'row') layer.sort = 'row';

@@ -2,6 +2,8 @@ const BlockType = require('../../extension-support/block-type');
 const ArgumentType = require('../../extension-support/argument-type');
 const TargetType = require('../../extension-support/target-type');
 const Cast = require('../../util/cast');
+const {nameToken} = require('../../engine/gandi-targets');
+const TileTransforms = require('../../engine/tilemap/transforms');
 const Timer = require('../../util/timer');
 const {makeCell, FLIP_H, FLIP_V, TILE_BITS, TAG_SHIFT} = require('../../engine/tilemap/tile-layer');
 
@@ -30,6 +32,7 @@ const menuIconURI = blockIconURI;
  * @type {Array.<Array.<string>>}
  */
 const STRINGS = [
+    ['lang', 'zh', 'en'],
     ['name', '地图', 'Tilemap'],
     ['button.open', '打开地图编辑器', 'Open the map editor'],
 
@@ -43,7 +46,7 @@ const STRINGS = [
     ['isTouchingTile', '碰到 [TAG] 的瓦片？', 'touching a [TAG] tile?'],
     ['isTouchingTile.tooltip', '我的碰撞盒压着这种瓦片，或者紧挨着它（被墙挡在外面也算）',
         'My collider overlaps such a tile or sits right next to one (being stopped by a wall counts)'],
-    ['whenTouchTile', '当我 [EVENT] [TAG] 的瓦片', 'when I [EVENT] a [TAG] tile'],
+    ['whenTouchTile', '当我 [EVENT] [TAG] 的瓦片 列 [COL] 行 [ROW]', 'when I [EVENT] a [TAG] tile col [COL] row [ROW]'],
     ['setHitTile', '把碰到的瓦片设为 [TILE]', 'set the tile I touched to [TILE]'],
     ['setHitTile.tooltip', '这段脚本里最近一次碰到、贴着、量到的那一格。吃金币、顶砖块：接在「当我碰到 [ ] 的瓦片」下面',
         'The cell this script last found by a touch, contact or distance block. Collecting coins, breaking bricks: put it under "when I touch a [ ] tile"'],
@@ -58,7 +61,7 @@ const STRINGS = [
     ['cellUnder.tooltip', '列、行从 0 数起，地图左上角是列 0 行 0', 'Columns and rows count from 0; the top-left cell is column 0 row 0'],
 
     // ---- 走和找路
-    ['group.walk', '走和找路', 'Walking & paths'],
+    ['group.walk', '格子移动', 'Cell movement'],
     ['stepCell', '向 [DIR] 走一格，用 [SECONDS] 秒', 'step one cell [DIR] in [SECONDS] seconds'],
     ['stepCell.tooltip', '走完才接着往下。前面那一格是实心的就不走。方向也可以填角度',
         'Waits until the step is done. Does nothing when the next cell is solid. The direction can also be an angle'],
@@ -76,7 +79,7 @@ const STRINGS = [
     ['pathToList', '把去 x [X] y [Y] 的路写进列表 [LIST]', 'write the path to x [X] y [Y] into list [LIST]'],
     ['pathToList.tooltip', '路上每一格的中心，x 和 y 交替着写：第 1、2 项是第一步的 x、y',
         'The centre of every cell on the way, x and y alternating: items 1 and 2 are the x and y of the first step'],
-    ['group.side', '横版', 'Side view'],
+    ['group.side', '横版找路', 'Platform paths'],
     ['sideMoveDir', '横版去 x [X] y [Y] 该往哪边', 'side-view: which way to x [X] y [Y]'],
     ['sideMoveDir.tooltip', '带重力的地图上找路：会走、会从边上跳下去、会跳上台子。1 往右、-1 往左、0 不用动；走不到是空的',
         'Path finding with gravity: walks, drops off edges, jumps onto ledges. 1 right, -1 left, 0 stay; empty when unreachable'],
@@ -94,15 +97,48 @@ const STRINGS = [
         'fill [LAYER] from column [COL] row [ROW] to column [COL2] row [ROW2] with [TILE]'],
     ['replaceTiles', '把 [LAYER] 里所有 [FROM] 换成 [TO]', 'in [LAYER] replace every [FROM] with [TO]'],
     ['clearLayer', '清空图层 [LAYER]', 'clear layer [LAYER]'],
+    ['paintCircle', '把 [LAYER] 在 x [X] y [Y] 半径 [RADIUS] 内填成 [TILE]',
+        'fill [LAYER] at x [X] y [Y] within radius [RADIUS] with [TILE]'],
+    ['paintCircle.tooltip', '选空就挖洞。按舞台坐标，命中格和圆内的格子中心一起改，停止时还原',
+        'Choose empty to dig. Changes the hit cell and cell centers inside the stage circle. Resets on stop.'],
     ['turnTile', '把 [LAYER] 列 [COL] 行 [ROW] [TURN]', 'at [LAYER] column [COL] row [ROW] [TURN]'],
+    ['setTileTransform', '把 [LAYER] 列 [COL] 行 [ROW] 的 [SCOPE] [PROP] 设为 [VALUE] [EXPAND]',
+        'set [LAYER] column [COL] row [ROW] [SCOPE] [PROP] to [VALUE] [EXPAND]'],
+    ['setTileTransform.tooltip', '同种指本层与这一格相同的瓦片。中心相对图像中心，右、上为正。点＋设置循环动画，填固定值停止该项动画。只改变显示。',
+        'Same tile means matching tiles in this layer. Pivot is relative to the image centre, right/up positive. Use + to loop, or a fixed value to stop. Visual only.'],
+    ['motion.to', '到', 'to'],
+    ['motion.period', '周期', 'period'],
+    ['motion.seconds', '秒', 's'],
+    ['motion.single', '这一格', 'this cell'],
+    ['motion.kind', '同种瓦片', 'matching tiles'],
+    ['motion.angle', '旋转角度', 'rotation (degrees)'],
+    ['motion.x', 'X 偏移', 'X offset'],
+    ['motion.y', 'Y 偏移', 'Y offset'],
+    ['motion.pivotX', '旋转中心 X', 'pivot X'],
+    ['motion.pivotY', '旋转中心 Y', 'pivot Y'],
+    ['motion.scale', '缩放 %', 'scale %'],
+    ['motion.scaleX', 'X 缩放 %', 'X scale %'],
+    ['motion.scaleY', 'Y 缩放 %', 'Y scale %'],
+    ['motion.alpha', '透明度 %', 'transparency %'],
+    ['motion.color', '颜色', 'colour'],
+    ['motion.reset', '全部还原', 'reset all'],
+    ['motion.sine', '正弦往返', 'sine loop'],
+    ['motion.triangle', '匀速往返', 'triangle loop'],
+    ['motion.saw', '单向循环', 'one-way loop'],
+    ['motion.sync', '同步', 'in sync'],
+    ['motion.random', '错开', 'staggered'],
     ['tintTile', '把 [LAYER] 列 [COL] 行 [ROW] 染成 [COLOR]', 'tint [LAYER] column [COL] row [ROW] [COLOR]'],
     ['tintTile.tooltip', '只改这一格的颜色，瓦片不变；染成白色就是不染', 'Changes the colour of this one cell and keeps its tile; white removes the tint'],
     ['tileCount', '[LAYER] 里 [TILE] 的个数', 'in [LAYER] the number of [TILE]'],
 
     // ---- 侦测
     ['group.sense', '侦测', 'Sensing'],
-    ['isTagAt', 'x [X] y [Y] 处是 [TAG]？', 'is x [X] y [Y] [TAG]?'],
-    ['isTagAt.tooltip', '「纯装饰」的图层不算', 'Decoration-only layers do not count'],
+    ['isTagAt', '舞台坐标 x [X] y [Y] 处是 [TAG]？', 'is stage x [X] y [Y] [TAG]?'],
+    ['isTagAt.tooltip', '填角色的 x、y 坐标，不受镜头移动和缩放影响。「纯装饰」的图层不算',
+        'Use sprite coordinates, unaffected by camera movement or zoom. Decoration-only layers do not count.'],
+    ['isTagAtCell', '行列（列 [COL] 行 [ROW]）是 [TAG]？', 'is column [COL] row [ROW] [TAG]?'],
+    ['isTagAtCell.tooltip', '填放置瓦片时用的列号和行号，从 0 开始。「纯装饰」的图层不算',
+        'Use the same zero-based column and row as when placing tiles. Decoration-only layers do not count.'],
     ['tileValueAt', 'x [X] y [Y] 处瓦片的 [PROP]', 'tile at x [X] y [Y]: [PROP]'],
     ['rayDistance', '向 [DIR] 到 [TAG] 的距离', 'distance [DIR] to [TAG]'],
     ['rayDistance.tooltip', '从碰撞盒的那一边量起。2000 以内没有时是 2000', 'Measured from that side of the collider. 2000 when there is none within 2000'],
@@ -124,12 +160,12 @@ const STRINGS = [
     ['markerCount', '[TYPE] 标记的个数', 'number of [TYPE] markers'],
     ['markerValue', '第 [INDEX] 个 [TYPE] 标记的 [PROP]', 'marker [INDEX] of type [TYPE]: [PROP]'],
     ['isInRegion', '在 [TYPE] 区域里？', 'inside a [TYPE] region?'],
-    ['whenRegion', '当我 [EVENT] [TYPE] 区域', 'when I [EVENT] a [TYPE] region'],
+    ['whenRegion', '当我 [EVENT] [TYPE] 区域 [REGION]', 'when I [EVENT] a [TYPE] region [REGION]'],
 
     // ---- 地图与图层
-    ['group.map', '地图与图层', 'Maps & layers'],
+    ['group.map', '地图', 'Maps'],
     ['switchMap', '换成地图 [MAP]', 'switch map to [MAP]'],
-    ['whenMapSwitched', '当换成地图 [MAP]', 'when the map switches to [MAP]'],
+    ['whenMapSwitched', '当换成地图 [MAP] [MAP_NAME]', 'when the map switches to [MAP] [MAP_NAME]'],
     ['mapValue', '地图的 [PROP]', '[PROP] of the map'],
     ['setMapScale', '把地图缩放设为 宽 [X] % 高 [Y] %', 'set the map scale to width [X] % height [Y] %'],
     ['setMapScale.tooltip', '只把高调小（比如 70%），俯视的地图就像斜着看过去。碰撞、找路跟着变。和外观里的「拉伸」是同一个值',
@@ -212,7 +248,10 @@ const STRINGS = [
     ['menu.show', '显示', 'shown'],
     ['menu.hide', '隐藏', 'hidden'],
     ['menu.opacity', '不透明度', 'opacity'],
+    ['menu.objectID', '绘制编号', 'draw ID'],
+    ['menu.drawOrder', '绘制层序', 'draw order'],
     ['menu.parallax', '视差', 'parallax'],
+    ['menu.layerHeight', '离地高度', 'height'],
     ['menu.front', '前面', 'in front'],
     ['menu.behind', '后面', 'behind'],
     ['menu.fogOn', '盖上', 'cover with'],
@@ -240,6 +279,9 @@ for (const [key, zh, en] of STRINGS) {
  * 这些存成积木上的字段。以后想把哪一张改成能塞积木，是换存档结构，不是加一个开关 —— 所以哪些定死是定了的。
  */
 const FIXED_MENUS = {
+    transformScopes: [['single', 'motion.single'], ['kind', 'motion.kind']],
+    transformProps: ['angle', 'x', 'y', 'pivotX', 'pivotY', 'scale', 'scaleX', 'scaleY', 'alpha', 'color', 'reset']
+        .map(key => [key, `motion.${key}`]),
     sides: [['down', 'menu.sideDown'], ['up', 'menu.sideUp'], ['left', 'menu.sideLeft'], ['right', 'menu.sideRight']],
     touchEvents: [['touch', 'menu.touch'], ['leave', 'menu.leave']],
     axes: [['col', 'menu.col'], ['row', 'menu.row']],
@@ -255,7 +297,9 @@ const FIXED_MENUS = {
         ['scaleX', 'menu.scaleX'], ['scaleY', 'menu.scaleY']
     ],
     shows: [['show', 'menu.show'], ['hide', 'menu.hide']],
-    layerProps: [['opacity', 'menu.opacity'], ['parallax', 'menu.parallax']],
+    layerProps: [['opacity', 'menu.opacity'], ['parallax', 'menu.parallax'], ['height', 'menu.layerHeight']],
+    layerReadProps: [['opacity', 'menu.opacity'], ['parallax', 'menu.parallax'], ['height', 'menu.layerHeight'],
+        ['objectID', 'menu.objectID'], ['layer', 'menu.drawOrder']],
     frontBehind: [['front', 'menu.front'], ['behind', 'menu.behind']],
     fogs: [['on', 'menu.fogOn'], ['off', 'menu.fogOff']],
     seens: [['visible', 'menu.visible'], ['explored', 'menu.explored']]
@@ -266,6 +310,8 @@ const FIXED_MENUS = {
  * 能塞积木的下拉存成影子积木（opcode 是 gandiTilemap_menu_<菜单名>），所以这些菜单的**名字**上线后也不能改。
  */
 const OPEN_MENUS = {
+    transformWaves: [['sine', 'motion.sine'], ['triangle', 'motion.triangle'], ['saw', 'motion.saw']],
+    transformPhases: [['sync', 'motion.sync'], ['random', 'motion.random']],
     dirs: [['up', 'menu.dirUp'], ['down', 'menu.dirDown'], ['left', 'menu.dirLeft'], ['right', 'menu.dirRight']]
 };
 
@@ -392,6 +438,8 @@ class GandiTilemapBlocks {
     }
 
     getInfo () {
+        const en = this.t('lang') === 'en';
+        const tr = (cn, eng) => en ? eng : cn;
         const number = defaultValue => ({type: ArgumentType.NUMBER, defaultValue});
         const menu = (name, defaultValue) => (typeof defaultValue === 'undefined' ?
             {type: ArgumentType.STRING, menu: name} : {type: ArgumentType.STRING, menu: name, defaultValue});
@@ -428,7 +476,7 @@ class GandiTilemapBlocks {
             opcode, blockType: BlockType.HAT, text: this.t(opcode), arguments: args || {}
         }, extra);
         const tip = opcode => ({tooltip: this.t(`${opcode}.tooltip`)});
-        const sprite = {filter: [TargetType.SPRITE]};
+        const sprite = {filter: [TargetType.SPRITE], targetable: true};
         const cell = () => ({LAYER: layer(), COL: number(0), ROW: number(0)});
         const xy = () => ({X: number(0), Y: number(0)});
         const color = defaultValue => ({type: ArgumentType.COLOR, defaultValue});
@@ -442,6 +490,36 @@ class GandiTilemapBlocks {
             color3: '#1f7550',
             menuIconURI,
             blockIconURI,
+            blockVariants: [
+                [
+                    {opcode: 'walkTo', label: tr('目标', 'target'),
+                        text: tr('找路走向 [VARIANT] [TARGET] [STEPS] 步', 'walk to [VARIANT] [TARGET] by [STEPS] steps')},
+                    {opcode: 'walkToXY', label: tr('坐标', 'point'),
+                        text: tr('找路走向 [VARIANT] x [X] y [Y] [STEPS] 步', 'walk to [VARIANT] x [X] y [Y] by [STEPS] steps')}
+                ],
+                [
+                    {opcode: 'fillTiles', label: tr('矩形', 'rectangle'),
+                        text: tr('填充 [LAYER] [VARIANT] 从列 [COL] 行 [ROW] 到列 [COL2] 行 [ROW2] 为 [TILE]', 'fill [LAYER] [VARIANT] col [COL] row [ROW] to col [COL2] row [ROW2] with [TILE]')},
+                    {opcode: 'paintCircle', label: tr('圆形', 'circle'),
+                        text: tr('填充 [LAYER] [VARIANT] x [X] y [Y] 半径 [RADIUS] 为 [TILE]', 'fill [LAYER] [VARIANT] x [X] y [Y] radius [RADIUS] with [TILE]')}
+                ],
+                [
+                    {opcode: 'isTagAt', label: tr('舞台坐标', 'stage point'),
+                        text: tr('[VARIANT] x [X] y [Y] 是 [TAG]？', 'is [VARIANT] x [X] y [Y] [TAG]?')},
+                    {opcode: 'isTagAtCell', label: tr('格子', 'cell'),
+                        text: tr('[VARIANT] 列 [COL] 行 [ROW] 是 [TAG]？', 'is [VARIANT] col [COL] row [ROW] [TAG]?')}
+                ],
+                [
+                    {opcode: 'setLayer', label: tr('设为', 'set'),
+                        text: tr('图层 [LAYER] 的 [PROP] [VARIANT] [VALUE]', '[VARIANT] layer [LAYER] [PROP] to [VALUE]')},
+                    {opcode: 'changeLayer', label: tr('增加', 'change'),
+                        text: tr('图层 [LAYER] 的 [PROP] [VARIANT] [VALUE]', '[VARIANT] layer [LAYER] [PROP] by [VALUE]')},
+                    {opcode: 'fadeLayer', label: tr('渐变到', 'fade'),
+                        text: tr('在 [SECONDS] 秒内将图层 [LAYER] 的 [PROP] [VARIANT] [VALUE]', 'in [SECONDS] s [VARIANT] layer [LAYER] [PROP] to [VALUE]')},
+                    {opcode: 'tintLayer', label: tr('染成', 'tint'),
+                        text: tr('图层 [LAYER] [VARIANT] [COLOR]', '[VARIANT] layer [LAYER] [COLOR]')}
+                ]
+            ],
             blocks: [
                 {func: 'OPEN_EDITOR', blockType: BlockType.BUTTON, text: this.t('button.open')},
 
@@ -449,8 +527,9 @@ class GandiTilemapBlocks {
                 command('moveAlong', {DX: number(10), DY: number(0)}, Object.assign(tip('moveAlong'), sprite)),
                 boolean('isAgainst', {SIDE: menu('sides', 'down'), TAG: tag()}, Object.assign(tip('isAgainst'), sprite)),
                 boolean('isTouchingTile', {TAG: tag(ownTag)}, Object.assign(tip('isTouchingTile'), sprite)),
-                hat('whenTouchTile', {EVENT: menu('touchEvents', 'touch'), TAG: tag(ownTag)},
-                    Object.assign({isEdgeActivated: true}, sprite)),
+                hat('whenTouchTile', {EVENT: menu('touchEvents', 'touch'), TAG: tag(ownTag),
+                    COL: {type: ArgumentType.CCW_HAT_PARAMETER}, ROW: {type: ArgumentType.CCW_HAT_PARAMETER}},
+                    {isEdgeActivated: true, filter: [TargetType.SPRITE]}),
                 command('setHitTile', {TILE: tile('_empty_')}, Object.assign(tip('setHitTile'), sprite)),
                 command('setTile', Object.assign(cell(), {TILE: tile(aTile)}), tip('setTile')),
                 reporter('tileAt', cell(), 'string', tip('tileAt')),
@@ -461,12 +540,13 @@ class GandiTilemapBlocks {
                 waiting('stepCell', {DIR: menu('dirs', 'right'), SECONDS: number(0.2)}, Object.assign(tip('stepCell'), sprite)),
                 command('goToCell', {COL: number(0), ROW: number(0)}, Object.assign(tip('goToCell'), sprite)),
                 command('snapToCell', {WHERE: menu('aligns', 'center')}, sprite),
+                '---' + tr('找路', 'Pathfinding') + '|fold-closed',
                 command('walkTo', {TARGET: menu('targets', '_mouse_'), STEPS: number(2)}, Object.assign(tip('walkTo'), sprite)),
                 command('walkToXY', Object.assign(xy(), {STEPS: number(2)}), sprite),
                 reporter('nextDir', xy(), null, Object.assign(tip('nextDir'), sprite)),
                 boolean('canReach', xy(), sprite),
                 command('pathToList', Object.assign(xy(), {LIST: menu('lists')}), Object.assign(tip('pathToList'), sprite)),
-                `---${this.t('group.side')}`,
+                `---${this.t('group.side')}|fold-closed`,
                 reporter('sideMoveDir', xy(), null, Object.assign(tip('sideMoveDir'), sprite)),
                 boolean('sideShouldJump', xy(), Object.assign(tip('sideShouldJump'), sprite)),
                 command('setSideReach', {UP: number(3), ACROSS: number(4)}, Object.assign(tip('setSideReach'), sprite)),
@@ -475,20 +555,43 @@ class GandiTilemapBlocks {
                 command('setTerrain', Object.assign(cell(), {TERRAIN: menu('terrains', aTerrain)}), tip('setTerrain')),
                 command('fillTiles', {
                     LAYER: layer(), COL: number(0), ROW: number(0), COL2: number(9), ROW2: number(9), TILE: tile(aTile)
-                }),
+                }, {layout: {summary: tr('矩形填充', 'Fill rectangle'), rows: [{before: 'COL'}, {before: 'COL2'}]}}),
+                command('paintCircle', {LAYER: layer(), X: number(0), Y: number(0), RADIUS: number(32),
+                    TILE: tile('_empty_')}, {...tip('paintCircle'), layout: {summary: tr('圆形填充', 'Fill circle'), rows: [{before: 'RADIUS'}]}}),
                 command('replaceTiles', {LAYER: layer(), FROM: tile(aTile), TO: tile('_empty_')}),
                 command('clearLayer', {LAYER: layer()}),
+                '---' + tr('格子外观', 'Cell appearance') + '|fold-closed',
                 command('turnTile', Object.assign(cell(), {TURN: menu('turns', 'rotate')})),
+                command('setTileTransform', Object.assign(cell(), {
+                    SCOPE: menu('transformScopes', 'single'), PROP: menu('transformProps', 'angle'),
+                    VALUE: {type: ArgumentType.STRING, defaultValue: '0'}
+                }), {
+                    ...tip('setTileTransform'),
+                    layout: {summary: tr('格子变换', 'Cell transform'), rows: [
+                        {before: 'SCOPE'}, {before: 'TO', repeat: true, label: tr('动效', 'Motion')}
+                    ]},
+                    expandable: {
+                        min: 0, start: 0, max: 1,
+                        slot: [
+                            {text: this.t('motion.to')}, {name: 'TO', type: ArgumentType.STRING, defaultValue: '5'},
+                            {name: 'WAVE', ...menu('transformWaves', 'sine')},
+                            {text: this.t('motion.period')}, {name: 'PERIOD', ...number(2)}, {text: this.t('motion.seconds')},
+                            {name: 'PHASE', ...menu('transformPhases', 'sync')}
+                        ]
+                    }
+                }),
                 command('tintTile', Object.assign(cell(), {COLOR: color('#ff6b6b')}), tip('tintTile')),
-                reporter('tileCount', {LAYER: layer(), TILE: tile(aTile)}, 'number'),
 
                 `---${this.t('group.sense')}|fold-closed`,
+                reporter('tileCount', {LAYER: layer(), TILE: tile(aTile)}, 'number'),
                 boolean('isTagAt', Object.assign(xy(), {TAG: tag()}), tip('isTagAt')),
+                boolean('isTagAtCell', {COL: number(0), ROW: number(0), TAG: tag()}, tip('isTagAtCell')),
                 reporter('tileValueAt', Object.assign(xy(), {PROP: menu('tileProps', 'name')}), null),
                 reporter('rayDistance', {DIR: menu('dirs', 'down'), TAG: tag()}, 'number',
                     Object.assign(tip('rayDistance'), sprite)),
                 boolean('isLineClear', Object.assign(xy(), {TAG: tag()}), sprite),
                 reporter('hitTileValue', {PROP: menu('hitProps', 'name')}, null, Object.assign(tip('hitTileValue'), sprite)),
+                '---' + tr('坐标换算', 'Coordinate conversion') + '|fold-closed',
                 reporter('cellAt', Object.assign(xy(), {AXIS: menu('axes', 'col')}), 'number'),
                 reporter('cellPoint', {COL: number(0), ROW: number(0), XY: menu('xys', 'x')}, 'number', tip('cellPoint')),
 
@@ -499,27 +602,28 @@ class GandiTilemapBlocks {
                 reporter('markerCount', {TYPE: menu('markerTypes')}, 'number'),
                 reporter('markerValue', {INDEX: number(1), TYPE: menu('markerTypes'), PROP: menu('markerProps', 'x')}, null),
                 boolean('isInRegion', {TYPE: menu('markerTypes')}, sprite),
-                hat('whenRegion', {EVENT: menu('regionEvents', 'enter'), TYPE: menu('markerTypes')},
-                    Object.assign({isEdgeActivated: true}, sprite)),
+                hat('whenRegion', {EVENT: menu('regionEvents', 'enter'), TYPE: menu('markerTypes'),
+                    REGION: {type: ArgumentType.CCW_HAT_PARAMETER}},
+                    {isEdgeActivated: true, filter: [TargetType.SPRITE]}),
 
                 `---${this.t('group.map')}|fold-closed`,
                 command('switchMap', {MAP: menu('maps', '_next_')}),
-                hat('whenMapSwitched', {MAP: menu('mapsAny', '_any_')},
+                hat('whenMapSwitched', {MAP: menu('mapsAny', '_any_'), MAP_NAME: {type: ArgumentType.CCW_HAT_PARAMETER}},
                     {isEdgeActivated: false, shouldRestartExistingThreads: true}),
                 reporter('mapValue', {PROP: menu('mapProps', 'name')}, null),
                 command('setMapScale', {X: number(100), Y: number(70)}, tip('setMapScale')),
                 command('resetMap', {}, tip('resetMap')),
-                command('useMap', {SPRITE: menu('mapSprites')}, tip('useMap')),
+                command('useMap', {SPRITE: menu('mapSprites')}, {...tip('useMap'), targetable: true}),
                 reporter('snapshot', {}, 'string', tip('snapshot')),
                 command('restore', {DATA: {type: ArgumentType.STRING, defaultValue: ''}}),
-                `---${this.t('group.layer')}`,
+                `---${this.t('group.layer')}|fold-closed`,
                 command('setLayerVisible', {LAYER: layer(), VISIBLE: menu('shows', 'hide')}),
                 command('setLayer', {LAYER: layer(), PROP: menu('layerProps', 'opacity'), VALUE: number(50)}),
                 command('changeLayer', {LAYER: layer(), PROP: menu('layerProps', 'opacity'), VALUE: number(-10)}),
                 waiting('fadeLayer', {
                     SECONDS: number(0.5), LAYER: layer(), PROP: menu('layerProps', 'opacity'), VALUE: number(0)
                 }, tip('fadeLayer')),
-                reporter('layerValue', {LAYER: layer(), PROP: menu('layerProps', 'opacity')}, 'number'),
+                reporter('layerValue', {LAYER: layer(), PROP: menu('layerReadProps', 'opacity')}, 'number'),
                 command('tintLayer', {LAYER: layer(), COLOR: color('#6f7fb8')}, tip('tintLayer')),
                 command('moveLayer', {LAYER: layer(), SPRITE: menu('sprites', '_myself_'), WHERE: menu('frontBehind', 'front')},
                     tip('moveLayer')),
@@ -607,21 +711,21 @@ class GandiTilemapBlocks {
 
     _otherSprites () {
         const editing = this.runtime.getEditingTarget();
-        return this.runtime.targets
-            .filter(t => t.isOriginal && !t.isStage && t !== editing)
-            .map(t => t.getName());
+        const pool = this.runtime.scenes?.editingPanelTargets?.() || this.runtime.targets;
+        return pool.filter(t => t.isOriginal && !t.isStage && t !== editing)
+            .map(t => ({text: t.getName(), value: nameToken(t.getName())}));
     }
 
     whoMenu () {
-        return this._specialItems('whos').concat(this._otherSprites().map(name => ({text: name, value: name})));
+        return this._specialItems('whos').concat(this._otherSprites());
     }
 
     targetMenu () {
-        return this._specialItems('targets').concat(this._otherSprites().map(name => ({text: name, value: name})));
+        return this._specialItems('targets').concat(this._otherSprites());
     }
 
     spriteMenu () {
-        const names = this._otherSprites().map(name => ({text: name, value: name}));
+        const names = this._otherSprites();
         const editing = this.runtime.getEditingTarget();
         // 「我」只对角色有意义
         return editing && !editing.isStage ? this._specialItems('sprites').concat(names) :
@@ -629,9 +733,13 @@ class GandiTilemapBlocks {
     }
 
     mapSpriteMenu () {
-        const names = this.runtime.targets
-            .filter(t => t.isOriginal && !t.isStage && this.tilemaps.mapOf(t))
-            .map(t => t.getName());
+        const pool = this.runtime.scenes?.editingPanelTargets?.() || this.runtime.targets;
+        const names = pool.filter(t => t.isOriginal && !t.isStage && this.tilemaps.mapOf(t))
+            .map(t => {
+                const text = t.getName();
+                const value = nameToken(text);
+                return text === value ? text : {text, value};
+            });
         return names.length ? names : [{text: this.t('menu.noSprite'), value: ''}];
     }
 
@@ -836,7 +944,8 @@ class GandiTilemapBlocks {
             this._screenToWorld(out);
             return out;
         }
-        const other = util.target.getName() === text ? util.target : this.runtime.getSpriteTargetByName(text);
+        const other = util.target.getName() === text && this.runtime.gandiTargetKind(text) === 'auto' ?
+            util.target : this.runtime.resolveGandiTarget(text, util.target);
         if (!other) return null;
         out[0] = other.x;
         out[1] = other.y;
@@ -851,10 +960,10 @@ class GandiTilemapBlocks {
      */
     _sprite (util, value) {
         const text = Cast.toString(value);
-        if (keyOf('sprites', text) === '_myself_' || util.target.getName() === text) {
+        if (keyOf('sprites', text) === '_myself_' || (util.target.getName() === text && this.runtime.gandiTargetKind(text) === 'auto')) {
             return util.target.isStage ? null : util.target;
         }
-        const other = this.runtime.getSpriteTargetByName(text);
+        const other = this.runtime.resolveGandiTarget(text, util.target);
         return other && !other.isStage ? other : null;
     }
 
@@ -875,7 +984,7 @@ class GandiTilemapBlocks {
         shared.r = r;
         shared.mask = mask;
         const thread = util.thread;
-        if (!thread) return;
+        if (!thread || (util.gandiOwner && util.gandiOwner !== target)) return;
         const own = thread.tilemapHit || (thread.tilemapHit = {c: 0, r: 0, mask: 0});
         own.c = c;
         own.r = r;
@@ -897,7 +1006,7 @@ class GandiTilemapBlocks {
      * @returns {?{c: number, r: number, mask: number}} 「碰到的瓦片」；还没碰到过是 null。
      */
     _hitOf (util) {
-        return (util.thread && util.thread.tilemapHit) || util.target.tilemapHit || null;
+        return ((!util.gandiOwner || util.gandiOwner === util.target) && util.thread?.tilemapHit) || util.target.tilemapHit || null;
     }
 
     /**
@@ -957,7 +1066,13 @@ class GandiTilemapBlocks {
 
     whenTouchTile (args, util) {
         const touching = this.isTouchingTile(args, util);
-        if (keyOf('touchEvents', args.EVENT) !== 'leave') return touching;
+        if (keyOf('touchEvents', args.EVENT) !== 'leave') {
+            if (touching && util.thread) {
+                const {c, r} = this.tilemaps.lastHit;
+                util.thread.hatParam = {...util.thread.hatParam, COL: c, ROW: r};
+            }
+            return touching;
+        }
         /*
          * 「离开」：现在没碰到、而且之前碰到过。边沿触发的帽子在值从假变真时起；「没碰到」从一开始就是
          * 真的，不记「之前碰到过」的话作品一开始就会平白触发一次。
@@ -976,6 +1091,7 @@ class GandiTilemapBlocks {
         const last = seen[key];
         if (!last) return false;
         this._setHit(util, last.c, last.r, last.mask);
+        if (util.thread) util.thread.hatParam = {...util.thread.hatParam, COL: last.c, ROW: last.r};
         return true;
     }
 
@@ -1259,6 +1375,14 @@ class GandiTilemapBlocks {
         }
     }
 
+    paintCircle (args, util) {
+        const ctx = this._context(util);
+        const layer = this._layer(ctx, args.LAYER);
+        if (!layer || typeof args.TILE === 'undefined') return;
+        this.tilemaps.paintCircle(ctx.target, ctx.map, layer, Number(args.X), Number(args.Y),
+            Number(args.RADIUS), this._cell(ctx, args.TILE));
+    }
+
     replaceTiles (args, util) {
         const ctx = this._context(util);
         const layer = this._layer(ctx, args.LAYER);
@@ -1303,6 +1427,28 @@ class GandiTilemapBlocks {
         if (this.tilemaps.writable(layer).set(c, r, next >>> 0)) this.tilemaps.layerChanged(ctx.target.sprite, layer);
     }
 
+    setTileTransform (args, util) {
+        const ctx = this._context(util);
+        const layer = this._layer(ctx, args.LAYER);
+        const prop = keyOf('transformProps', args.PROP);
+        const scope = keyOf('transformScopes', args.SCOPE);
+        if (!layer || !prop || !scope) return;
+        const col = this._col(args.COL);
+        const row = this._col(args.ROW);
+        if (!Number.isFinite(col) || !Number.isFinite(row)) return;
+        const tile = layer.data().get(col, row) & TILE_BITS;
+        if (!tile && (scope === 'kind' || prop !== 'reset')) return;
+        const live = this._live(layer);
+        if (!live.transforms && prop === 'reset') return;
+        const now = this.tilemaps.animationNow();
+        if (!live.transforms) live.transforms = new TileTransforms(now);
+        const changed = live.transforms.set(col, row, scope === 'kind' ? tile : 0, prop, args.VALUE,
+            args.TO1, args.PERIOD1, keyOf('transformWaves', args.WAVE1),
+            keyOf('transformPhases', args.PHASE1) === 'random', now);
+        if (live.transforms.empty) delete live.transforms;
+        if (changed) this.runtime.requestRedraw();
+    }
+
     tintTile (args, util) {
         const ctx = this._context(util);
         const layer = this._layer(ctx, args.LAYER);
@@ -1333,6 +1479,14 @@ class GandiTilemapBlocks {
         const mask = this._tagMask(ctx, args.TAG);
         if (mask === 0) return false;
         return (this.tilemaps.tagsAt(ctx.target, Cast.toNumber(args.X), Cast.toNumber(args.Y)) & mask) !== 0;
+    }
+
+    isTagAtCell (args, util) {
+        const ctx = this._context(util);
+        if (!ctx) return false;
+        const mask = this._tagMask(ctx, args.TAG);
+        if (mask === 0) return false;
+        return (this.tilemaps.tagsAtCell(ctx.target, this._col(args.COL), this._col(args.ROW)) & mask) !== 0;
     }
 
     tileValueAt (args, util) {
@@ -1490,16 +1644,24 @@ class GandiTilemapBlocks {
     }
 
     whenRegion (args, util) {
-        const inside = this.isInRegion(args, util);
-        if (keyOf('regionEvents', args.EVENT) !== 'leave') return inside;
+        const ctx = this._context(util);
+        const type = Cast.toString(args.TYPE);
+        const region = ctx && this.tilemaps.regionAt(ctx.target, type, util.target.x, util.target.y);
+        if (keyOf('regionEvents', args.EVENT) !== 'leave') {
+            if (!region) return false;
+            if (util.thread) util.thread.hatParam = {...util.thread.hatParam, REGION: region.name || type};
+            return true;
+        }
         // 「离开」：现在不在、而且之前在过（道理同「当我离开 [ ] 的瓦片」）
         const seen = util.target.tilemapSeen || (util.target.tilemapSeen = {});
-        const key = `region:${Cast.toString(args.TYPE)}`;
-        if (inside) {
-            seen[key] = true;
+        const key = `region:${type}`;
+        if (region) {
+            seen[key] = region.name || type;
             return false;
         }
-        return seen[key] === true;
+        if (typeof seen[key] !== 'string') return false;
+        if (util.thread) util.thread.hatParam = {...util.thread.hatParam, REGION: seen[key]};
+        return true;
     }
 
     // ------------------------------------------------------------------ 地图与图层
@@ -1516,7 +1678,9 @@ class GandiTilemapBlocks {
         const event = util.thread && util.thread.hatParam && util.thread.hatParam.tilemap;
         if (!event) return false;
         const want = Cast.toString(args.MAP);
-        return keyOf('mapsAny', want) === '_any_' || want === event.map || want === event.id;
+        if (keyOf('mapsAny', want) !== '_any_' && want !== event.map && want !== event.id) return false;
+        util.thread.hatParam = {...util.thread.hatParam, MAP_NAME: event.map};
+        return true;
     }
 
     mapValue (args, util) {
@@ -1562,8 +1726,9 @@ class GandiTilemapBlocks {
     }
 
     useMap (args, util) {
-        const other = this.runtime.getSpriteTargetByName(Cast.toString(args.SPRITE));
-        util.target.tilemapUse = other && this.tilemaps.mapOf(other) ? other : null;
+        const key = Cast.toString(args.SPRITE);
+        const other = this.runtime.resolveGandiTarget(key, util.target);
+        if (!key || (other && this.tilemaps.mapOf(other))) util.target.tilemapUse = other;
     }
 
     snapshot (args, util) {
@@ -1603,6 +1768,7 @@ class GandiTilemapBlocks {
         if (prop === 'opacity') {
             return (live && typeof live.opacity === 'number' ? live.opacity : layer.opacity) * 100;
         }
+        if (prop === 'height') return live && typeof live.height === 'number' ? live.height : layer.height;
         const parallax = (live && live.parallax) || layer.parallax;
         return (parallax ? parallax[0] : 1) * 100;
     }
@@ -1618,6 +1784,8 @@ class GandiTilemapBlocks {
         const live = this._live(layer);
         if (prop === 'opacity') {
             live.opacity = Math.max(0, Math.min(100, value)) / 100;
+        } else if (prop === 'height') {
+            live.height = Math.max(-2000, Math.min(2000, value));
         } else {
             const factor = Math.max(-1000, Math.min(1000, value)) / 100;
             live.parallax = [factor, factor];
@@ -1658,8 +1826,15 @@ class GandiTilemapBlocks {
     layerValue (args, util) {
         const ctx = this._context(util);
         const layer = this._layer(ctx, args.LAYER);
-        const prop = keyOf('layerProps', args.PROP);
+        const prop = keyOf('layerReadProps', args.PROP);
         if (!layer || !prop) return 0;
+        if (prop === 'objectID' || prop === 'layer') {
+            const entry = ctx.target.tilemapState?.entries.find(item => item.layer === layer);
+            const id = entry?.drawableID;
+            if (id == null || id < 0) return 0;
+            if (prop === 'objectID') return id + 1;
+            return this.runtime.renderer?.getMaterialOrder?.(id) ?? 0;
+        }
         return Math.round(this._layerGet(layer, prop) * 1000) / 1000;
     }
 

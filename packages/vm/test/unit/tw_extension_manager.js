@@ -29,29 +29,19 @@ test('loadExtensionURL, getExtensionURLs, deduplication', async t => {
 
     let loadedExtensions = 0;
     vm.extensionManager.securityManager.getSandboxMode = () => 'unsandboxed';
-    global.document = {
-        createElement: () => {
-            loadedExtensions++;
-            const element = {};
-            setTimeout(() => {
-                global.Scratch.extensions.register({
-                    getInfo: () => ({
-                        id: `extension${loadedExtensions}`
-                    })
-                });
-                element.successCallBack[0]();
-            });
-            return element;
-        },
-        getElementById: () => null,
-        body: {
-            append: () => {},
-            appendChild: () => {},
-            removeChild: () => {}
-        }
+    // The manager fetches a script for preparation before it executes the registration.
+    const oldFetch = global.fetch;
+    t.teardown(() => { global.fetch = oldFetch; });
+    global.fetch = async url => {
+        const requested = new URL(url);
+        requested.searchParams.delete('t');
+        loadedExtensions++;
+        t.equal(requested.href, `https://turbowarp.org/${loadedExtensions}.js`);
+        const source = `Scratch.extensions.register({getInfo: () => ({
+            id: "extension${loadedExtensions}", name: "Fixture", blocks: []
+        })});`;
+        return {ok: true, url, text: async () => source};
     };
-    global.addEventListener = () => {};
-    global.removeEventListener = () => {};
 
     const url1 = 'https://turbowarp.org/1.js';
     t.equal(vm.extensionManager.isExtensionURLLoaded(url1), false);

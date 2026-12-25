@@ -2775,7 +2775,7 @@ class JSGenerator {
         const elapsed = this.localVariables.next();
         const frac = this.localVariables.next();
         const toNumber = 'globalState.Cast.toNumber';
-        const where = `runtime.ext_scratch3_motion._targetXYOf(${values.TO})`;
+        const where = `runtime.ext_scratch3_motion._targetXYOf(${values.TO}, target)`;
         if (glideTo) {
             this.source += `var ${xy} = ${where};\n`;
             this.source += `if (${xy}) {\n`;

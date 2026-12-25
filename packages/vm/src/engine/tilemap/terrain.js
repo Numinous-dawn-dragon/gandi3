@@ -264,12 +264,13 @@ const tableOf = tileset => {
             // 四角模式里掩码 0 是空，不占瓦片
             if (terrain.mode === 'corner' && mask === 0) continue;
             wanted.add(mask);
+            // 即使唯一一张过渡图是透明占位，也不能退回到将异种视为同种的旧规则。
+            if (mask > 255) transitions.add(terrain);
             if (index > tileset.count) continue;
             // 全透明的格子当作没画
             if (atlas && atlas.blank && atlas.blank[index] === 1) continue;
             if (!map.has(mask)) map.set(mask, []);
             map.get(mask).push(index);
-            if (mask > 255) transitions.add(terrain);
             // 一块瓦片只归先定义的那种地形
             if (!byIndex.has(index)) byIndex.set(index, {terrain, mask});
         }
@@ -303,16 +304,22 @@ const nearest = (map, modeName, mask) => {
     }
     const hit = cache.get(mask);
     if (hit) return hit;
+    // 橙色过渡图只用于完全匹配的邻接。缺图时断开异种连接，重新检查依赖两条边的角。
+    const own = (mask & 255) & ~(mask >>> 8);
+    const ordinary = modeName === 'blob' ? reduceBlob(own) : own;
+    if (map.has(ordinary)) {
+        const exact = map.get(ordinary);
+        cache.set(mask, exact);
+        return exact;
+    }
     const weights = WEIGHTS[modeName] || WEIGHTS.blob;
     let best = Infinity;
     let list = [];
     for (const [have, tiles] of map) {
-        // 先匹配形状，再挑过渡方向。没有对应过渡时优先普通瓦片，避免把泥土画到草地一侧。
-        let cost = 0;
+        // 只有过渡图的残缺模板仍可落笔。有普通图时，绝不借用别的方向的过渡。
+        let cost = have > 255 ? 256 : 0;
         for (const [bit, weight] of weights) {
-            if ((have & bit) !== (mask & bit)) cost += weight * 64;
-            const transition = bit << 8;
-            if ((have ^ mask) & transition) cost += (have & transition) ? 5 : 1;
+            if ((have & bit) !== (ordinary & bit)) cost += weight;
         }
         if (cost < best) {
             best = cost;

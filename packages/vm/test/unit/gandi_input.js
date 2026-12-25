@@ -85,6 +85,26 @@ test('来源：按物理位置认键，简写的组合键，按键名称', t => 
     t.end();
 });
 
+test('舞台右键跟随输入组、改键和录键', async t => {
+    const {input, tick} = await setup({input: {
+        v: 2, groups: [{id: 'play', on: true}, {id: 'pause', priority: 5, consume: true, on: false}],
+        actions: [{id: 'talk'}], binds: [{group: 'play', action: 'talk', input: 'mouse:right'}]
+    }});
+    t.ok(input.usesMouseButton(2));
+    input.setGroupOn('pause', true);
+    tick();
+    t.notOk(input.usesMouseButton(2));
+    input.setGroupOn('pause', false);
+    tick();
+    input.rebind('talk', 'key', {input: 'mouse:middle'});
+    t.notOk(input.usesMouseButton(2));
+    t.ok(input.usesMouseButton(1));
+    input.listen('talk', 'key', 5);
+    t.ok(input.usesMouseButton(2));
+    input.active = false;
+    t.notOk(input.usesMouseButton(2));
+});
+
 test('没装扩展：键盘事件不记，step 什么都不做', async t => {
     const vm = makeTestVM();
     await vm.loadProject(JSON.stringify(project()));
@@ -781,28 +801,30 @@ const Ext = require('../../src/extensions/gandi_input');
 const infoOf = (vm, opcode) => vm.runtime._blockInfo.find(c => c.id === 'gandiInput').blocks
     .map(b => b.info).find(i => i && i.opcode === opcode);
 
-test('积木栏：顶上三块（老方向积木藏起来），其余五组折起，存档一组在最后；opcode 清单', async t => {
+test('积木栏：顶上三块（老方向积木藏起来），其余六组折起，存档一组在最后；opcode 清单', async t => {
     const vm = makeTestVM();
     await vm.extensionManager.loadExtensionURL('gandiInput');
     const ext = vm.runtime._blockInfo.find(c => c.id === 'gandiInput');
     const items = ext.blocks.map(b => (typeof b.info === 'string' ? b.info : (b.info.opcode || b.info.func)));
     t.equal(items[0], 'MANAGE');
     const groups = items.filter(x => x.startsWith('---'));
-    t.equal(groups.length, 5);
-    t.ok(groups.every(x => x.endsWith('|fold-closed')), '五组都默认折起');
+    t.equal(groups.length, 6);
+    t.ok(groups.every(x => x.endsWith('|fold-closed')), '六组都默认折起');
     t.same(items.slice(1, items.indexOf(groups[0])), ['whenAction', 'actionIs', 'moveInput', 'vector']);
     t.ok(infoOf(vm, 'vector').hideFromPalette, '老「方向」积木不在积木栏');
     t.same(items.slice(items.indexOf(groups[0]) + 1, items.indexOf(groups[1])),
-        ['axis', 'value', 'heldTime', 'consume', 'keyName', 'deviceIs', 'whenDeviceChanged'], '「更多」一组');
+        ['axis', 'value', 'heldTime', 'consume', 'keyName'], '动作读数');
+    t.same(items.slice(items.indexOf(groups[1]) + 1, items.indexOf(groups[2])),
+        ['deviceIs', 'whenDeviceChanged'], '设备');
     // 中文文案：用一个只给默认（中文）的 formatMessage 起一份
     const zh = new Ext({getFormatMessage: () => m => m.default, input: vm.runtime.input}).getInfo().blocks;
     const zhText = op => zh.find(x => x.opcode === op).text;
     t.equal(zhText('actionIs'), '[ACTION] [STATE]?', '中文去掉「动作」前缀，读起来是「跳跃 刚按下?」');
-    t.equal(zhText('whenAction'), '当 [ACTION] 被 [EVENT]');
+    t.equal(zhText('whenAction'), '当 [ACTION] 被 [EVENT] [ACTION_ID]');
     t.equal(zhText('value'), '[ACTION] 的力度');
     t.equal(zhText('moveInput'), '移动输入 [AXIS]');
     t.equal(zhText('axis'), '输入轴 从 [NEG] 到 [POS]');
-    t.same(items.slice(items.indexOf(groups[4]) + 1), ['whenBindingsChanged', 'bindingsJSON', 'loadBindings'], '存档三块在最后');
+    t.same(items.slice(items.indexOf(groups[5]) + 1), ['whenBindingsChanged', 'bindingsJSON', 'loadBindings'], '存档三块在最后');
     t.equal(items.filter(x => x !== 'MANAGE' && !x.startsWith('---')).length, 25);
     t.end();
 });

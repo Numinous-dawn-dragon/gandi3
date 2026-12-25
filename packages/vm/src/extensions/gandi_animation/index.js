@@ -2,16 +2,20 @@ const BlockType = require('../../extension-support/block-type');
 const ArgumentType = require('../../extension-support/argument-type');
 const TargetType = require('../../extension-support/target-type');
 const Cast = require('../../util/cast');
+const SoundTransport = require('../../util/sound-transport');
 
 const EXT_ID = 'gandiAnimation';
 
 /** 积木栏那颗「打开动画编辑器」按下去发的事件，编辑器听 runtime 上这一条。 */
 const OPEN_EDITOR_EVENT = 'GANDI_ANIMATION_OPEN';
 
-// 积木左侧的图标：一条胶片
+const svgURI = svg => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+// 分类图标：连着的几帧
 // eslint-disable-next-line max-len
-const ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><rect x="6" y="8" width="28" height="24" rx="4" fill="#d9558c"/><rect x="11" y="13" width="18" height="14" rx="2" fill="#ffe3ef"/><g fill="#ffe3ef"><rect x="7.5" y="10" width="2" height="2" rx="0.5"/><rect x="7.5" y="16" width="2" height="2" rx="0.5"/><rect x="7.5" y="22" width="2" height="2" rx="0.5"/><rect x="7.5" y="28" width="2" height="2" rx="0.5"/><rect x="30.5" y="10" width="2" height="2" rx="0.5"/><rect x="30.5" y="16" width="2" height="2" rx="0.5"/><rect x="30.5" y="22" width="2" height="2" rx="0.5"/><rect x="30.5" y="28" width="2" height="2" rx="0.5"/></g><path d="M17.5 16.5v7l6-3.5z" fill="#d9558c"/></svg>';
-const blockIconURI = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(ICON_SVG)}`;
+const menuIconURI = svgURI('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><path d="M5 15v10" stroke="#EE5C98" stroke-width="4" stroke-linecap="round" opacity=".4"/><path d="M11.500 12v16" stroke="#EE5C98" stroke-width="4" stroke-linecap="round" opacity=".7"/><rect x="16" y="8" width="22" height="24" rx="6" fill="#EE5C98"/><path d="M24 15.500v9l7-4.500z" fill="#FFF" stroke="#FFF" stroke-width="2" stroke-linejoin="round"/></svg>');
+// 积木底色也是粉色，换成白的才看得见
+// eslint-disable-next-line max-len
+const blockIconURI = svgURI('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><path d="M5 15v10" stroke="#FFF" stroke-width="4" stroke-linecap="round" opacity=".4"/><path d="M11.500 12v16" stroke="#FFF" stroke-width="4" stroke-linecap="round" opacity=".7"/><rect x="16" y="8" width="22" height="24" rx="6" fill="#FFF"/><path d="M24 15.500v9l7-4.500z" fill="#D9558C" stroke="#D9558C" stroke-width="2" stroke-linejoin="round"/></svg>');
 
 /**
  * 文案表：[key, 中文, 英文]。
@@ -22,6 +26,7 @@ const blockIconURI = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(ICON
  * @type {Array.<Array.<string>>}
  */
 const STRINGS = [
+    ['lang', 'zh', 'en'],
     ['name', '动画', 'Animation'],
     ['button.open', '打开动画编辑器', 'Open the animation editor'],
 
@@ -59,17 +64,46 @@ const STRINGS = [
     ['isPlaying', '正在播放 [NAME]？', 'playing [NAME]?'],
     ['isInState', '在状态 [NAME]？', 'in state [NAME]?'],
 
-    ['whenFinished', '当动画 [NAME] 播完', 'when animation [NAME] finishes'],
+    ['whenFinished', '当动画 [NAME] 播完 [CLIP]', 'when animation [NAME] finishes [CLIP]'],
     ['whenFinished.tooltip', '循环的片段每播完一遍一次', 'Once per loop for a looping clip'],
-    ['whenEvent', '当到达动画事件 [EVENT]', 'when animation event [EVENT]'],
+    ['whenEvent', '当到达动画事件 [EVENT] [CUE]', 'when animation event [EVENT] [CUE]'],
     ['whenEvent.tooltip', '事件在动画编辑器的时间轴上加，只在播到它的那只角色或克隆体上触发',
         'Events are added on the timeline in the animation editor; runs only on the sprite or clone that reached it'],
     ['waitEvent', '等待动画事件 [EVENT]', 'wait for animation event [EVENT]'],
     ['waitEvent.tooltip', '等到这只角色的动画播到这个事件；动画停了就不再等', 'Waits until this sprite\'s animation reaches the event; stops waiting if the animation stops'],
-    ['whenEnter', '当进入状态 [NAME]', 'when entering state [NAME]'],
-    ['whenExit', '当离开状态 [NAME]', 'when leaving state [NAME]'],
+    ['whenEnter', '当进入状态 [NAME] [STATE]', 'when entering state [NAME] [STATE]'],
+    ['whenExit', '当离开状态 [NAME] [STATE]', 'when leaving state [NAME] [STATE]'],
 
     ['group.machine', '动画机', 'State machine'],
+    ['group.actions', '动作判定', 'Action windows'],
+    ['hurtCircle', '设受击圈 x [X] y [Y] 半径 [RADIUS]（0 关）',
+        'set hurt circle at x [X] y [Y] radius [RADIUS] (0 off)'],
+    ['attack', '攻击 x [X] y [Y] 半径 [RADIUS] 延迟 [DELAY] 秒 持续 [SECONDS] 秒',
+        'attack at x [X] y [Y] radius [RADIUS] after [DELAY] s for [SECONDS] s'],
+    ['attack.tooltip', 'x、y 是相对我的偏移。每次攻击只命中每只角色或克隆体一次，持续 0 秒取消。',
+        'X and Y are offsets from me. Each attack can hit each sprite or clone once. Use 0 seconds to cancel.'],
+    ['guard', '[MODE] 延迟 [DELAY] 秒 持续 [SECONDS] 秒', '[MODE] after [DELAY] s for [SECONDS] s'],
+    ['combatValue', '动作的 [PROP]', 'action [PROP]'],
+    ['whenCombat', '当我 [EVENT] 对方 [OTHER] x [X] y [Y]', 'when I [EVENT] other [OTHER] x [X] y [Y]'],
+    ['beatValue', '声音 [SOUND] 每分钟 [BPM] 拍 每小节 [METER] 拍 起点 [OFFSET] 秒的 [PROP]',
+        'sound [SOUND] at [BPM] bpm [METER] beats per bar from [OFFSET] s [PROP]'],
+    ['menu.hit', '命中', 'land a hit'],
+    ['menu.hurt', '受击', 'take a hit'],
+    ['menu.guard', '格挡成功', 'block a hit'],
+    ['menu.blocked', '被格挡', 'get blocked'],
+    ['menu.block', '格挡', 'guard'],
+    ['menu.invincible', '无敌', 'invincible'],
+    ['menu.attacking', '在攻击有效期', 'in active attack window'],
+    ['menu.guarding', '在格挡有效期', 'in guard window'],
+    ['menu.immune', '在无敌有效期', 'in invincibility window'],
+    ['menu.count', '本次命中数（含格挡）', 'hit count (including blocks)'],
+    ['menu.remaining', '攻击剩余秒数', 'attack seconds left'],
+    ['menu.targetId', '对方 ID', 'other target ID'],
+    ['menu.beat', '第几拍', 'beat number'],
+    ['menu.bar', '第几小节', 'bar number'],
+    ['menu.inBar', '小节内第几拍', 'beat in bar'],
+    ['menu.phase', '拍内进度 %', 'beat progress %'],
+    ['menu.position', '播放秒数', 'position in seconds'],
     ['group.read', '读数', 'Readings'],
     ['group.events', '事件', 'Events'],
 
@@ -94,6 +128,12 @@ for (const [key, zh, en] of STRINGS) {
 
 /** 定死的下拉：菜单名 → [[键, 文案的 key], …]。键存进作品，上线后不能改。 */
 const FIXED_MENUS = {
+    defenses: [['guard', 'menu.block'], ['invincible', 'menu.invincible']],
+    results: [['hit', 'menu.hit'], ['hurt', 'menu.hurt'], ['guard', 'menu.guard'], ['blocked', 'menu.blocked']],
+    combatValues: [['attack', 'menu.attacking'], ['guard', 'menu.guarding'], ['invincible', 'menu.immune'],
+        ['count', 'menu.count'], ['remaining', 'menu.remaining'], ['targetId', 'menu.targetId']],
+    beatValues: [['beat', 'menu.beat'], ['bar', 'menu.bar'], ['inBar', 'menu.inBar'],
+        ['phase', 'menu.phase'], ['position', 'menu.position']],
     playModes: [['carry', 'menu.carry'], ['restart', 'menu.restart']],
     travelModes: [['walk', 'menu.walk'], ['jump', 'menu.jump']],
     props: [['clip', 'menu.clip'], ['state', 'menu.state'], ['variant', 'menu.variant'], ['frame', 'menu.frame'], ['progress', 'menu.progress']]
@@ -143,10 +183,12 @@ class GandiAnimationBlocks {
     }
 
     getInfo () {
+        const en = this.t('lang') === 'en';
+        const tr = (cn, eng) => en ? eng : cn;
         const number = defaultValue => ({type: ArgumentType.NUMBER, defaultValue});
         const menu = (name, defaultValue) => (typeof defaultValue === 'undefined' ?
             {type: ArgumentType.STRING, menu: name} : {type: ArgumentType.STRING, menu: name, defaultValue});
-        const sprite = {filter: [TargetType.SPRITE]};
+        const sprite = {filter: [TargetType.SPRITE], targetable: true};
         const sync = returns => (returns ? {sync: true, returns} : 'sync');
         const command = (opcode, args, extra) => Object.assign({
             opcode, blockType: BlockType.COMMAND, text: this.t(opcode), arguments: args || {}, compile: sync()
@@ -161,7 +203,7 @@ class GandiAnimationBlocks {
         }, sprite, extra);
         const hat = (opcode, args, extra) => Object.assign({
             opcode, blockType: BlockType.HAT, text: this.t(opcode), arguments: args || {},
-            isEdgeActivated: false, shouldRestartExistingThreads: false
+            isEdgeActivated: false, shouldRestartExistingThreads: false, targetable: false
         }, sprite, extra);
         const tip = opcode => ({tooltip: this.t(`${opcode}.tooltip`)});
         // 积木拖出来就是这个角色真有的名字
@@ -180,24 +222,41 @@ class GandiAnimationBlocks {
             color1: '#d9558c',
             color2: '#c2487c',
             color3: '#a83c6b',
-            menuIconURI: blockIconURI,
+            menuIconURI,
             blockIconURI,
+            blockVariants: [
+                [
+                    {opcode: 'pause', label: tr('暂停', 'pause'),
+                        text: tr('[VARIANT] 动画', '[VARIANT] animation')},
+                    {opcode: 'resume', label: tr('继续', 'resume'),
+                        text: tr('[VARIANT] 动画', '[VARIANT] animation')},
+                    {opcode: 'stop', label: tr('停止', 'stop'),
+                        text: tr('[VARIANT] 动画', '[VARIANT] animation')}
+                ],
+                [
+                    {opcode: 'whenEnter', label: tr('进入', 'entering'),
+                        text: tr('当 [VARIANT] 状态 [NAME] [STATE]', 'when [VARIANT] state [NAME] [STATE]')},
+                    {opcode: 'whenExit', label: tr('离开', 'leaving'),
+                        text: tr('当 [VARIANT] 状态 [NAME] [STATE]', 'when [VARIANT] state [NAME] [STATE]')}
+                ]
+            ],
             blocks: [
                 {func: 'OPEN_EDITOR', blockType: BlockType.BUTTON, text: this.t('button.open')},
                 command('play', {NAME: menu('clips', clip), MODE: menu('playModes', 'carry')}, tip('play')),
                 Object.assign(command('playAndWait', {NAME: menu('clips', clip)}, tip('playAndWait')), {compile: null}),
-                command('stop', {}, tip('stop')),
                 command('pause'),
                 command('resume', {}, tip('resume')),
+                command('stop', {}, tip('stop')),
                 command('setSpeed', {VALUE: number(100)}, tip('setSpeed')),
                 command('setFrame', {VALUE: number(1)}),
                 reporter('clipValue', {PROP: menu('props', 'clip')}, null),
                 boolean('isPlaying', {NAME: menu('clips', clip)}),
-                hat('whenFinished', {NAME: menu('clipsAny', ANY)}, tip('whenFinished')),
-                hat('whenEvent', {EVENT: menu('events', event)}, tip('whenEvent')),
+                hat('whenFinished', {NAME: menu('clipsAny', ANY), CLIP: {type: ArgumentType.CCW_HAT_PARAMETER}}, tip('whenFinished')),
+                hat('whenEvent', {EVENT: menu('events', event), CUE: {type: ArgumentType.CCW_HAT_PARAMETER}}, tip('whenEvent')),
+                '---' + tr('片段事件', 'Clip events') + '|fold-closed',
                 Object.assign(command('waitEvent', {EVENT: menu('eventsWait', event)}, tip('waitEvent')), {compile: null}),
 
-                `---${this.t('group.machine')}`,
+                `---${this.t('group.machine')}|fold-closed`,
                 command('setParam', {NAME: menu('params', param), VALUE: number(0)}),
                 command('trigger', {NAME: menu('triggers', trig)}, tip('trigger')),
                 command('travel', {MODE: menu('travelModes', 'walk'), NAME: menu('states', state)}, tip('travel')),
@@ -205,18 +264,35 @@ class GandiAnimationBlocks {
                 command('setLayerWeight', {NAME: menu('layers', layer), VALUE: number(100)}, tip('setLayerWeight')),
                 reporter('paramValue', {NAME: menu('params', param)}, null),
                 boolean('isInState', {NAME: menu('states', state)}),
-                hat('whenEnter', {NAME: menu('statesHat', state)}),
-                hat('whenExit', {NAME: menu('statesHat', state)})
+                hat('whenEnter', {NAME: menu('statesHat', state), STATE: {type: ArgumentType.CCW_HAT_PARAMETER}}),
+                hat('whenExit', {NAME: menu('statesHat', state), STATE: {type: ArgumentType.CCW_HAT_PARAMETER}}),
+                `---${this.t('group.actions')}|fold-closed`,
+                command('hurtCircle', {X: number(0), Y: number(0), RADIUS: number(12)}),
+                command('attack', {
+                    X: number(24), Y: number(0), RADIUS: number(16), DELAY: number(0), SECONDS: number(0.12)
+                }, {...tip('attack'), layout: {summary: tr('攻击判定', 'Attack window'), rows: [{before: 'DELAY'}]}}),
+                command('guard', {MODE: menu('defenses', 'guard'), DELAY: number(0), SECONDS: number(0.15)}),
+                hat('whenCombat', {
+                    EVENT: menu('results', 'hurt'), OTHER: {type: ArgumentType.CCW_HAT_PARAMETER},
+                    X: {type: ArgumentType.CCW_HAT_PARAMETER}, Y: {type: ArgumentType.CCW_HAT_PARAMETER}
+                }),
+                reporter('combatValue', {PROP: menu('combatValues', 'attack')}, null),
+                '---' + tr('节拍', 'Rhythm') + '|fold-closed',
+                reporter('beatValue', {
+                    SOUND: menu('sounds'), BPM: number(120), METER: number(4), OFFSET: number(0),
+                    PROP: menu('beatValues', 'beat')
+                }, 'number', {filter: [TargetType.SPRITE, TargetType.STAGE]})
             ],
             menus: Object.assign({
                 // 能塞积木的：名字上线后不能改（存成影子积木 gandiAnimation_menu_<名>）
-                clips: {acceptReporters: true, items: 'clipMenu'},
-                params: {acceptReporters: true, items: 'paramMenu'},
-                triggers: {acceptReporters: true, items: 'triggerMenu'},
-                states: {acceptReporters: true, items: 'stateMenu'},
-                variants: {acceptReporters: true, items: 'variantMenu'},
-                layers: {acceptReporters: true, items: 'layerMenu'},
-                eventsWait: {acceptReporters: true, items: 'eventMenu'},
+                clips: {acceptReporters: true, isTypeable: true, items: 'clipMenu'},
+                params: {acceptReporters: true, isTypeable: true, items: 'paramMenu'},
+                triggers: {acceptReporters: true, isTypeable: true, items: 'triggerMenu'},
+                states: {acceptReporters: true, isTypeable: true, items: 'stateMenu'},
+                variants: {acceptReporters: true, isTypeable: true, items: 'variantMenu'},
+                layers: {acceptReporters: true, isTypeable: true, items: 'layerMenu'},
+                eventsWait: {acceptReporters: true, isTypeable: true, items: 'eventMenu'},
+                sounds: {acceptReporters: true, items: 'soundMenu'},
                 // 帽子上的：存成字段
                 clipsAny: {acceptReporters: false, items: 'clipAnyMenu'},
                 events: {acceptReporters: false, items: 'eventMenu'},
@@ -237,11 +313,28 @@ class GandiAnimationBlocks {
 
     _editing () {
         const target = this.runtime.getEditingTarget && this.runtime.getEditingTarget();
-        return target && !target.isStage && this.anim ? this.anim.describe(target) : null;
+        if (!target || !this.anim) return null;
+        if (!target.isStage) return this.anim.describe(target);
+        // 舞台发起的动画可选择场景中任一原件的片段。只合并下拉，不替用户指定作用对象。
+        const clips = [];
+        const variants = new Set();
+        const machine = {states: [], params: [], layers: []};
+        for (const actor of this.runtime.scenes?.editingPanelTargets?.() || this.runtime.targets) {
+            if (actor.isStage || !actor.isOriginal) continue;
+            const desc = this.anim.describe(actor);
+            if (!desc) continue;
+            for (const clip of desc.clips) clips.push(clip);
+            for (const variant of desc.variants) variants.add(variant);
+            for (const key of Object.keys(machine)) {
+                for (const entry of desc.machine?.[key] || []) machine[key].push(entry);
+            }
+        }
+        return {clips, variants: Array.from(variants), machine};
     }
 
     _orNone (items) {
-        return items.length ? items : [{text: this.t('menu.none'), value: ''}];
+        if (!items.length) return [{text: this.t('menu.none'), value: ''}];
+        return Array.from(new Map(items.map(item => [item.value, item])).values());
     }
 
     clipMenu () {
@@ -404,26 +497,88 @@ class GandiAnimationBlocks {
         return util.thread && util.thread.hatParam && util.thread.hatParam.animation;
     }
 
+    hurtCircle (args, util) {
+        this.anim.combat.hurt(util.target, args);
+    }
+
+    attack (args, util) {
+        this.anim.combat.attack(util.target, args);
+    }
+
+    guard (args, util) {
+        this.anim.combat.guard(util.target, Object.assign({}, args, {MODE: keyOf('defenses', args.MODE)}));
+    }
+
+    whenCombat (args, util) {
+        const params = util.thread && util.thread.hatParam;
+        return !!params && !!params.combat && params.combat === keyOf('results', args.EVENT);
+    }
+
+    combatValue (args, util) {
+        const prop = keyOf('combatValues', args.PROP);
+        const event = util.thread?.hatParam;
+        if (prop === 'targetId' && event?.combat && (!util.gandiOwner || util.target === util.gandiOwner)) return event.targetId ?? '';
+        return this.anim.combat.value(util.target, prop);
+    }
+
+    soundMenu () {
+        const t = this.runtime.getEditingTarget && this.runtime.getEditingTarget();
+        const sounds = t && t.sprite && t.sprite.sounds;
+        return this._orNone((sounds || []).map(s => ({text: s.name, value: s.name})));
+    }
+
+    beatValue (args, util) {
+        const target = util.target;
+        const audio = this.runtime.ext_scratch3_sound;
+        if (!audio || !target.sprite.soundBank) return 0;
+        const index = audio._getSoundIndex(args.SOUND, util);
+        const sound = target.sprite.sounds[index];
+        if (!sound) return 0;
+        const player = audio._playersOf(target, sound.soundId).find(p => p.isPlaying);
+        if (!player) return 0;
+        const position = SoundTransport.position(player);
+        const prop = keyOf('beatValues', args.PROP);
+        if (prop === 'position') return position;
+        const bpm = Math.min(9999, Math.max(1, Cast.toNumber(args.BPM)));
+        const meter = Math.min(128, Math.max(1, Math.floor(Cast.toNumber(args.METER))));
+        const beat = (position - Cast.toNumber(args.OFFSET)) * bpm / 60;
+        if (beat < 0 || !Number.isFinite(beat)) return 0;
+        const n = Math.floor(beat + 1e-9);
+        if (prop === 'phase') return Math.max(0, beat - n) * 100;
+        if (prop === 'bar') return Math.floor(n / meter) + 1;
+        if (prop === 'inBar') return (n % meter) + 1;
+        return n + 1;
+    }
+
+    // One event can launch several hats. Keep the result on the matching thread.
+    _hatValue (util, key, value) {
+        if (util.thread) util.thread.hatParam = {...util.thread.hatParam, [key]: value};
+        return true;
+    }
+
     whenFinished (args, util) {
         const ev = this._event(util);
         if (!ev || typeof ev.clip !== 'string') return false;
         const want = Cast.toString(args.NAME);
-        return want === ANY || want === ev.clip;
+        return (want === ANY || want === ev.clip) && this._hatValue(util, 'CLIP', ev.clip);
     }
 
     whenEvent (args, util) {
         const ev = this._event(util);
-        return Boolean(ev && typeof ev.event === 'string' && ev.event === Cast.toString(args.EVENT));
+        return Boolean(ev && typeof ev.event === 'string' && ev.event === Cast.toString(args.EVENT)) &&
+            this._hatValue(util, 'CUE', ev.event);
     }
 
     whenEnter (args, util) {
         const ev = this._event(util);
-        return Boolean(ev && ev.enter === Cast.toString(args.NAME));
+        return Boolean(ev && ev.enter === Cast.toString(args.NAME)) &&
+            this._hatValue(util, 'STATE', ev.enter);
     }
 
     whenExit (args, util) {
         const ev = this._event(util);
-        return Boolean(ev && ev.exit === Cast.toString(args.NAME));
+        return Boolean(ev && ev.exit === Cast.toString(args.NAME)) &&
+            this._hatValue(util, 'STATE', ev.exit);
     }
 }
 

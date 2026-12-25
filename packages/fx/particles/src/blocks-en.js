@@ -7,7 +7,38 @@
  * （那一句退回中文、控制台警告一次）。上线后中文可以润色，参数的先后同样不能动。
  */
 export const EN = {
+    '挂点轨迹': 'Anchor trail',
+    '采样双点轨迹': 'Sample two-point trail',
+    '常用': 'Common',
+    '发射器': 'Emitters',
+    '场景发射器': 'Scene emitters',
+    '全局': 'Global',
+    '目标': 'target',
+    '在 [VARIANT] [AT] 播放 [EFFECT]': 'at [VARIANT] [AT] play [EFFECT]',
+    '坐标': 'point',
+    '在 [VARIANT] x [X] y [Y] 播放 [EFFECT]': 'at [VARIANT] x [X] y [Y] play [EFFECT]',
+    '设为': 'set to',
+    '[NAME] 的 [PROP] [VARIANT] [VALUE]': '[NAME] [PROP] [VARIANT] [VALUE]',
+    '增加': 'change by',
+    '渐变到': 'fade to',
+    '在 [SECONDS] 秒内将 [NAME] 的 [PROP] [VARIANT] [VALUE]': 'in [SECONDS] s [NAME] [PROP] [VARIANT] [VALUE]',
+    '设置颜色': 'set color',
+    '[NAME] [VARIANT] [PROP] 为 [COLOR]': '[NAME] [VARIANT] [PROP] to [COLOR]',
+    '拖出粒子位置 X 和 Y、碰到的角色 ID、速度、方向与效果名。': 'Drag out particle X and Y, the sprite ID hit, speed, direction or effect name.',
+    '当粒子通知 [EVENT] [EXPAND]': 'when a particle signals [EVENT] [EXPAND]',
     '粒子': 'Particles',
+    '双点轨迹': 'Two-point trails',
+    '刀光': 'Slash',
+    '断开': 'break',
+    '角色中心': 'sprite center',
+    '角色': 'Sprite',
+    '碰到的角色 ID': 'ID of sprite hit',
+    '前方 36 步': '36 steps ahead',
+    '轨迹 [NAME] 跟随挂点 [ROOT] 到 [TIP] 颜色 [COLOR] 保留 [SECONDS] 秒':
+        'trail [NAME] follow anchors [ROOT] to [TIP] color [COLOR] keep [SECONDS] secs',
+    '轨迹 [NAME] 采样 x [X1] y [Y1] 到 x [X2] y [Y2] 颜色 [COLOR] 保留 [SECONDS] 秒':
+        'trail [NAME] sample x [X1] y [Y1] to x [X2] y [Y2] color [COLOR] keep [SECONDS] secs',
+    '让轨迹 [NAME] [ACTION]': 'trail [NAME] [ACTION]',
     '粒子编辑器': 'Particle editor',
     '光与粒子': 'Lights & particles',
 

@@ -212,8 +212,29 @@ test('同一形状按相邻地形区分左右过渡，存档重载后仍能随�
         t.same(paint([[1, 1]], null), [[0, 1, 1], [2, 1, 7]], '左侧换回草地');
         grid[1] = dirt;
         grid[3] = 2;
-        t.same(paint([[3, 1]], null), [[2, 1, 2], [4, 1, 3]], '缺少左侧过渡时取普通横条');
+        t.same(paint([[3, 1]], null), [[2, 1, 1], [4, 1, 3]], '缺少左侧过渡时只保留右边的同种连接');
     }
+    t.end();
+});
+
+test('两排不同地形没有匹配过渡时，各自保留横向连接，不拼出内角或竖边', t => {
+    const rock = makeTerrain({mode: 'blob', outside: 'empty', joinWith: ['soil'],
+        tiles: {1: 4, 2: 64, 3: 28, 4: 112, 5: 16 * 257, 6: 28 | (16 << 8)}});
+    const set = sheet([rock]);
+    const soil = makeCell(1, 1);
+    const read = (x, y) => y === 2 && (x === 1 || x === 2) ? soil : 0;
+    const edits = terrainEdits(read, set, rock, 0, [[1, 1], [2, 1]], true, {cols: 5, rows: 5}, false,
+        () => ({tilesetId: 'soil'}));
+    t.same(edits, [[1, 1, 1], [2, 1, 2]], '下方和斜下方均为异种，缺图时一起断开');
+    t.end();
+});
+
+test('唯一的过渡图为空白时断开异种连接', t => {
+    const rock = makeTerrain({mode: 'edge', outside: 'empty', joins: [9], tiles: {1: 0, 2: 2, 3: 514}});
+    const set = sheet([rock]);
+    set.atlas = {blank: {3: 1}};
+    const read = (x, y) => x === 2 && y === 1 ? makeCell(9, 0) : 0;
+    t.same(terrainEdits(read, set, rock, 0, [[1, 1]], true, {cols: 4, rows: 4}), [[1, 1, 1]]);
     t.end();
 });
 

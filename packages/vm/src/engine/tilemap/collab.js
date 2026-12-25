@@ -61,7 +61,7 @@ const tagsOf = (meta, record) => {
 };
 
 const LAYER_KEYS = ['name', 'visible', 'opacity', 'tint', 'collide', 'parallax', 'above', 'locked', 'sort', 'receive', 'cast',
-    'auto'];
+    'height', 'side', 'reflect', 'auto'];
 const TILESET_KEYS = ['name', 'costumeId', 'costumeName', 'tileWidth', 'tileHeight', 'margin', 'spacing', 'smooth'];
 
 /**
@@ -190,12 +190,6 @@ const putChunk = (layer, cx, cy, text) => {
             c0: Math.min(b.c0, c0), r0: Math.min(b.r0, r0),
             c1: Math.max(b.c1, c0 + CHUNK_SIZE), r1: Math.max(b.r1, r0 + CHUNK_SIZE)
         } : {c0, r0, c1: c0 + CHUNK_SIZE, r1: r0 + CHUNK_SIZE};
-    } else if (old && old.owner === layer) {
-        // 和本地擦空一样：块留着、清零，不从表里拿掉
-        old.ids.fill(0);
-        old.n = 0;
-        old.version++;
-        old._collab = null;
     } else if (old) {
         layer.chunks.delete(key);
     }

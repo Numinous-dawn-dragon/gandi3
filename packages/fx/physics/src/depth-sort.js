@@ -66,7 +66,12 @@ export class DepthSorter {
             this.box = drawable.getAABB(this.box);
             const item = pool[items.length] || (pool[items.length] = {id: 0, key: 0, index: 0});
             item.id = target.drawableID;
-            item.key = this.box.bottom + offset;
+            const entry = this.controller.targets.get(target.id), e = entry?.record?.elevation;
+            // 桥面压住桥下的人，桥上的人再压住桥面。起跳不改变同层脚点的前后关系。
+            item.plane = e?.kind === 'surface' ? Math.min(e.lo, e.hi) : e?.kind === 'actor' ?
+                (entry.record.config.type === 'character' ? e.floor : e.z) : 0;
+            item.base = e?.kind === 'surface' ? 0 : 1;
+            item.key = this.box.bottom - (entry?.projected || 0) + offset;
             item.index = index;
             items.push(item);
         }
@@ -77,7 +82,7 @@ export class DepthSorter {
         for (const item of items) slots.push(item.index);
         slots.sort((a, b) => a - b);
         // 底边越高（越靠画面上方）越靠后；一样高按原来的前后，不然并排站着的两个人会来回闪
-        items.sort((a, b) => b.key - a.key || a.index - b.index);
+        items.sort((a, b) => a.plane - b.plane || a.base - b.base || b.key - a.key || a.index - b.index);
         let changed = false;
         for (let k = 0; k < items.length; k++)
             if (list[slots[k]] !== items[k].id) {

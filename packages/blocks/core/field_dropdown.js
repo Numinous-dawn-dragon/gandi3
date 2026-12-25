@@ -170,7 +170,7 @@ Blockly.FieldDropdown.prototype.showEditor_ = function() {
   var options = this.getOptions();
   var menu = new goog.ui.Menu();
   var labelInput;
-  if (options.length == 0 || Blockly.locked) return;
+  if ((!options.length && !this.dropdownFirst_) || Blockly.locked) return;
 
   this.dropDownOpen_ = true;
   // If there is an existing drop-down someone else owns, hide it immediately and clear it.
@@ -182,7 +182,14 @@ Blockly.FieldDropdown.prototype.showEditor_ = function() {
   var thisField = this;
   var highlightIndex = -1;
 
+  // 这是一条操作而非字段值。搜索重建列表时保留它，绝不写入 getOptions() 或工程。
+  var customItem;
   function createMenus(menuOptions) {
+    if (thisField.dropdownFirst_) {
+      customItem = new goog.ui.MenuItem(Blockly.Msg.TEXTDROPDOWN_CUSTOM_INPUT || '自定义输入…');
+      menu.addChild(customItem, true);
+      Blockly.utils.addClass(customItem.getElement(), 'blocklyDropdownCustomInput');
+    }
     for (var i = 0; i < menuOptions.length; i++) {
       var content = menuOptions[i][0]; // Human-readable text or image.
       var value = menuOptions[i][1];   // Language-neutral value.
@@ -231,6 +238,13 @@ Blockly.FieldDropdown.prototype.showEditor_ = function() {
   function selectMenuItem(menuItem) {
     if (!menuItem) {
       return;
+    }
+    if (menuItem === customItem) {
+      var query = labelInput ? labelInput.getValue() : '';
+      Blockly.DropDownDiv.hideWithoutAnimation();
+      Blockly.Events.setGroup(false);
+      thisField.showCustomInput_(query, options);
+      return true;
     }
     var val = menuItem.getValue && menuItem.getValue();
     if (typeof val == 'string' && val.indexOf(CREATE_BROADCAST_PREFIX) === 0) {
@@ -301,6 +315,7 @@ Blockly.FieldDropdown.prototype.showEditor_ = function() {
   }
 
   function handleKeyDown(event) {
+    if (thisField.dropdownFirst_ && (event.isComposing || event.keyCode == 229)) return;
     var highlightClassName = 'goog-menuitem-highlight';
     if (event.key === "ArrowDown" || event.key === 'ArrowUp') {
       event.preventDefault();
@@ -343,7 +358,7 @@ Blockly.FieldDropdown.prototype.showEditor_ = function() {
       var chosen = highlightIndex < 0 ? null : menu.getChildAt(highlightIndex);
       if (!chosen) {
         // 搜索后未按方向键直接回车：选中第一项可点击的候选（如新建消息项）
-        for (var ci = 0; ci < menu.getChildCount(); ci++) {
+        for (var ci = customItem ? 1 : 0; ci < menu.getChildCount(); ci++) {
           var cand = menu.getChildAt(ci);
           if (cand && cand.isEnabled()) {
             chosen = cand;
@@ -351,11 +366,12 @@ Blockly.FieldDropdown.prototype.showEditor_ = function() {
           }
         }
       }
+      if (!chosen && customItem) chosen = customItem;
       if (!chosen || !chosen.isEnabled()) {
         return;
       }
       event.preventDefault();
-      selectMenuItem(chosen);
+      if (selectMenuItem(chosen)) return;
       Blockly.DropDownDiv.hide();
       Blockly.Events.setGroup(false);
       return;
@@ -372,9 +388,7 @@ Blockly.FieldDropdown.prototype.showEditor_ = function() {
 
   function callback(e) {
     var menuItem = e.target;
-    if (menuItem) {
-      selectMenuItem(menuItem);
-    }
+    if (menuItem && selectMenuItem(menuItem)) return;
     Blockly.DropDownDiv.hide();
     Blockly.Events.setGroup(false);
   }

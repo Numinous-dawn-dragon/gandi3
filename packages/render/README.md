@@ -1,92 +1,36 @@
-scratch-render modified for use in [TurboWarp](https://turbowarp.org/)
+# Gandi 3 渲染引擎
 
-Changes to upstream:
+舞台的渲染、碰撞查询和光照。优先使用 WebGPU，设备不支持时改用 WebGL 2。
 
- - faster pen line rendering (by buffering)
- - "High Quality Render"/"High Quality Pen" mode
+## 结构
 
-## Setup
+依赖只能从上往下，内核不认识造型和图层，也不碰图形接口。
 
-See https://github.com/TurboWarp/scratch-gui/wiki/Getting-Started to setup the complete TurboWarp environment.
+| 目录 | 内容 |
+|:--|:--|
+| `src/stage/` | 给 VM 和编辑器用的接口：角色、造型、图层、瓦片地图、光照、多画面 |
+| `src/core/` | 内核：角色表、绘制次序、图集、镜头、剔除、碰撞查询、灯光数据、着色器翻译 |
+| `src/backend/webgpu/`、`src/backend/webgl2/` | 两套后端，画面要一致 |
 
-If you just want to play with the render then it's the same process as upstream scratch-render.
+- 一个角色是 `core/Table.js` 里的一行，显卡直接读这张表。造型放进共用图集，同一图层的角色一次画完。
+- 碰撞、点选和碰到颜色在 CPU 上计算，不从显卡读画面。
+- 作者写的 GLSL 由 `core/glsl.js` 翻成 WGSL。
+- 镜头倾斜时走另一条路：`core/Staging.js` 排好这一帧，两个后端的 `Diorama.js` 带深度绘制，着色器只有 `backend/space.glsl.js` 一份。
+- 改了一套后端的着色器，要同步改另一套。WebGL 2 的 `paint()` 里不要用 `discard`。
 
-## API
+## 兼容
 
-Compatible with upstream scratch-render.
+- `src/stage/legacy.js` 把社区扩展直接读写的旧内部名字翻译成新结构。新代码不要用里面的东西。
+- 地址后面加 `?backend=webgpu` 或 `?backend=webgl2` 可以指定后端。
 
-Renderer.setUseHighQualityRender(boolean) toggles high quality rendering. A UseHighQualityRenderChanged event is emitted on the renderer when this is called.
+## 测试
 
-<!--
+单测在 `test/unit/`，在 `packages/vm` 里运行：
 
-## scratch-render
-#### WebGL-based rendering engine for Scratch 3.0
-
-[![Build Status](https://travis-ci.org/LLK/scratch-render.svg?branch=develop)](https://travis-ci.org/LLK/scratch-render)
-[![Greenkeeper badge](https://badges.greenkeeper.io/LLK/scratch-render.svg)](https://greenkeeper.io/)
-
-## Installation
-```bash
-npm install https://github.com/LLK/scratch-render.git
+```sh
+npx tap --no-coverage ../render/test/unit/*.js
 ```
 
-## Setup
-```html
-<!DOCTYPE html>
-<html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <title>Scratch WebGL rendering demo</title>
-    </head>
+## 许可证
 
-    <body>
-        <canvas id="myStage"></canvas>
-        <canvas id="myDebug"></canvas>
-    </body>
-</html>
-```
-
-```js
-var canvas = document.getElementById('myStage');
-var debug = document.getElementById('myDebug');
-
-// Instantiate the renderer
-var renderer = new require('scratch-render')(canvas);
-
-// Connect to debug canvas
-renderer.setDebugCanvas(debug);
-
-// Start drawing
-function drawStep() {
-    renderer.draw();
-    requestAnimationFrame(drawStep);
-}
-drawStep();
-
-// Connect to worker (see "playground" example)
-var worker = new Worker('worker.js');
-renderer.connectWorker(worker);
-```
-
-## Standalone Build
-```bash
-npm run build
-```
-
-```html
-<script src="/path/to/render.js"></script>
-<script>
-    var renderer = new window.RenderWebGLLocal();
-    // do things
-</script>
-```
-
-## Testing
-```bash
-npm test
-```
-
-## Donate
-We provide [Scratch](https://scratch.mit.edu) free of charge, and want to keep it that way! Please consider making a [donation](https://secure.donationpay.org/scratchfoundation/) to support our continued engineering, design, community, and resource development efforts. Donations of any size are appreciated. Thank you!
-
--->
+见 `LICENSE`。项目起源于 [scratch-render](https://github.com/scratchfoundation/scratch-render) 的分支，SVG 规整、文字换行等部分沿用了它的代码。
