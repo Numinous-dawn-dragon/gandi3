@@ -3,8 +3,8 @@ import {randomBytes, timingSafeEqual} from 'node:crypto';
 import {WebSocketServer, WebSocket} from 'ws';
 import {requiresBinding, validateToolArgs, timeoutFor, isProjectGeneration, clampTimeout} from './tool-contract.mjs';
 import {isTrustedSite} from './trusted-sites.mjs';
+import {FRAME_BYTES as MAX_BODY, TRANSFER_BYTES, largeWrites, largeResponses, slices, sendParts, Transfers} from './transfer.mjs';
 
-const MAX_BODY = 12 * 1024 * 1024;
 export const constantEqual = (left, right) => typeof left === 'string' && typeof right === 'string' &&
     Buffer.byteLength(left) === Buffer.byteLength(right) && timingSafeEqual(Buffer.from(left), Buffer.from(right));
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -26,7 +26,17 @@ const send = (res, status, value) => {
     if (res.destroyed || res.writableEnded) return;
     res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff'});
-    res.end(JSON.stringify(value));
+    const text = JSON.stringify(value);
+    if (text.length <= 1024 * 1024) return res.end(text);
+    const parts = slices(text);
+    const flush = () => {
+        while (!res.destroyed) {
+            const part = parts.next();
+            if (part.done) return res.end();
+            if (!res.write(part.value)) return res.once('drain', flush);
+        }
+    };
+    flush();
 };
 const serializedError = value => ({code: value?.code ?? 'E_INTERNAL', message: value?.message ?? String(value),
     path: value?.path, details: value?.details});
@@ -98,6 +108,11 @@ export const createBridge = ({code, editorCode = code, wsPort = Number(process.e
         receipt.outcome = failure ? (failure.code === 'E_CANCELLED' ? 'unknown' : 'failed') : 'succeeded';
         // Cache only bounded serialized payloads, not caller-mutable objects. Omitting a
         // payload must never erase the known outcome or cause an operation to run again.
+        if (!failure && typeof result?.content === 'string' && result.content.length > maxReceiptPayloadBytes - retainedPayloadBytes) {
+            receipt.resultAvailable = false;
+            receipt.resultUnavailableReason = 'retained-payload-budget';
+            return;
+        }
         const payload = JSON.stringify(failure ? {error: serializedError(failure)} : {result});
         const bytes = Buffer.byteLength(payload);
         if (bytes <= maxReceiptPayloadBytes - retainedPayloadBytes) {
@@ -118,6 +133,7 @@ export const createBridge = ({code, editorCode = code, wsPort = Number(process.e
     const settle = (id, failure, result, cancelled = false) => {
         const request = pending.get(id);
         if (!request) return;
+        request.socket.incoming.clear(id);
         pending.delete(id);
         clearTimeout(request.timer);
         request.signal?.removeEventListener('abort', request.abort);
@@ -196,6 +212,7 @@ export const createBridge = ({code, editorCode = code, wsPort = Number(process.e
     const wss = new WebSocketServer({host: '127.0.0.1', port: wsPort, maxPayload: MAX_BODY,
         verifyClient: info => !info.origin || (allowedOrigins ? allowedOrigins.includes(info.origin) : trustedOrigin(info.origin))});
     wss.on('connection', socket => {
+        const incoming = socket.incoming = new Transfers();
         let paired = false;
         const refuse = (code, message) => {
             try { socket.send(JSON.stringify({type: 'pair-error', code, message})); } catch { /* disconnected */ }
@@ -204,7 +221,7 @@ export const createBridge = ({code, editorCode = code, wsPort = Number(process.e
         if (unpaired.size >= maxUnpaired) { refuse('E_BUSY', 'Too many unpaired connections'); return; }
         unpaired.add(socket);
         const timer = setTimeout(() => refuse('E_PAIR_TIMEOUT', 'Pairing timed out'), pairingTimeout);
-        const pairedReply = () => socket.send(JSON.stringify({type: 'paired', session, generation, loading}));
+        const pairedReply = () => socket.send(JSON.stringify({type: 'paired', session, generation, loading, ...(socket.parts ? {parts: true} : {})}));
         // {key, recovered?}: optional and additive, older editors send nothing
         const readProject = value => {
             if (!object(value) || typeof value.key !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(value.key)) return null;
@@ -215,7 +232,7 @@ export const createBridge = ({code, editorCode = code, wsPort = Number(process.e
         socket.on('error', value => log(`[Gandi bridge] Editor: ${value.message}`));
         socket.on('message', frame => {
             try {
-                const data = JSON.parse(frame.toString());
+                let data = JSON.parse(frame.toString());
                 if (!object(data) || typeof data.type !== 'string') { refuse('E_BAD_MESSAGE', 'Expected a message object'); return; }
                 if (!paired) {
                     if (data.type !== 'pair') { refuse('E_BAD_MESSAGE', 'Expected pairing'); return; }
@@ -225,6 +242,7 @@ export const createBridge = ({code, editorCode = code, wsPort = Number(process.e
                     else if (isProjectGeneration(data.generation)) { generation = data.generation; legacyGeneration = false; }
                     else { refuse('E_BAD_MESSAGE', 'Pair requires project generation'); return; }
                     if (data.loading !== undefined && typeof data.loading !== 'boolean') { refuse('E_BAD_MESSAGE', 'loading must be boolean'); return; }
+                    socket.parts = data.parts === true;
                     paired = true;
                     clearTimeout(timer);
                     unpaired.delete(socket);
@@ -240,6 +258,13 @@ export const createBridge = ({code, editorCode = code, wsPort = Number(process.e
                     return;
                 }
                 if (socket !== editor) return;
+                if (data.type === 'part') {
+                    const request = pending.get(data.id);
+                    if (!request) return; // cancelled, timed out or reset
+                    if (!socket.parts || !largeResponses.has(request.method)) throw new Error('Unexpected transfer');
+                    data = incoming.accept(data, 'response');
+                    if (!data) return;
+                }
                 if (data.type === 'project-reset') {
                     let nextGeneration = data.generation;
                     if (nextGeneration === undefined && legacyGeneration) nextGeneration = Number(generation) + 1;
@@ -323,7 +348,10 @@ export const createBridge = ({code, editorCode = code, wsPort = Number(process.e
             const operationId = randomBytes(16).toString('hex');
             const now = Date.now();
             const frame = JSON.stringify({type: 'request', id, method, args, session, generation});
-            if (Buffer.byteLength(frame) > MAX_BODY) throw error('E_BODY_TOO_LARGE', 'WebSocket request frame exceeds byte limit');
+            const size = Buffer.byteLength(frame);
+            if (size > TRANSFER_BYTES || (size > MAX_BODY && (!socket.parts || !largeWrites.has(method))))
+                throw error('E_BODY_TOO_LARGE', size > TRANSFER_BYTES ? 'Transfer exceeds 352 MiB' :
+                    'Request exceeds one frame. Large writes require an updated editor and CLI.');
             reserveReceipt();
             const receipt = {id, operationId, method, session, generation, socket, status: 'running', outcome: 'pending',
                 cancelRequested: false, resultAvailable: false, resultUnavailableReason: 'awaiting-response',
@@ -337,7 +365,12 @@ export const createBridge = ({code, editorCode = code, wsPort = Number(process.e
             try { onOperation?.(summary(receipt)); }
             catch (value) { settle(id, value, undefined, true); return; }
             signal?.addEventListener('abort', abort, {once: true});
-            try { socket.send(frame); }
+            try {
+                if (size <= MAX_BODY) socket.send(frame);
+                else sendParts(socket, id, frame, () => {
+                    if (!pending.has(id) || socket.readyState !== WebSocket.OPEN) throw error('E_CANCELLED', 'Transfer stopped');
+                }).catch(value => settle(id, value, undefined, true));
+            }
             catch (value) { settle(id, value, undefined, true); }
         } catch (value) { reject(value); }
     });
@@ -353,11 +386,12 @@ export const createBridge = ({code, editorCode = code, wsPort = Number(process.e
         res.on('close', () => { if (!res.writableEnded) controller.abort(); });
         req.on('error', () => controller.abort());
         let bytes = 0;
+        const upload = req.headers['x-gandi-transfer'] === 'v1' && req.headers['transfer-encoding'] === 'chunked';
         const chunks = [];
         let excessive = false;
         req.on('data', chunk => {
             bytes += chunk.length;
-            if (bytes > MAX_BODY) {
+            if (bytes > (upload ? TRANSFER_BYTES : MAX_BODY)) {
                 excessive = true; chunks.length = 0;
                 send(res, 413, {ok: false, error: {code: 'E_BODY_TOO_LARGE', message: 'Request body exceeds byte limit'}});
                 return;
@@ -368,6 +402,8 @@ export const createBridge = ({code, editorCode = code, wsPort = Number(process.e
             if (excessive || controller.signal.aborted) return;
             try {
                 const payload = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks)));
+                chunks.length = 0;
+                if (upload && !largeWrites.has(payload?.method)) throw error('E_ARGS', 'Only file writes support large uploads');
                 if (!object(payload) || Object.keys(payload).some(key => !['method', 'args', 'session', 'timeoutMs'].includes(key)) ||
                     (payload.timeoutMs !== undefined && (!Number.isSafeInteger(payload.timeoutMs) || payload.timeoutMs < 1000)) ||
                     typeof payload.method !== 'string' || !object(payload.args) ||

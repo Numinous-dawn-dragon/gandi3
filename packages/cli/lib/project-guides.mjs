@@ -1,7 +1,142 @@
 /** Offline and browser guides share this executable cookbook; query blocks for exact installed schema. */
 export const projectGuides = {
+    'ui-motion': `Build an interactive costume with gandiUI (see gandi guide game for the SVG). Keep every data-p2-id stable.
+For a button layer, "names":{"card":"card"} and the matching entry in "layers" can be:
+  "card": {"kind":"button","hit":"alpha","draggable":true,"motion":{
+    "hover":{"scale":110,"duration":0.2,"easing":"back"},
+    "pressed":{"scale":95,"duration":0.08},
+    "selected":{"dy":6,"rotation":-3}}}
+Use a group with hit:"pass" children to animate the artwork together. Alpha hit tests the visible shape before shaders.
+Set dropTarget:true on the receiving layer. Use a group with slotContent:"badge" to include another UI costume of this
+sprite or a shared scene component. Cycles fail without replacing valid content. Bind state or slotContent via binding.props.
+After gandiUI.mountCostume("hud","shop") the element is "shop/card". Examples:
+  gandiUI.set("shop/card", "state", "selected");
+  gandiUI.animate("shop/card", "dx", 20, 0.24, "back", {dy: 8, rotation: -5, scale: 112});
+  gandiUI.when("card", "drop", () => { looks.say(gandiUI.event("dropName")); });
+For moving targets, call animate each frame with "glide" (smooth follow) or "spring" (keeps momentum).
+Use a named motion layer for an independent effect. One element can combine several layers with its normal state.
+dx, dy and rotation add. scale, opacity and fillPercent multiply in percent (100 is neutral).
+  gandiUI.overlay("shop/card", "pulse", "scale", 108, 0.3, "spring", {dy: 4, rotation: -3});
+  gandiUI.impulse("shop/card", "impact", "spring", "dx", 760, 0.5, {rotation: -90});
+  gandiUI.when("card", "up", () => {
+    gandiUI.impulse("shop/card", "release", "inertia", "dx", gandiUI.event("localVelocityX"), 0.4,
+      {dy: gandiUI.event("localVelocityY")});
+  });
+  gandiUI.controlLayer("shop/card", "pulse", "return");
+  looks.say(gandiUI.layerValue("shop/card", "release", "dx"));
+The optional last object adds up to five more axes with the same duration, in seconds.
+Impulse values are initial speeds per second. Use localVelocityX/Y in parent coordinates, velocityX/Y on stage.
+Layer actions: "stop" freezes, "resume" continues, "return" springs to neutral and "release" removes immediately.
+Use gandiUI.set on "frequency" and "damping" to tune the spring. No layout or costume rewrite is needed.
+An empty dropRef means no target. A project input action can call gandiUI.navigate("next") or "confirm".
+The state map is an object inside SVG metadata. As a gandiUI.set motion value use a JSON string.
+For a material on this group use gandiShader.attachPart("_node_", "shop/card", "sweep", "foil",
+  {color:"#ffd480", speed:0.6, width:0.12});
+See gandi guide shaders for files and other targets.`,
+    shaders: `Install gandiShader. Local files under game/代码/ become source assets. For example put this in game/代码/edge.glsl:
+  uniform vec3 p_color; // @Color #e1ac42
+  uniform float p_strength; // @Strength 0.3
+  vec4 shade(Surface s) { return vec4(mix(s.color.rgb, p_color, p_strength), s.color.a); }
+Then attach it with the file name. The final object sets optional parameters (omit the p_ prefix).
+  gandiShader.attach("_myself_", "edge.glsl", "warm", {color:"#e2af46", strength:0.45});
+  gandiShader.fadeNumber(0.25, "warm", "strength", 0);
+  gandiShader.attachPart("_node_", "shop/card", "glass", "lens", {radius:3});
+For a live value, bind once after attaching. The last input accepts a variable name, an actual variable, a pure
+reporter expression or a vector. Use vector(x,y), vector(x,y,z) or vector(x,y,z,w) with the gandiShader prefix.
+  gandiShader.bindParameter("warm", "strength", "auto", "Power");
+  gandiShader.bindParameter("warm", "color", "auto", gandiShader.vector(1, 0.5, 0));
+  gandiShader.bindParameter("warm", "strength", "time", "");
+  if (gandiShader.isBound("warm", "strength")) { gandiShader.bindParameter("warm", "strength", "stop", ""); }
+Use an empty input for time, delta, mouseX, mouseY, mouseXY, x, y, xy, direction, size, visible, stop, reset or shared.
+stop holds the last value, reset restores the declared default. Setting or fading takes over the linked parameter.
+Use gandiShader.lastError() to check unsupported reporters. The optional final actor selector follows the expression.
+For a reusable surface material, put this in game/代码/steel.glsl with one annotated parameter per line:
+  uniform float p_roughness; // @Roughness 0.32
+  uniform vec3 p_emission; // @Glow #07111f
+  Material material(Surface s, Material m) {
+      m.roughness = p_roughness;
+      m.specular = 0.65;
+      m.metallic = 0.2;
+      m.lightMask = 1.0;
+      m.emission = p_emission;
+      return m;
+  }
+Add this file to sprites or tile layers. Enable Lighting and add a light for reflections. Emission works with lights off.
+A material can also define shade. Its normal uses +X right, +Y up, +Z toward the viewer.
+  gandiShader.attach("_myself_", "steel.glsl", "coat");
+  gandiShader.setShared("steel.glsl", "roughness", 0.6);
+  gandiShader.setParameter("coat", "roughness", 0.9);
+  gandiShader.bindParameter("coat", "roughness", "shared", "");
+setShared changes the runtime value across instances of a file. A local setting, fade or binding takes precedence.
+Use shared to resume following that file, or reset to keep its declared default. Edit the file itself to persist defaults.
+To draw a sprite over the objects hiding it, create game/代码/veil.glsl:
+  uniform vec3 p_color; // @Color #ffc76b
+  uniform float p_opacity; // @Opacity 0.6
+  vec4 overlay(Surface s) {
+      return vec4(p_color, s.color.a * s.occlusion * p_opacity);
+  }
+  gandiShader.attach("_myself_", "veil.glsl", "reveal");
+  gandiShader.setParameter("reveal", "opacity", 0.75);
+In overlay, s.occlusion is accumulated foreground opacity (0 clear, 1 hidden). Choose the output alpha explicitly.
+For neighbors use sampleOcclusion(s.uv + vec2(s.pixelSize.x, 0.0)). Its UV may extend past the costume;
+outside the stage the result is zero. Use overlay for sprites, costumes and clones, including ID and tag selectors.
+It can stand alone or accompany shade and material. Keep tile deform in a separate file.
+For a specific foreground sprite, add uniform float p_wall; // @Wall 0 to the file on its own line.
+Inside overlay multiply the alpha by float(p_wall > 0.0 && s.frontID == p_wall). Bind once after attaching:
+  gandiShader.bindParameter("reveal", "wall", "auto", gandiShader.actorValue("tag:wall", "objectID"));
+For a map layer, use gandiTilemap.layerValue("Canopy", "objectID") in the same input, with a map in scope.
+s.objectID and s.layer identify the current world draw and its order from back to front. In overlay use s.frontID
+and s.frontLayer or sampleObject(s.uv) and sampleLayer(s.uv) to read the foremost nontransparent pixel.
+Zero means no matching draw. Draw numbers can change on reload. Query them at runtime. targetId is a sprite
+or Dolly identifier for game logic. Use layer for draw order. A map can draw in several slices.
+Actor queries take a name, id:0, tag:enemy, _myself_, _original_, _all_ or a selection. Multiple matches use
+the frontmost sprite. actorValue("id:0", "distance") is relative to the caller. Add a final actor for another viewpoint.
+For shape overlap use overlap, overlapCount or overlapObjectID. For physical contact use touching, contactCount,
+contactObjectID, contactPoint or contactNormal. Missing contact geometry returns the vector 0,0.
+  gandiShader.bindParameter("reveal", "opacity", "auto", gandiShader.actorValue("_all_", "touching"));
+  gandiShader.bindParameter("reveal", "wall", "auto", gandiShader.actorValue("tag:wall", "overlapObjectID"));
+Event-only values must first be captured in variables. For ongoing state use worldTime, actionIs, layerValue,
+isOnGround, isTouching or beatValue from their installed extensions. Query exact menu keys before writing.
+For example, follow a numeric scene parameter or test a light or UI node. Choose one source per parameter:
+  gandiShader.bindParameter("reveal", "opacity", "auto", gandiScene.getParam("rain"));
+  gandiShader.bindParameter("reveal", "opacity", "auto", gandiLighting.isLightOn("Lamp"));
+  gandiShader.bindParameter("reveal", "opacity", "auto", gandiUI.exists("panel"));
+For a changing combat state use gandiAnimation.combatValue("remaining"). Capture combat targetId in its event.
+For tiles compare gandiTilemap.tileAt("Terrain", 3, 4) to a tile name. Avoid isTile in a live expression.
+Light properties such as intensity are supported. Read shaderError separately when checking a light.
+To sample an image, declare uniform sampler2D p_noise; // @Noise and call texture(p_noise, s.uv) inside shade.
+In the effect's parameter map, noise:"costume:Noise" reads an owner costume. Other sources include
+sprite:Cloud/Noise, asset:Images/noise.png and library:ITEM_ID. An empty reference is transparent.
+Use _costume_ for the current costume, _world_ before HUD, _ui_ for HUD only, _final_ for the finished frame.
+For a tile layer use attachPart("_layer_", "layer name", "grayscale", "fog") on the map sprite.
+For per-tile effects select a tile name or a tile tag on one map layer. For a single cell use column then row.
+  gandiShader.attachTile("Scenery", "_tag_", "plants", "wind", "breeze", {offset:5, speed:0.6});
+  gandiShader.attachTile("Scenery", "_tile_", "Pine", "tint", "dusk", {color:"#ffc47a", strength:0.2});
+  gandiShader.attachCell("Scenery", 3, 2, "sweep", "hint");
+The layer, tile, tag and cell rules share eight effect slots per layer. A new map clears the old rules.
+On a map, GLSL may also define vec2 deform(Surface s) to offset each corner in map units (right/down positive).
+Use s.corner.y to pin the bottom edge, s.seed for stable variation and s.time for motion, for example:
+  vec2 deform(Surface s) { return vec2(4.0 * (1.0 - s.corner.y) * sin(s.time + 6.28 * s.seed), 0.0); }
+Use s.mapXY across cells, s.worldXY across moving layers, s.cell for the grid coordinate, s.tile for the 1-based
+tile number and s.frame for the 0-based animation frame. Use texture samples in shade, never in deform.
+For Dolly Pro groups and instance IDs use attachPart with the raw key. A Dolly tag is independent of a tile tag.
+  gandiShader.attachPart("_dollyTag_", "enemy", "flash", "alert", {strength:0.5});
+  gandiAnimation.whenCombat("hurt", (other, x, y) => {
+      gandiShader.attachPart("_dollyID_", gandiAnimation.combatValue("targetId"), "tint", "mark", {strength:0.4});
+  });
+Group shaders follow membership. Lighting and particle commands affect the current members once per invocation.
+Use id:0 for ID "0", tag:enemy for the whole group and name:Guard for a sprite. A plain resource name such as a
+lamp, emitter or anchor wins before a sprite name, ID or tag. Use resource:tag:enemy for a literal item named tag:enemy.
+  gandiPhysics.whenHit("touch", "tag:enemy", () => {
+      gandiParticles.play(gandiPhysics.hitValue("targetId"), "explosion");
+      gandiLighting.flashLight("tag:enemy");
+  });
+Use the targetId field of physics hitValue, rayValue, sweepValue and particle notifyValue to identify an instance.
+Check for an empty ID on terrain and misses. Use a single match for joints and particle attractors.
+Use gandiShader.lastError() for diagnostics and a screenshot to check actual pixels. Keep the source shader separate
+from light, particle and liquid shaders: they have different entry functions. See gandi guide lighting, particles, physics.`,
     project: `The project is a virtual source tree, not the host filesystem. Decide the structure first: which sprites exist, which group each belongs to, and what each one does by itself (guide organize). For what to write and which skeleton to copy for a given task, start from the index in guide examples.
-Before planning substantial work read guide development, recommended-extensions, organization and layout. Prefer applicable native engine capabilities, focused folders/pages, named code frames, persistent comments and readable multi-column script positions; do not build the whole game in one main.js stack. guide project-settings describes enhancement/HQ options and the current lack of a settings API.
+Before planning substantial work read guide development, recommended-extensions, organization and layout. Prefer applicable native engine capabilities, focused folders/pages, named code frames, persistent comments and readable multi-column script positions; do not build the whole game in one main.js stack. guide project-settings describes enhancement/HQ options and gandi settings --set.
 1. Discover: files --kind sprite lists the scene and stage paths of every loaded scene; use the scene segment exactly as listed (a project with several scenes: guide scenes). files leaves out rig files (collision, emitter and light sections, hundreds in a big project) and prints a hint on stderr; add --include-rig (or --kind rig) to list them.
 2. Create a sprite: write_file({ref:"/<scene segment>/Hero/sprite.json",content:'{"name":"Hero","x":0,"y":0}',baseRev:null}). No costume gives a red square; optional costumes:[{name:"idle",svg:"<svg xmlns=\\"http://www.w3.org/2000/svg\\" width=\\"20\\" height=\\"20\\"><rect width=\\"20\\" height=\\"20\\" fill=\\"red\\"/></svg>"}]. The scene segment can be any loaded scene (the one the human is editing does not change); /全局~shared/Hero/sprite.json creates a cross-scene sprite (guide scenes). The returned canonical path carries a ~id suffix: list files again for its main.js and variables.json.
 3. Put sprites in function groups. An editor sprite folder is the part of the name before "//": "UI//Dialog" is sprite Dialog in folder UI, "战斗//Bullet" is Bullet in folder 战斗. Renaming is moving: read sprite.json, change "name" to "UI//Dialog", write it back at that rev, then list files again (the path changes). A new sprite can be created with its group directly: sprite.json {"name":"UI//Dialog"} (the // appears once with text on both sides; any other / or \\ in a name is rejected). Use // when writing; a single / is only read for old projects. Group names are short nouns by role (UI, 战斗, 敌人, 场景, 音效), sprite names say what it is (Dialog, Bullet, Slime).
@@ -28,7 +163,7 @@ Before planning substantial work read guide development, recommended-extensions,
 8. Data safety (the few rules that matter): write existing files only at the rev you read (baseRev:null only creates); never overwrite a file using a partial read (offset/limit); on E_CONFLICT read details.changed and actualRev, re-read, merge, write again. Updating an existing procedure page: write in place with its base-rev. Deleting and recreating a define page changes parameter ids and callers lose their arguments.
 9. Costumes: an SVG's rotation center is the canvas center and transparent margins are not cropped, so draw the shape centered on its canvas. Deleting: gandi rm PATH... --confirm (without --confirm it only previews; a deleted thing does NOT come back with undo_turn, only with the restore point that rm saves first: gandi restore apply ID; apply_patch "*** Delete File: PATH" is the same operation, and write_file cannot delete). A sprite: its directory path ending in / (or its sprite.json; costumes, sounds and pages go with it). A costume or a sound: that file (a sprite's last costume cannot be deleted; blocks that still name a deleted costume or sound are reported as warnings in the result). A block page: its file (a sprite's root page cannot). A page folder: its path ending in /. A variable: remove its entry from variables.json (guide variables). A scene: gandi scenes delete. Variables and lists: guide variables; declaring an existing name never resets its value, so initialize in when.flagclicked.
 10. Targeted replacements: edit REF --edits-file edits.json --base-rev REV --dry-run, then the same without --dry-run. edits.json is {"edits":[{"oldText":"exact source","newText":"replacement","replaceAll":false}]}; absent text fails, ambiguous text fails unless replaceAll:true. Preview is readonly and needs no binding.
-11. Performance: Gandi 3 runs projects compiled by default and clones are cheap, so use them freely (bullets, particles, enemies, tiles, up to thousands; raise the default cap of 300 clones with gandi settings --set maxClones=unlimited) and do not save performance the way original Scratch needs; build first, measure, then fix only what measurement shows (guide performance). Verify with real inputs and state (guide testing); check is readonly. Blocks that yield a frame and loops that need @warp: guide timing. Export: export --output LOCAL.sb3, or File > Save to computer in the editor; inspect the manifest and warnings. Limits: the archive may be 8 MiB compressed (--max-bytes) and 256 MiB unpacked; beyond that the export fails with E_EXPORT_SIZE.
+11. Performance: Gandi 3 runs projects compiled by default and clones are cheap, so use them freely (bullets, particles, enemies, tiles, up to thousands; raise the default cap of 300 clones with gandi settings --set maxClones=unlimited) and do not save performance the way original Scratch needs; build first, measure, then fix only what measurement shows (guide performance). Verify with real inputs and state (guide testing); check is readonly. Blocks that yield a frame and loops that need @warp: guide timing. Export: export --output LOCAL.sb3, or File > Save to computer in the editor; inspect the manifest and warnings. Limits: the archive may be 256 MiB compressed (--max-bytes) and 256 MiB unpacked; beyond that the export fails with E_EXPORT_SIZE.
 Shell notes: several agents on one machine share GANDI_CLI_HOME with a distinct GANDI_CLI_PROFILE each; a profile isolates only the binding and selected editor, not the pairing credentials. Git Bash rewrites arguments that start with / into Windows paths: set MSYS_NO_PATHCONV=1 before running gandi with refs like /scene/Hero/sprite.json.`,
     organize: `Structure that stays readable, in three levels.
 Sprites: group by function with the folder part of the name ("//"): UI//Dialog, UI//DialogText, UI//Portrait, UI//MenuText; 战斗//Bullet, 战斗//Explosion; 敌人//Slime, 敌人//Bat; 场景//Door. Related sprites that would otherwise sit loose in one flat list (a dialog box and its text and portrait, every enemy kind, all HUD pieces) belong together. Rename a sprite by rewriting its sprite.json name; renaming moves it, then list files again for the new path. Keep a handful of top-level singletons without a folder (Hero, Director).
@@ -574,6 +709,12 @@ Numeric expected values allow Scratch numeric coercion. Equality for text is cas
 assert returns {passed,failed,results}; invalid syntax is a failed result with error. Default exit0 is compatible, so use --strict-exit for automation (failed>0 => exit2). run.until uses the same expressions, checks after every frame and still obeys frames cap. An unmet until yields conditionMet:false/stopReason:frame_limit; --strict-exit turns it into exit2.`
 };
 export const commandHelp = {
+    init: 'gandi init DIR\nWrite a minimal single-scene game to a new or empty local directory. No editor needed. See gandi guide build.',
+    ui: 'gandi ui check HUD.ui.json | import HUD.svg --output HUD.ui.json [--force] | compile HUD.ui.json --output HUD.svg [--force]\nOffline UI authoring. See gandi guide ui.',
+    refs: 'gandi refs DIR [QUERY] [--check] [--output graph.json]\nFind definitions, uses and transitive impact. --check exits 2 on parse errors or missing references. See gandi guide refs.',
+    pixel: 'gandi pixel draw FILE.pixel.mjs [--output DIR] [--preview FILE.png|FILE.gif] [--only NAME] [--zoom N] [--text] [--force]\nRun a drawing script and write its costumes as layered PNGs next to it, plus the clips in 装配/@角色/动画.json when it lives in <sprite>/造型/. No editor needed. The script runs on this computer: only run ones you trust. --output writes the costumes into another folder. --preview shows every picture on one sheet (.png) or plays a clip (.gif); --only limits it to one clip or picture; --zoom sets the enlargement (1..32). --text prints the sheet as characters. --force replaces costumes that this script did not draw or that were edited since. Costumes of frames the script no longer draws are removed.\ngandi pixel info FILE.png\nSize, scale, rotation centre, layers and colours of a pixel art costume. See gandi guide pixel.',
+    svg: 'gandi svg check FILE.svg [MORE.svg ...] [--preview FILE.png] [--zoom N] [--force]\nCheck SVG costumes offline: well-formed, nothing the editor refuses, size, rotation centre, layer names. Exit 2 when one has errors. --preview draws them side by side on a checkerboard (needs Chromium and puppeteer-core, see gandi guide build); --zoom sets the enlargement; --force replaces the preview file. See gandi guide svg.',
+    build: 'gandi build DIR --output FILE.sb3 [--runtime DIR] [--record DIR] [--from N] [--every N] [--preview FILE.png] [--frames N] [--force] [--verbose] [--strict-exit] [--timeout 180s]\nBuild a fresh single-scene project in a temporary Chromium profile. Requires a trusted build:cli runtime and puppeteer-core. Optional --preview or run options simulate the project after export. Use --verbose for the full run and archive report. --force replaces output files. --strict-exit returns exit 2 if passed is false and keeps the generated files for diagnosis. See gandi guide build.',
     up: 'gandi up [--open] [--url URL] [--origin URL] [--wait SECONDS]\nOne command from nothing to "bound to the open project", safe to repeat: starts the CLI hub (restarts it when it runs an older CLI), waits up to --wait seconds (default 180, 0 = do not wait) for an editor tab to connect, selects it (follows a reloaded tab; with several open, the most recently connected, or the one with --origin) and binds it. The one step only a human can do: open the editor (https://gandi.kuke.ink/editor/, another trusted site or a local one), click "连接 CLI / Connect CLI" in Settings (gear, top right) > CLI and approve once; up prints that and waits. --open opens --url (default the online editor) in the default browser. Prints the project summary and the next commands.',
     restart: 'gandi restart\nStop and start the CLI hub (e.g. after updating the CLI: E_HUB_OUTDATED). Grants are kept; editor tabs reconnect by themselves within seconds, then gandi up.',
     pull: 'gandi pull DIR [--force]\nWrite the whole project to the local folder DIR, one file per virtual file, with short paths (主场景/Hero/main.js; a ~id only where two siblings share a name). Costumes come as .pixels.txt (pixel art), .svg or .png; sounds as .score.json (made from a score) or .wav/.mp3. DIR/.gandi/sync.json records each file\'s id, revision and content hash for push. Pulling again updates files you did not change and keeps the ones you did (listed in keptLocalChanges); --force overwrites them, and allows a non-empty folder that pull did not create.',
@@ -584,7 +725,7 @@ export const commandHelp = {
     editors: 'gandi editors [--all]\nAuthenticated list of independently connected local editors. Closed or unpaired entries are hidden; --all lists them too. No credentials in output. Choose using gandi use EDITOR_ID. One available editor can be selected automatically; multiple require explicit selection.',
     use: 'gandi use EDITOR_ID | --origin URL\n--origin URL (e.g. http://127.0.0.1:5173) selects the most recently active paired editor with that origin, so a refreshed tab (which gets a new editor ID) is followed without copying the ID. Pass exactly one of EDITOR_ID or --origin. Select a connected editor explicitly; then inspect and gandi bind before nonreadonly operations. Selection never changes the original bound session automatically. Duplicate IDs fail closed. For concurrent agents share GANDI_CLI_HOME and use distinct GANDI_CLI_PROFILE names; a profile isolates only the binding and selected editor, not the pairing credentials.',
     revoke: 'gandi revoke\nRevoke all persistent browser-device grants and close/cancel all active editor connections. Already committed effects are not undone. The next connection requires one new explicit device authorization.',
-    export: 'gandi export --output LOCAL.sb3 [--force] [--max-bytes 1..8388608]\nBound native whole-project SB3 archive. Explicit local destination never sent to editor; an existing file is replaced only with --force (written next to it first, then renamed over it). Validates MIME/ZIP/base64/length/SHA256 before opening output. Private base64 omitted from stdout; inspect manifest/warnings and reopen. If the project changes while it is packed (E_STALE_EXPORT) it is packed once more.',
+    export: 'gandi export --output LOCAL.sb3 [--force] [--max-bytes 1..268435456]\nBound native whole-project SB3 archive. Explicit local destination never sent to editor; an existing file is replaced only with --force (written next to it first, then renamed over it). Validates MIME/ZIP/base64/length/SHA256 before opening output. Private base64 omitted from stdout; inspect manifest/warnings and reopen. If the project changes while it is packed (E_STALE_EXPORT) it is packed once more.',
     operations: 'gandi operations [OPERATION_ID]\nSession-scoped bridge receipts retained up to 10 minutes/128 operations. List waiting-approval/running/cancel/result; exact ID returns retained outcome/result/error. Original bound session can inspect receipts after reset/disconnect, no automatic rebind. Unknown outcome is NOT safe to rerun.',
     cancel: 'gandi cancel OPERATION_ID\nRequest cancellation only for current session operation. Previously committed effects are not undone. Query operations afterwards; do not blindly reinstall/rewrite on timeout.',
     grep: 'gandi grep QUERY [--glob GLOB] [--prefix PATH] [--kind blocks] [--context 0..5] [--limit 1..500] [--cursor TOKEN] [--regex | --opcode] [--case-sensitive] [--files | --count] [--json JSON | --args-file FILE]\nThe one command that searches file contents: text, a variable name, a block opcode. Default literal, case-insensitive, per-line UTF-8 text. 1-based UTF-16 locations, exclusive end. --opcode takes a block opcode (motion_movesteps, or an extension opcode) and finds it as written on a page (motion.movesteps). --regex is a bounded fixed-width subset: literals, dot, anchors, character classes, d/w/s escapes; NO quantifiers, groups or alternation. --files lists only the matching files, --count only counts. Skipped binary/oversize/budget scans and inexact counts are explicit. No host filesystem.',
@@ -603,7 +744,7 @@ export const commandHelp = {
     state: 'gandi state [--sprite A[,B]] [--locals] [--engine] [--json JSON]\nReads variables and sprite state. --sprite NAME[,NAME] and --locals include the sprites\' local variables and lists (--locals alone does it for every sprite). --engine adds what the physics and lighting extensions know about each sprite (body type, mass, velocity, awake, soft body, lights) and their warnings (blocks that failed, hidden sprites that still collide). Reads the background runner unless json says runner:"host-stage".',
     patch: 'gandi patch --file changes.patch|--stdin [--revs revs.json] [--dry-run]\nSeveral files in one validated batch; the per-file results carry rev and warnings/notes (also summarised on stderr). --dry-run validates only; valid:false exits 2 (E_CHECK_INVALID).',
     assert: 'gandi assert --json \'{"checks":["score >= 3","Hero.visible == true"]}\' [--strict-exit]\n--args-file file.json is equivalent. Default background; json runner:"host-stage" reads editor state. guide assertions. Failed checks exit2 only with --strict-exit.',
-    run: 'gandi run [--json JSON|--args-file FILE] [--strict-exit]\nDefault {frames:60,greenFlag:true,stopAfter:false,runner:"background"}. Simulated time per nominal frame, real ms separately. Continue greenFlag:false; stopAfter:true deletes threads. guide testing for clicks/setup/until. In the background runner Date.now() and performance.now() read the simulated time during each step (monotonic; so third-party extensions that read the wall clock reproduce): "realClock":true switches that off. Timestamps stored during a step run ahead of the real clock (time.wallClockShiftMaxMs says by how much). The host-stage runner keeps the real clock unless "realClock":false. Long runs: every command takes --timeout MS|Ns (1 s to 600 s; env GANDI_CLI_TIMEOUT_MS), e.g. gandi run --timeout 120s; after a timeout the outcome is unknown, query gandi operations before retrying.',
+    run: 'gandi run [--json JSON|--args-file FILE] [--record DIR] [--from N] [--every N] [--strict-exit]\nDefault {frames:60,greenFlag:true,stopAfter:false,runner:"background"}. Simulated time per nominal frame, real ms separately. Continue greenFlag:false; stopAfter:true deletes threads. guide testing for clicks/setup/until. In the background runner Date.now() and performance.now() read the simulated time during each step (monotonic; so third-party extensions that read the wall clock reproduce): "realClock":true switches that off. Timestamps stored during a step run ahead of the real clock (time.wallClockShiftMaxMs says by how much). The host-stage runner keeps the real clock unless "realClock":false. Long runs: every command takes --timeout MS|Ns (1 s to 600 s; env GANDI_CLI_TIMEOUT_MS), e.g. gandi run --timeout 120s; after a timeout the outcome is unknown, query gandi operations before retrying.',
     view: 'gandi view [REF] [--json JSON|--args-file FILE] [--output stage.png]\n.png requests PNG, .jpg/.jpeg JPEG. Explicit json format must agree. Output mime/signature is validated before writing. Renderer capture excludes monitors/editor chrome; inspect describes. REF draws a file instead of the stage: a costume, a block page, or a sound as its waveform with duration and peak level (gandi view /主场景/Hero/声音/jump.wav --output jump.png).',
     addon: `gandi addon upload FILE.js --type extension|plugin [--watch]
 gandi addon list | inspect|logs|validate|reload|test|capture|unload ID [--output panel.png]
@@ -614,7 +755,7 @@ Enable Developer mode in Settings > CLI and run gandi up. Upload standalone UTF-
     'extension-blocks': 'gandi extension-blocks ID [QUERY words...] [--limit 1..200] [--offset 0..10000] [--source auto|runtime|static]\nRead-only block preview, default limit 50. auto prefers loaded runtime metadata; runtime never installs; static parses unused extension source AST as inert text without executing/installing it. Static results are partial, nonauthoritative and runnable:false; dynamic menus remain unknown. Inspect incomplete/source-failure metadata, then query blocks again after an explicitly approved install for authoritative runnable DSL.',
     'extension-sources': 'gandi extension-sources\nRead-only configuration/status of all configured sources, including unavailable/incomplete sources and a configured (unenumerable) community marketplace. Not an all-Internet catalogue. No arguments, installation, code execution or project CAS writes.',
     tools: 'gandi tools [QUERY]\nList local shared schemas without editor. QUERY filters tool name/description; use gandi call TOOL --json JSON.',
-    guide: 'gandi guide [start|development|recommended-extensions|organization|layout|project-settings|project|organize|scenes|data-structures|examples|timing|performance|variables|testing|assertions|syntax|procedures|comments|extensions|scripts|frames|score|diagnostics|physics|particles|lighting|camera-hud]\nBefore substantial project work read development (native extension selection, focused folders/pages, code frames, meaningful comments, readable two-dimensional layout); recommended-extensions, organization, layout and project-settings accompany it. Startup/project/organize (sprite and page structure)/scenes (several scenes: paths, management, running, DSL blocks, design patterns)/data-structures (objects, lists and sets in variables: sugar, the two extension versions, traps, skeletons)/examples (a task index and four complete example projects: what to write, which guide to read, how to check it)/timing (frame yields, @warp)/performance (what is cheap in Gandi 3, what is not, how to measure)/variables/testing/assertions/score and static syntax (JavaScript-style, lossless)/procedures/frames/comments work offline. Exact installed opcodes, fields, variables and extension capability still require paired runtime discovery.'
+    guide: 'gandi guide [start|development|recommended-extensions|organization|layout|project-settings|project|organize|scenes|data-structures|examples|timing|performance|variables|testing|assertions|syntax|procedures|comments|extensions|scripts|frames|score|diagnostics|physics|particles|lighting|camera-hud|solid|ui-motion|shaders]\nBefore substantial project work read development (native extension selection, focused folders/pages, code frames, meaningful comments, readable two-dimensional layout); recommended-extensions, organization, layout and project-settings accompany it. Startup/project/organize (sprite and page structure)/scenes (several scenes: paths, management, running, DSL blocks, design patterns)/data-structures (objects, lists and sets in variables: sugar, the two extension versions, traps, skeletons)/examples (a task index and four complete example projects: what to write, which guide to read, how to check it)/timing (frame yields, @warp)/performance (what is cheap in Gandi 3, what is not, how to measure)/variables/testing/assertions/score and static syntax (JavaScript-style, lossless)/procedures/frames/comments work offline. Exact installed opcodes, fields, variables and extension capability still require paired runtime discovery.'
 };
 
 // Commands added after the table above (kept next to it so every command in the schema table has targeted --help).

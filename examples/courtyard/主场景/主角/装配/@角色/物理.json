@@ -1,0 +1,8 @@
+{
+  "on": true,
+  "type": "character",
+  "fixedRotation": true,
+  "maxSpeed": 105,
+  "acceleration": 1400,
+  "deceleration": 1800
+}

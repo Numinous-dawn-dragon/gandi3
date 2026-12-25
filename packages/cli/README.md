@@ -1,5 +1,55 @@
 # Gandi CLI
 
+## Build a new project from source
+
+For single-scene games, a local build can start from an empty stage, compile DSL, import SVG, UI metadata and GLSL, simulate input and export an SB3. This optional workflow uses an isolated Chromium profile. It does not connect to the hub or modify an open editor. Use a trusted source folder and a trusted runtime.
+
+From a Gandi 3 checkout with dependencies installed, run the following commands.
+
+```sh
+pnpm --filter @gandi3/editor build:cli
+node packages/cli/bin/gandi.mjs init game
+node packages/cli/bin/gandi.mjs build game --output demo.sb3 --preview scene.png
+node packages/cli/bin/gandi.mjs guide build --text
+```
+
+An installed CLI needs the optional peer `puppeteer-core@23.11.1` alongside it and the same runtime directory supplied via `--runtime` or `GANDI_CLI_RUNTIME`. Set `CHROME` when the browser is installed in a custom location. The runtime is built separately and is not included in the CLI npm tarball. For an existing project or third-party extensions, use the connected editor workflow.
+
+## Draw art
+
+Pixel art and frame animation are drawn by a script, `NAME.pixel.mjs`, kept in the sprite's `造型/` folder. One run writes every costume as a PNG with its layers, palette and rotation centre, and the animation clips that play them. No editor is needed.
+
+```js
+export default art => {
+    art.setup({width: 24, height: 24, palette: {k: '#1d1428', r: '#8c1f3f', R: '#d8394f', p: '#ff8a6b'}, ramps: ['krRp']});
+    art.clip('bounce', {frames: 6, fps: 10}, f => f.oval(6, 8 - Math.abs(f.wave(5)), 12, 12, 'R').shade().outline('k'));
+};
+```
+
+```sh
+gandi pixel draw game/主场景/Ball/造型/ball.pixel.mjs --preview ball.png
+gandi pixel draw game/主场景/Ball/造型/ball.pixel.mjs --preview ball.gif --only bounce
+gandi svg check ship.svg --preview ship.png
+```
+
+A vector costume is one complete `.svg` file. `gandi svg check` finds what the editor would refuse and shows the result. `gandi guide pixel --text` and `gandi guide svg --text` list everything both formats can do. Drawing scripts are ordinary Node.js modules: run only ones you trust.
+
+## Author UI and inspect a run
+
+Use `gandi guide ui --text` for the source format. Store one file per costume, either SVG or `.ui.json`. Keep conversion previews, exports and recordings outside the source directory.
+
+```sh
+gandi ui import HUD.svg --output HUD.ui.json
+gandi ui check HUD.ui.json
+gandi ui compile HUD.ui.json --output preview.svg
+gandi refs game --check
+gandi refs game Glow.glsl --output usage.json
+gandi build game --output test.sb3 --frames 90 --record flight --strict-exit
+gandi run --frames 180 --record second-flight --from 10 --every 3
+```
+
+Open the recording's `index.html` offline to inspect the PNGs, inputs and sampled state. Each run requires a new directory. Frame 1 is the first completed step after input frame 0. See `gandi guide record --text` for limits. Use `gandi guide refs --text` for static analysis and the meaning of dynamic references.
+
 ## Debug one local file without DevKit
 
 Enable **Settings → CLI → Developer mode** on a compatible editor and bind it with `gandi up`. No development server, checkout or package installation beyond the CLI is needed. The human confirms the first upload in the editor. The file and subsequent updates run with editor access for this debugging session.
@@ -88,9 +138,11 @@ gandi guide recommended-extensions  # curated toolbox, not an exhaustive catalog
 gandi guide organization            # folders and feature-specific block pages
 gandi guide layout                  # code frames, 2D positions and block-page inspection
 gandi guide project-settings        # enhanced core/HQ options and current API limits
+gandi guide ui-motion               # costume states, motion layers, springs and drag velocity
+gandi guide shaders                 # material targets, parameters and local GLSL assets
 ```
 
-Physics (side-view **and** top-down), lighting and particles are broad default foundations for games; G camera is preferred for every scrolling world. The user-curated toolbox also includes layer management, advanced data structures, Dolly Pro, local variables, string processing, White Cat local storage/advanced mouse/input box, artistic text and canvas/advanced pen. Choose applicable native capabilities before hand-writing replacements; browse the full library and inspect actual blocks/docs because these descriptions are not exhaustive. Recommendations do not automatically install dependencies or invent install IDs. All 14 recommended extensions store verified, case-sensitive IDs (checked against the bundled catalogue and official service metadata). Skip name-search for these entries: query details/blocks directly; search only for new capabilities, alternatives or an unavailable ID.
+Physics (side-view **and** top-down), lighting and particles are broad default foundations for games; the built-in camera (gandiCamera) is preferred for every scrolling world. The user-curated toolbox also includes layer management, advanced data structures, Dolly Pro, local variables, string processing, White Cat local storage/advanced mouse/input box, artistic text and canvas/advanced pen. Choose applicable native capabilities before hand-writing replacements; browse the full library and inspect actual blocks/docs because these descriptions are not exhaustive. Recommendations do not automatically install dependencies or invent install IDs. All 14 recommended extensions store verified, case-sensitive IDs (checked against the bundled catalogue and official service metadata). Skip name-search for these entries: query details/blocks directly; search only for new capabilities, alternatives or an unavailable ID.
 
 Plan focused page folders instead of one enormous `main.js`; group related scripts in named code frames, explicitly position independent stacks in multiple columns, and write useful persistent comments explaining intent, units and contracts. Inspect block-page images as well as gameplay. Preserve human structure and scale conventions to the project. These guides are shared with browser/MCP `get_guide`, not only a README the agent may miss.
 
@@ -168,7 +220,7 @@ Each case uses a **fresh background realm** from the **same captured project sna
 
 ## Discovery and shared runtime interface
 
-`gandi guide start|development|recommended-extensions|organization|layout|project-settings|project|organize|scenes|data-structures|examples|timing|performance|variables|testing|assertions|score|syntax|procedures|frames|comments` work offline; static grammar and executable project/testing recipes are shared with the editor. `guide extensions|physics|particles|lighting|camera-hud` provides query-first native assembly recipes offline as well. These are preparation, NOT a claim that opcodes/fields/extensions are installed: query `blocks` and the real project's rig `$fields`. Scripts and live schema discovery still query the paired editor. `gandi <command> --help` is targeted and offline; `gandi tools QUERY` filters descriptors locally. `gandi tools` emits descriptors with strict input JSON schema, effects, binding, approval and revision requirements. Unknown flags, duplicate flags, missing values, conflicting input sources and unknown/nested tool arguments fail before any request. `seconds` is not a runner argument; use `frames`.
+`gandi guide start|development|recommended-extensions|organization|layout|project-settings|project|organize|scenes|data-structures|examples|timing|performance|variables|testing|assertions|score|syntax|procedures|frames|comments` work offline; static grammar and executable project/testing recipes are shared with the editor. `guide extensions|physics|particles|lighting|camera-hud|solid` provides query-first native assembly recipes offline as well. These are preparation, NOT a claim that opcodes/fields/extensions are installed: query `blocks` and the real project's rig `$fields`. Scripts and live schema discovery still query the paired editor. `gandi <command> --help` is targeted and offline; `gandi tools QUERY` filters descriptors locally. `gandi tools` emits descriptors with strict input JSON schema, effects, binding, approval and revision requirements. Unknown flags, duplicate flags, missing values, conflicting input sources and unknown/nested tool arguments fail before any request. `seconds` is not a runner argument; use `frames`.
 
 `lib/tool-contract.mjs` is runtime-neutral ESM with TypeScript declarations in `lib/tool-contract.d.mts` (installed import: `@kukemc/gandi-cli/tool-contract`). Exports:
 
@@ -235,14 +287,14 @@ gandi call view --json '{"capabilities":true}'
 
 ## Approval phases and native project export
 
-Actual confirmation queue telemetry pauses execution budget ONLY during waiting-for-approval, with a separate cumulative 120-second cap. Run, sandbox scripts and saved test suites keep 180 seconds, view 60 seconds, other tool execution 30 seconds. Clients cannot submit approval frames as tool args. `gandi operations [ID]` reads the original bound session receipts after reset/disconnect; `gandi cancel ID` requests cancellation without promising rollback. A timeout/unknown outcome must not trigger blind reinstall/rewrite. Receipts are local process memory, bounded to 128 operations and 10 minutes, with a cumulative 16 MiB serialized result/error payload budget; a bridge restart loses them. Exact status includes `resultAvailable:false` / `resultUnavailableReason:"retained-payload-budget"` when payload cannot be retained; known outcome remains valid, the original live response is not truncated, and payload absence never authorizes rerunning. This is not a cap on total process heap or transient frames. Full WebSocket request/response envelopes are capped at 12 MiB. Successful HTTP responses carry operation metadata; current CLI normal output stays compatible.
+Actual confirmation queue telemetry pauses execution budget ONLY during waiting-for-approval, with a separate cumulative 120-second cap. Run, sandbox scripts and saved test suites keep 180 seconds, view and export 60 seconds, other tool execution 30 seconds. Clients cannot submit approval frames as tool args. `gandi operations [ID]` reads the original bound session receipts after reset/disconnect; `gandi cancel ID` requests cancellation without promising rollback. A timeout/unknown outcome must not trigger blind reinstall/rewrite. Receipts are local process memory, bounded to 128 operations and 10 minutes, with a cumulative 16 MiB serialized result/error payload budget; a bridge restart loses them. Exact status includes `resultAvailable:false` / `resultUnavailableReason:"retained-payload-budget"` when payload cannot be retained; known outcome remains valid, the original live response is not truncated, and payload absence never authorizes rerunning. This is not a cap on total process heap or transient frames. Each WebSocket message is capped at 12 MiB. Compatible peers split larger file transfers across messages. Successful HTTP responses carry operation metadata; current CLI normal output stays compatible.
 
 ```sh
 gandi operations
 gandi export --output complete-project.sb3
 ```
 
-Export is session-bound and saves all native scenes/pages/assembly/library/media through the normal serializer. It does not run scripts/install extensions or mutate host options comments. The CLI validates MIME/ZIP/canonical base64/length/SHA256 before creating a NEW local file; existing files are never overwritten implicitly. The destination is never sent to the editor. Local publication writes/fsyncs an exclusive same-directory temporary file, then atomically hard-links it into the new destination without overwrite. Partial I/O cannot publish an incomplete destination. This requires a hard-link-capable filesystem and trusted destination directory; unsupported links fail closed without a rename fallback. Temporary cleanup is best-effort on OS failures. Printed response metadata uses a bounded structural allowlist, never arbitrary peer fields or base64 aliases. Default cap is 8 MiB compressed / 64 MiB uncompressed; edits/settings/reset during save discard output as `E_STALE_EXPORT`. Results show an archive-structure manifest, not a claim that visual effects work. Private project content (including secrets already authored into scripts/URLs) remains in the SB3; do not share it blindly. Existing authorized collaborative asset hydration may still run and modify asset caches. Reopen and reverify effects after export.
+Export is session-bound and saves all native scenes/pages/assembly/library/media through the normal serializer. It does not run scripts/install extensions or mutate host options comments. The CLI validates MIME/ZIP/canonical base64/length/SHA256 before creating a NEW local file; existing files are never overwritten implicitly. The destination is never sent to the editor. Local publication writes/fsyncs an exclusive same-directory temporary file, then atomically hard-links it into the new destination without overwrite. Partial I/O cannot publish an incomplete destination. This requires a hard-link-capable filesystem and trusted destination directory; unsupported links fail closed without a rename fallback. Temporary cleanup is best-effort on OS failures. Printed response metadata uses a bounded structural allowlist, never arbitrary peer fields or base64 aliases. The export limits are 256 MiB compressed and 256 MiB unpacked. Large reads, writes and exports use multiple frames with an updated CLI and editor. Each serialized transfer is limited to 352 MiB including base64 and metadata. The folder as a whole has no such cap. Concurrent edits/settings/reset during save discard output as `E_STALE_EXPORT`. Results show an archive-structure manifest, not a claim that visual effects work. Private project content (including secrets already authored into scripts/URLs) remains in the SB3; do not share it blindly. Existing authorized collaborative asset hydration may still run and modify asset caches. Reopen and reverify effects after export.
 
 Runner read_state/assert/logs/view are pure snapshots: run/reload initializes background, readonly queries never silently load/start it. Missing/stale state is explicit. Logs use selected VM (background default), with separate host static lint and page errors. Renderer screenshots include renderer speech bubbles and renderer extension visuals but exclude DOM monitors/question UI/HTML/iframe/separate-canvas overlays/editor chrome. Selecting host-stage does not enable DOM composition. Live frame rate/stage dimensions override stale saved metadata in the isolated runner without mutating host comments. Frames are scheduling counts; compare 30/60fps with equal simulated seconds using deltaTime(seconds)/timer, not equal frame counts.
 

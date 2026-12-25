@@ -1,0 +1,78 @@
+{
+  "parts": [
+    {
+      "name": "底座",
+      "kind": "cylinder",
+      "size": [
+        12,
+        12,
+        5
+      ],
+      "sides": 8,
+      "taper": 0.7,
+      "colour": "#3b3a4a"
+    },
+    {
+      "name": "灯杆",
+      "kind": "cylinder",
+      "at": [
+        0,
+        0,
+        5
+      ],
+      "size": [
+        4,
+        4,
+        50
+      ],
+      "sides": 8,
+      "colour": "#4a495c"
+    },
+    {
+      "name": "灯罩",
+      "kind": "box",
+      "at": [
+        0,
+        0,
+        55
+      ],
+      "size": [
+        8,
+        8,
+        12
+      ],
+      "taper": 1.35,
+      "faces": {
+        "*": {
+          "layers": [
+            {
+              "costume": "灯芯",
+              "sx": 1.2,
+              "repeat": true,
+              "base": true,
+              "glow": "self",
+              "glowAt": "dark"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "灯帽",
+      "kind": "cone",
+      "at": [
+        0,
+        0,
+        67
+      ],
+      "size": [
+        16,
+        16,
+        8
+      ],
+      "sides": 4,
+      "turn": 45,
+      "colour": "#33323f"
+    }
+  ]
+}

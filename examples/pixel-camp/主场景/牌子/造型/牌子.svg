@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 74" width="150" height="74"
+     data-rotation-center-x="75" data-rotation-center-y="74">
+  <defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a5673f"/>
+      <stop offset="1" stop-color="#6f3d2b"/>
+    </linearGradient>
+  </defs>
+  <g id="木桩">
+    <path d="M34 40H42V74H34Z" fill="#5b3326" stroke="#221a2e" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M108 40H116V74H108Z" fill="#5b3326" stroke="#221a2e" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+  <g id="木板">
+    <path d="M6 6L140 2L148 24L138 46L10 49L2 27Z" fill="url(#wood)" stroke="#221a2e" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M14 15L78 13M96 12.5L132 11.5M12 39L60 38M80 37.6L130 36.4" fill="none" stroke="#54301f" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g id="按键" fill="none" stroke="#fff1d6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path id="左右" d="M24 26H46M29 21L24 26L29 31M41 21L46 26L41 31"/>
+    <path id="跳" d="M62 31V28H88V31"/>
+    <path id="滚" d="M114 17V34M108 28L114 34L120 28"/>
+  </g>
+</svg>

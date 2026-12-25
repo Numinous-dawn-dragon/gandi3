@@ -1,0 +1,13 @@
+[
+  {
+    "name": "路灯",
+    "type": "point",
+    "color": "#ffa552",
+    "intensity": 130,
+    "radius": 190,
+    "falloff": 1.5,
+    "halo": 26,
+    "shadows": true,
+    "dy": -60
+  }
+]

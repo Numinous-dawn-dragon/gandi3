@@ -25,6 +25,7 @@ gandi export --output game.sb3 --force
 
 - Choose native capabilities before writing your own: physics (side view and top down: character movement, slopes, ladders, swimming, crates), lighting, particles, tile maps, and the G camera for any scrolling world (`gandi guide recommended-extensions`).
 - Pull, then edit, then push. A file changed in the editor since your last pull/push is a conflict: pull again (your edits are kept), or `push --force` only when you mean to overwrite.
+- Draw art with code and look at it: `gandi pixel draw art.pixel.mjs --preview art.png` makes layered pixel costumes, animation clips and tile sheets (`gandi guide pixel`); a vector costume is one complete `.svg` file, `gandi svg check ship.svg --preview ship.png` (`gandi guide svg`). Neither needs the editor.
 - Every guide is short and written from real mistakes: `gandi guide index` lists them by task. Exact block syntax for this project: `gandi blocks WORD`. Each command has `gandi COMMAND --help`.
 - Errors are JSON with a code; when one names a guide (hint), read it instead of retrying.
 - Verify what you claim: run with real input (`gandi run --json '{"inputs":[...]}'`), read `gandi state --engine` and the `extensionWarnings` of a run, look at screenshots. Report what you did not test.

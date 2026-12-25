@@ -1,0 +1,11 @@
+[
+  {
+    "name": "占地",
+    "on": true,
+    "source": "box",
+    "width": 28,
+    "height": 22,
+    "dx": 0,
+    "dy": 0
+  }
+]

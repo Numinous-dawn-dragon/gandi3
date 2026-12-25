@@ -1,0 +1,13 @@
+[
+  {
+    "name": "提灯",
+    "type": "point",
+    "color": "#ffb060",
+    "intensity": 70,
+    "radius": 120,
+    "halo": 20,
+    "dx": 8,
+    "dy": -14,
+    "shadows": true
+  }
+]

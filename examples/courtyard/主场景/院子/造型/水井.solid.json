@@ -1,0 +1,115 @@
+{
+  "parts": [
+    {
+      "name": "井台",
+      "kind": "cylinder",
+      "size": [
+        56,
+        56,
+        24
+      ],
+      "faces": {
+        "side": {
+          "layers": [
+            {
+              "costume": "井壁",
+              "sx": 1.173,
+              "sy": 1.09,
+              "repeat": true,
+              "base": true,
+              "bump": 1
+            }
+          ]
+        },
+        "top": "井沿"
+      }
+    },
+    {
+      "name": "井口",
+      "kind": "cylinder",
+      "cut": "井台",
+      "wall": 7,
+      "on": "top",
+      "size": [
+        1,
+        1,
+        18
+      ],
+      "faces": {
+        "top": "井水"
+      }
+    },
+    {
+      "name": "柱子",
+      "kind": "box",
+      "at": [
+        -24,
+        0,
+        24
+      ],
+      "size": [
+        6,
+        6,
+        42
+      ],
+      "mirror": true,
+      "faces": {
+        "*": "木纹"
+      }
+    },
+    {
+      "name": "横梁",
+      "kind": "box",
+      "at": [
+        0,
+        0,
+        54
+      ],
+      "size": [
+        42,
+        4,
+        4
+      ],
+      "colour": "#7a4f35"
+    },
+    {
+      "name": "棚顶",
+      "kind": "prism",
+      "at": [
+        0,
+        0,
+        66
+      ],
+      "size": [
+        78,
+        46,
+        22
+      ],
+      "faces": {
+        "front": {
+          "layers": [
+            {
+              "costume": "红瓦",
+              "sx": 0.6,
+              "repeat": true,
+              "base": true,
+              "bump": 1.4
+            }
+          ]
+        },
+        "back": {
+          "layers": [
+            {
+              "costume": "红瓦",
+              "sx": 0.6,
+              "repeat": true,
+              "base": true,
+              "bump": 1.4
+            }
+          ]
+        },
+        "*": "木纹"
+      }
+    }
+  ]
+}

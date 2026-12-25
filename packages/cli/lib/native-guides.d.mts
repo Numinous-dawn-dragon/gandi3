@@ -1,1 +1,1 @@
-export const nativeGuides: Readonly<Record<'extensions' | 'physics' | 'particles' | 'lighting' | 'camera-hud', string>>;
+export const nativeGuides: Readonly<Record<'extensions' | 'physics' | 'particles' | 'lighting' | 'camera-hud' | 'solid', string>>;

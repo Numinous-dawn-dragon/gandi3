@@ -16,13 +16,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {compileUI, importUI} from './ui-source.mjs';
+import {orderProcedurePages} from './dependencies.mjs';
+import {staleDrawings} from './pixel-command.mjs';
 
 const MANIFEST_DIR = '.gandi';
 const MANIFEST = 'sync.json';
 const BINARY = /\.(png|jpe?g|gif|webp|bmp|wav|mp3|ogg|m4a|flac|ttf|otf|woff2?|zip|sb3)$/i;
 /** Kinds that are views or summaries, not content: never pulled. */
 const SKIP_KINDS = new Set(['overview', 'guide', 'library', 'folder']);
-/** Per batch: the bridge accepts 12 MiB frames, base64 costs a third more. */
+/** Keep ordinary batches small. A single larger file travels in parts as one atomic change. */
 const BATCH_BYTES = 6 * 1024 * 1024;
 const BATCH_FILES = 400;
 
@@ -44,7 +47,7 @@ const unescapeSegment = segment => segment.replace(UNSAFE_ESCAPES, (_all, hex) =
  * contain `~` (`Goal~jW~GqT` is Goal with id `jW~GqT`): the same rule as the editor's VirtualFiles.canonicalPath.
  */
 // the extension is one dot part, or a known two-part one: an id may contain dots (造型1~X.eY.svg is 造型1 with id X.eY)
-const extensionOf = segment => /(\.pixels\.txt|\.score\.json|\.[A-Za-z0-9]+)?$/.exec(segment)[1] ?? '';
+const extensionOf = segment => /(\.pixels\.txt|\.score\.json|\.solid\.json|\.[A-Za-z0-9]+)?$/.exec(segment)[1] ?? '';
 const stripId = segment => {
     const extension = extensionOf(segment), body = segment.slice(0, segment.length - extension.length);
     for (let at = body.indexOf('~'); at > 0; at = body.indexOf('~', at + 1)) {
@@ -109,8 +112,9 @@ const stable = value => JSON.stringify(value, (_key, item) => item && typeof ite
  * The editable meaning of a JSON virtual file: sprite.json without its derived fields (id, costumeCount ...) and with a
  * "group//name" read as the group plus the name; rig sections without their {$fields} wrapper. null: compare bytes.
  */
+const STRUCTURED = ['sprite', 'rig', 'variables', 'scene', 'solid'];
 const meaningOf = (kind, text, folder) => {
-    if (kind !== 'sprite' && kind !== 'rig' && kind !== 'variables' && kind !== 'scene') return null;
+    if (!STRUCTURED.includes(kind)) return null;
     let value;
     try { value = JSON.parse(text); } catch { return null; }
     if (!value || typeof value !== 'object') return null;
@@ -149,6 +153,25 @@ const walk = (dir, base = dir, out = []) => {
     return out;
 };
 
+// .ui.json lives only on disk. Its single remote identity is an ordinary SVG
+// costume, and its local hash covers the author's original bytes, not the SVG.
+const costumeSource = /^(?!代码\/|自动化\/)(?!.*\/装配\/).+\/造型\/[^/]+\.(ui\.json|svg|png|pixels\.txt)$/;
+const isUISource = file => file.endsWith('.ui.json') && costumeSource.test(file);
+const renderedPath = file => isUISource(file) ? file.slice(0, -8) + '.svg' : file;
+const alternateSource = file => isUISource(file) ? renderedPath(file) :
+    file.endsWith('.svg') && costumeSource.test(file) ? file.slice(0, -4) + '.ui.json' : null;
+const checkSources = files => {
+    const found = new Map();
+    for (const file of files) {
+        if (!costumeSource.test(file)) continue;
+        const key = file.replace(/\.(ui\.json|svg|png|pixels\.txt)$/, '').toLowerCase();
+        const other = found.get(key);
+        if (other && (isUISource(file) || isUISource(other)))
+            fail('E_UI_CONFLICT', file + ' and ' + other + ' target the same costume. Keep one source before syncing.', {file, other});
+        found.set(key, file);
+    }
+};
+
 /* ---- remote listing ---- */
 
 const listing = async request => {
@@ -163,12 +186,13 @@ const entityOf = file => {
 /**
  * The one file to pull per costume / sound: the text view when it is editable (pixel art, a score), the media
  * otherwise. A sound always has a score view; it holds a score only when the sound was made from one.
+ * A costume this folder already keeps as a picture stays one (kept: ids of its files).
  */
-const choose = async (files, request) => {
+const choose = async (files, request, kept = new Set()) => {
     const groups = new Map();
     const chosen = [];
     for (const file of files) {
-        if (SKIP_KINDS.has(file.kind) || file.path.endsWith('/') || file.writable === false && file.kind !== 'pixels') continue;
+        if (SKIP_KINDS.has(file.kind) || file.path.endsWith('/') || file.writable === false && !['pixels', 'font'].includes(file.kind)) continue;
         const entity = entityOf(file);
         if (!entity) { chosen.push(file); continue; }
         if (!groups.has(entity)) groups.set(entity, []);
@@ -177,7 +201,11 @@ const choose = async (files, request) => {
     for (const views of groups.values()) {
         const pixels = views.find(view => view.kind === 'pixels' && view.writable !== false);
         const score = views.find(view => view.kind === 'score');
-        if (pixels) { chosen.push(pixels); continue; }
+        if (pixels && !views.some(view => view !== pixels && kept.has(view.id))) {
+            // only reading tells whether it fits in text (colours, layers)
+            const read = await request('read_file', {ref: pixels.id, full: true});
+            if (read.writable !== false) { chosen.push({...pixels, content: read}); continue; }
+        }
         if (score) {
             const read = await request('read_file', {ref: score.id, full: true});
             let hasScore = false;
@@ -197,21 +225,32 @@ export const pull = async (request, dir, {force = false, project = null, editor 
     const previous = readManifest(root);
     if (!previous && fs.existsSync(root) && fs.readdirSync(root).filter(name => !name.startsWith('.')).length && !force)
         fail('E_SYNC_DIR', `${root} is not empty and was not made by gandi pull; pull into a new or empty directory, or pass --force`);
-    const files = await choose(await listing(request), request);
+    const files = await choose(await listing(request), request, new Set(Object.values(previous?.files ?? {}).map(entry => entry.id)));
+    if (fs.existsSync(root)) checkSources(walk(root));
     const local = shortPaths(files.map(file => file.path));
     const manifest = {version: 1, project, editor, pulledAt: new Date().toISOString(), files: {}};
     const written = [], kept = [], removed = [];
     const seen = new Set();
     for (const file of files) {
-        const relative = localOf(local.get(file.path));
+        const original = localOf(local.get(file.path));
+        const ui = alternateSource(original);
+        // Preserve SVG for first pulls. Once a user converts a file, keep their
+        // chosen source format across editor edits and ordinary pulls.
+        const useUI = ui && isUISource(ui) && (fs.existsSync(path.join(root, ui)) ||
+            (previous?.files[ui] && !fs.existsSync(path.join(root, original))));
+        const relative = useUI ? ui : original;
         seen.add(relative);
         const read = file.content ?? await request('read_file', {ref: file.id, full: true});
         const bytes = bytesOf(read);
         const remoteHash = sha256(bytes);
         const target = path.join(root, relative);
-        const before = previous?.files[relative];
+        const before = previous?.files[relative] ?? (ui && previous?.files[useUI ? original : ui]);
         if (fs.existsSync(target) && !force) {
             const localHash = sha256(fs.readFileSync(target));
+            if (useUI && previous?.files[relative] && before.sha256 === remoteHash && before.local === localHash) {
+                manifest.files[relative] = {...before, rev: read.rev ?? file.rev, id: file.id, path: read.path ?? file.path};
+                continue;
+            }
             // changed here since the last sync, or written here and never synced (a push that stopped half-way): keep it,
             // push compares it with the editor's version
             if (before ? localHash !== before.local : localHash !== remoteHash) {
@@ -222,9 +261,10 @@ export const pull = async (request, dir, {force = false, project = null, editor 
             }
         }
         fs.mkdirSync(path.dirname(target), {recursive: true});
-        fs.writeFileSync(target, bytes);
+        const localBytes = useUI ? Buffer.from(JSON.stringify(importUI(read.content, relative), null, 2) + '\n') : bytes;
+        fs.writeFileSync(target, localBytes);
         manifest.files[relative] = {id: file.id, path: read.path ?? file.path, kind: file.kind, rev: read.rev ?? file.rev,
-            sha256: remoteHash, local: remoteHash};
+            sha256: remoteHash, local: useUI ? sha256(localBytes) : remoteHash};
         written.push(relative);
     }
     for (const [relative, entry] of Object.entries(previous?.files ?? {})) {
@@ -240,10 +280,12 @@ export const pull = async (request, dir, {force = false, project = null, editor 
 };
 
 export const LAYOUT = {
+    '输入.json': 'project input v2 actions, groups, binds and touch controls',
+    '字体/': 'UI fonts: add a new .woff2, .woff, .ttf or .otf file. Installed fonts are read-only.',
     '<scene>/<sprite>/sprite.json': 'name, position, size, direction, visible, rotationStyle; a new directory with a sprite.json creates a sprite',
     '<scene>/<sprite>/*.js': 'block pages (DSL, gandi guide syntax); a new .js file adds a page',
     '<scene>/<sprite>/variables.json': 'this sprite\'s variables and lists (the stage\'s are global)',
-    '<scene>/<sprite>/造型/': 'costumes: *.svg, *.png, *.pixels.txt (pixel art as text); order.json is their order',
+    '<scene>/<sprite>/造型/': 'costumes: *.ui.json (editable UI), *.svg (including gandi-ui metadata), *.png, *.pixels.txt (pixel art as text), *.solid.json (3D shapes textured with the other costumes, gandi guide solid); *.pixel.mjs draws PNGs with code (gandi guide pixel) and stays local; order.json is their order',
     '<scene>/<sprite>/声音/': 'sounds: *.wav, *.mp3, or *.score.json (a score rendered to audio, gandi guide score)',
     '<scene>/<sprite>/装配/<object>/*.json': 'physics, collision, lights, particles, material (gandi guide physics|lighting|particles); @角色 is the sprite itself',
     '<scene>/<sprite>/装配/<object>/造型/<costume>/*.json': 'a layer for one costume only (the folder is the full costume name, URL-encoded)',
@@ -256,13 +298,14 @@ export const LAYOUT = {
 
 const phaseOf = (ref, creating) => {
     if (creating && ref.endsWith('/sprite.json')) return 0;
-    if (/\/variables\.json$|\/scene\.json$/.test(ref)) return 1;
-    if (/\/造型\/|\/声音\//.test(ref)) return ref.endsWith('/order.json') ? 3 : 2;
+    if (/\/variables\.json$|\/scene\.json$/.test(ref) || ref === '/输入.json' || ref.startsWith('/字体/')) return 1;
+    // 立体造型的贴图是别的造型，排在它们后面
+    if (/\/造型\/|\/声音\//.test(ref)) return ref.endsWith('/order.json') ? 3 : ref.endsWith('.solid.json') && !ref.includes('/装配/') ? 2.5 : 2;
     if (ref.endsWith('.js') && !ref.startsWith('/代码/') && !ref.startsWith('/自动化/')) return 5;
     if (ref.endsWith('/sprite.json')) return 6;
     return 4;
 };
-const costumeFile = /\/造型\/([^/]+)\.(svg|png|pixels\.txt)$/;
+const costumeFile = /\/造型\/([^/]+)\.(svg|png|pixels\.txt|solid\.json)$/;
 /** Rig and scene sections exist in the editor only once their engine extension is installed. */
 const SECTION_EXTENSION = [[/\/装配\/.*\/(物理|碰撞体)\.json$|\/场景设置\/物理世界\.json$/, 'gandiPhysics'],
     [/\/装配\/.*\/(光源|材质)\.json$|\/场景设置\/光照\.json$/, 'gandiLighting'],
@@ -288,10 +331,11 @@ const problemsOf = (error, localOfRef) => {
     return list;
 };
 
-export const push = async (request, dir, {force = false, dryRun = false, remove = false, project = null} = {}) => {
+export const push = async (request, dir, {force = false, dryRun = false, remove = false, project = null, transient = false} = {}) => {
     const root = path.resolve(dir);
     if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) fail('E_SYNC_DIR', `${root} is not a directory; gandi pull DIR first`);
-    const manifest = readManifest(root) ?? {version: 1, project, files: {}};
+    // A fresh local build has no shared history with the project that produced this folder.
+    const manifest = (transient ? null : readManifest(root)) ?? {version: 1, project, files: {}};
     // The folder remembers which project it was pulled from (its identity survives reloads and restore points)
     if (manifest.project && project && manifest.project !== project && !force)
         return {dir: root, pushed: false, error: {code: 'E_SYNC_PROJECT', message: 'This folder was pulled from a different project than the ' +
@@ -305,7 +349,20 @@ export const push = async (request, dir, {force = false, dryRun = false, remove 
         const hits = remote.filter(file => sameRef(ref, file.path));
         return hits.length === 1 ? hits[0] : null;
     })();
-    const localFiles = walk(root).filter(relative => relative.includes('/')); // root-level files are not project files
+    const everything = walk(root).filter(relative => relative.includes('/') || relative === '输入.json');
+    const localFiles = everything.filter(relative => !/\.pixel\.mjs$/i.test(relative)); // drawing scripts stay here
+    checkSources(localFiles);
+    // Converting an existing costume changes its local path, never its identity.
+    // Transfer the CAS base before planning removals, even for push --remove.
+    let cacheChanged = false;
+    for (const relative of localFiles) {
+        const alt = alternateSource(relative);
+        if (alt && !manifest.files[relative] && manifest.files[alt]) {
+            manifest.files[relative] = {...manifest.files[alt], local: null};
+            delete manifest.files[alt];
+            cacheChanged = true;
+        }
+    }
     // local sprite folder -> the directory the editor made for it, when they differ (a "group//name" sprite lives in a
     // directory named after both): learnt from sprite.json entries, and from sprites this push creates
     const movedDirs = new Map();
@@ -316,31 +373,61 @@ export const push = async (request, dir, {force = false, dryRun = false, remove 
     }
     const mapRef = ref => { for (const [from, to] of movedDirs) if (ref.startsWith(from)) return to + ref.slice(from.length); return ref; };
     const changes = [];
-    const conflicts = [], unchanged = [], notes = [];
+    const conflicts = [], unchanged = [], notes = staleDrawings(root, everything);
     const pending = new Map(); // relative -> {localHash}
+    const rendered = new Map(); // local UI -> exact SVG sent (the editor normalizes metadata on save)
+    const claims = new Map();
     const newSprites = new Map(); // sprite directory ref -> change
     for (const relative of localFiles) {
         const bytes = fs.readFileSync(path.join(root, relative));
         const localHash = sha256(bytes);
         const entry = manifest.files[relative];
-        const ref = mapRef(refOfLocal(relative));
+        const ui = isUISource(relative);
+        const ref = mapRef(refOfLocal(renderedPath(relative)));
         const existing = (entry && byId.get(entry.id)) ?? findRemote(ref);
+        if (existing && (ui || alternateSource(relative))) {
+            const other = claims.get(existing.id);
+            if (other && (ui || isUISource(other)))
+                fail('E_UI_CONFLICT', relative + ' and ' + other + ' resolve to the same costume.', {file: relative, other});
+            claims.set(existing.id, relative);
+        }
+        if (ui && !existing && remote.some(file => sameRef(ref, file.path)))
+            fail('E_UI_CONFLICT', relative + ' matches several costumes. Use the full name with its ~id.', {file: relative});
+        if (ui && ((existing && !existing.path.endsWith('.svg')) || (!existing &&
+            remote.some(file => /\.(png|pixels\.txt)$/.test(file.path) &&
+                sameRef(ref, file.path.replace(/\.(png|pixels\.txt)$/, '.svg')))))) {
+            fail('E_UI_CONFLICT', relative + ' matches a non-vector costume. Choose a different name.', {file: relative});
+        }
         if (entry && entry.local === localHash) { unchanged.push(relative); continue; }
         const binary = isBinaryPath(relative);
-        const content = binary ? bytes.toString('base64') : bytes.toString('utf8');
+        const content = ui ? compileUI(bytes.toString('utf8'), relative) : bytes.toString(binary ? 'base64' : 'utf8');
+        if (ui) {
+            const hash = sha256(content);
+            rendered.set(relative, {rendered: hash});
+            if (entry && existing && entry.id === existing.id && (entry.rendered ?? entry.sha256) === hash) {
+                // Reformatting JSON must not overwrite the editor's changes or
+                // cause unrelated future pulls to treat the source as dirty.
+                manifest.files[relative] = {...entry, local: localHash, rendered: hash};
+                cacheChanged = true;
+                unchanged.push(relative);
+                continue;
+            }
+        }
         if (existing) {
             if (existing.writable === false) { notes.push(`${relative}: read-only in the editor, not pushed`); continue; }
             let baseRev = existing.rev, baseSha256 = entry?.sha256 ?? null, meaning = null;
-            const structured = ['sprite', 'rig', 'variables', 'scene'].includes(existing.kind);
+            const structured = STRUCTURED.includes(existing.kind);
             if (!entry || entry.rev !== existing.rev || structured) {
                 // the revision moved since this folder last saw the file: did its content change, or only what it depends on?
                 const read = await request('read_file', {ref: existing.id, full: true});
                 const remoteHash = sha256(bytesOf(read));
                 const mine = binary ? null : meaningOf(existing.kind, content, read.folder);
                 meaning = binary ? null : meaningOf(existing.kind, read.content, read.folder);
-                if (remoteHash === localHash || (mine !== null && mine === meaning)) {
+                if (remoteHash === (rendered.get(relative)?.rendered ?? localHash) || (mine !== null && mine === meaning)) {
                     // same bytes, or the same meaning spelled differently (the editor adds $fields, ids, derived counts)
-                    manifest.files[relative] = {id: existing.id, path: existing.path, kind: existing.kind, rev: read.rev, sha256: remoteHash, local: localHash};
+                    manifest.files[relative] = {id: existing.id, path: existing.path, kind: existing.kind, rev: read.rev,
+                        sha256: remoteHash, local: localHash, ...rendered.get(relative)};
+                    if (ui) cacheChanged = true;
                     unchanged.push(relative);
                     continue;
                 }
@@ -348,7 +435,12 @@ export const push = async (request, dir, {force = false, dryRun = false, remove 
                     conflicts.push({file: relative, reason: 'changed in the editor since the last pull/push', fix: 'gandi pull to see it (your local edit is kept), or gandi push --force to overwrite'});
                     continue;
                 }
-                if (!entry) notes.push(`${relative}: replaces the editor's version (it was not pulled into this folder)`);
+                if (ui && !entry && !transient && !force) {
+                    conflicts.push({file: relative, reason: 'an SVG costume with this name already exists in the editor',
+                        fix: 'pull the project first, or push --force to replace the existing costume'});
+                    continue;
+                }
+                if (!entry && !transient) notes.push(`${relative}: replaces the editor's version (it was not pulled into this folder)`);
                 baseRev = read.rev;
                 baseSha256 = remoteHash;
             }
@@ -388,23 +480,26 @@ export const push = async (request, dir, {force = false, dryRun = false, remove 
         if (orderFile) try { order = JSON.parse(fs.readFileSync(path.join(root, orderFile), 'utf8')).map(item => item.name ?? item); } catch { /* ignore */ }
         const nameOf = item => decodeURIComponent(costumeFile.exec(item.change.ref)[1]);
         costumes.sort((a, b) => ((order.indexOf(nameOf(a)) + 1 || 1e9) - (order.indexOf(nameOf(b)) + 1 || 1e9)) ||
-            nameOf(a).localeCompare(nameOf(b)));
+            nameOf(a).localeCompare(nameOf(b), undefined, {numeric: true}));
         if (costumes.length) {
             const {id: _id, costumeCount: _count, currentCostume: _current, ...rest} = spec ?? {};
             change.content = JSON.stringify({...rest, costumes: costumes.map(item => {
                 const kind = costumeFile.exec(item.change.ref)[2];
-                return {name: nameOf(item), [kind === 'pixels.txt' ? 'pixels' : kind]: item.change.content};
+                return {name: nameOf(item), [kind.split('.')[0]]: item.change.content};
             })});
             for (const item of costumes) inlined.add(item);
         }
         if (orderFile) inlined.add(changes.find(item => item.relative === orderFile));
     }
-    const ordered = changes.filter(item => !inlined.has(item)).sort((a, b) => a.phase - b.phase);
+    const ordered = changes.filter(item => !inlined.has(item));
+    orderProcedurePages(ordered);
+    ordered.sort((a, b) => a.phase - b.phase || (a.pageLayer ?? 0) - (b.pageLayer ?? 0) ||
+        (a.phase === 2 || a.phase === 2.5 ? a.relative.localeCompare(b.relative, undefined, {numeric: true}) : 0)); // walk2 before walk10
     if (remove) {
         for (const [relative, entry] of Object.entries(manifest.files)) {
             if (localFiles.includes(relative)) continue;
             const existing = byId.get(entry.id);
-            if (existing) ordered.push({relative, phase: 9, change: {ref: existing.id, baseRev: existing.rev, delete: true}});
+            if (existing && existing.kind !== 'font') ordered.push({relative, phase: 9, change: {ref: existing.id, baseRev: existing.rev, delete: true}});
         }
     }
     const pathToLocal = new Map([...Object.entries(manifest.files).map(([relative, entry]) => [entry.path, relative]),
@@ -418,7 +513,10 @@ export const push = async (request, dir, {force = false, dryRun = false, remove 
     if (conflicts.length && !force) {
         return {...summary, pushed: false, error: {code: 'E_CONFLICT', message: `${conflicts.length} file(s) were changed in the editor; nothing was pushed`}};
     }
-    if (!ordered.length) return {...summary, pushed: !dryRun, ...(dryRun ? {dryRun: true} : {}), note: 'nothing to push'};
+    if (!ordered.length) {
+        if (cacheChanged && !dryRun && !transient) writeManifest(root, manifest);
+        return {...summary, pushed: !dryRun, ...(dryRun ? {dryRun: true} : {}), note: 'nothing to push'};
+    }
     // batches: bounded bytes and count, never splitting a phase boundary for sprite creation (children need their sprite)
     const batches = [];
     let current = [], bytes = 0, phase = -1;
@@ -426,7 +524,11 @@ export const push = async (request, dir, {force = false, dryRun = false, remove 
         const size = (item.change.content?.length ?? 0) + 200;
         // new sprites first on their own (their children need them); sprite.json updates last on their own: every page,
         // costume and variable written before changes the sprite's revision, which is re-read before that batch
-        const boundary = (phase === 0 && item.phase !== 0) || (item.phase === 6 && phase !== 6);
+        // Page validation resolves identifiers against the committed project.
+        // Finish declarations and action menus before validating dependent DSL.
+        const boundary = (phase === 0 && item.phase !== 0) || (phase === 1 && item.phase > 1) ||
+            (phase === 5 && item.phase === 5 && current.at(-1).pageLayer !== item.pageLayer) ||
+            (item.phase === 6 && phase !== 6) || (item.phase === 2.5 && phase !== 2.5);
         if (current.length && (bytes + size > BATCH_BYTES || current.length >= BATCH_FILES || boundary)) {
             batches.push(current); current = []; bytes = 0;
         }
@@ -495,7 +597,7 @@ export const push = async (request, dir, {force = false, dryRun = false, remove 
         let result;
         try { result = await request('write_files', {changes: batch.map(item => item.change), ...(dryRun ? {dryRun: true} : {})}); }
         catch (error) {
-            if (!dryRun) writeManifest(root, manifest); // what earlier batches wrote stays recorded
+            if (!dryRun && !transient) writeManifest(root, manifest); // what earlier batches wrote stays recorded
             return {...summary, pushed: false, ...(index ? {partial: `batches 1-${index} of ${batches.length} were written`} : {}),
                 error: {code: error?.code ?? 'E_INTERNAL', message: error?.message ?? String(error)},
                 problems: problemsOf(error, localOfRef)};
@@ -515,7 +617,7 @@ export const push = async (request, dir, {force = false, dryRun = false, remove 
             if (dryRun) continue;
             if (item.change.delete) { delete manifest.files[item.relative]; continue; }
             manifest.files[item.relative] = {id: done?.ref ?? item.change.ref, path: done?.path ?? item.change.ref, kind: done?.kind,
-                rev: done?.rev ?? null, sha256: done?.sha256 ?? null, local: pending.get(item.relative)};
+                rev: done?.rev ?? null, sha256: done?.sha256 ?? null, local: pending.get(item.relative), ...rendered.get(item.relative)};
         }
     }
     if (dryRun) for (const item of inlined) if (item) summary.created.push(item.relative);
@@ -529,11 +631,11 @@ export const push = async (request, dir, {force = false, dryRun = false, remove 
                 if (!hit) continue;
                 const read = await request('read_file', {ref: hit.id, full: true});
                 manifest.files[item.relative] = {id: hit.id, path: hit.path, kind: hit.kind, rev: read.rev, sha256: sha256(bytesOf(read)),
-                    local: pending.get(item.relative)};
+                    local: pending.get(item.relative), ...rendered.get(item.relative)};
                 summary.created.push(item.relative);
             }
         }
-        writeManifest(root, manifest);
+        if (!transient) writeManifest(root, manifest);
     }
     return {...summary, pushed: !dryRun, ...(dryRun ? {dryRun: true} : {}), ...(warnings.length ? {warnings} : {}),
         ...(extensions.length ? {installedExtensions: [...new Set(extensions)]} : {}),

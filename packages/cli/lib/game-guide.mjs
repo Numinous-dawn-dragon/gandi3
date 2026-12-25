@@ -10,24 +10,37 @@ export const gameGuide = `Build a whole game from nothing. The project is a fold
                            and approves. up says so and waits. Run it again any time; it is a no-op when connected.
   gandi settings --set stageWidth=640 stageHeight=360 framerate=60 maxClones=unlimited
   gandi install gandiPhysics; gandi install gandiLighting; gandi install gandiParticles; gandi install gandiTilemap
-  gandi install GandiKamera  (camera for a world wider than the screen)
+  gandi install gandiCamera  (camera for a world wider than the screen)
   gandi pull game          writes game/主场景/<sprite>/..., game/代码/... and game/.gandi/sync.json (leave that one alone)
   After installing extensions pull again: their rig files (装配/...) appear for every sprite.
 
 2. WHAT THE FOLDER IS (create a file to create the thing; push sends it)
   game/主场景/stage/                 the stage: main.js (global variables, flow), 造型/ backdrops, 场景设置/ scene-wide settings
+  game/字体/Name.woff2               UI font (ttf, otf, woff, woff2). Use licensed files only. A UI layer's font is
+    GandiUI_ followed by the file's lowercase MD5 asset id. Installed font files are read-only.
+  game/输入.json                     project input actions, groups, binds and touch controls. Keep action ids stable.
   game/主场景/Hero/sprite.json       {"name":"Hero","x":-200,"y":0,"rotationStyle":"left-right"}  a new folder + this file = a new sprite
   game/主场景/Hero/main.js           the sprite's blocks as DSL (gandi guide syntax). More pages: any other .js file
   game/主场景/Hero/造型/stand.pixels.txt   a costume as pixel art; also *.svg, *.png (造型/order.json lists them, read-only)
+  game/主场景/Hero/造型/hud.svg  editable game UI. Install gandiUI and keep the layer ids stable:
+    <svg xmlns="http://www.w3.org/2000/svg" width="96" height="32">
+      <metadata id="gandi-ui">{"manual":true,"names":{"a":"buy"},"layers":{"a":{"kind":"button","text":"Buy"}}}</metadata>
+      <rect data-p2-id="a" width="96" height="32" fill="#315274"/>
+    </svg>
+  Each key is a data-p2-id. Group with <g data-p2-id="..."> for shared transforms. Use manual:false for a visible
+  sprite costume or manual:true and gandiUI.mountCostume for a named instance. Escape XML characters in JSON.
+  For states, animation and drag/drop see gandi guide ui-motion. Pull returns the bindings inside metadata. To convert back to plain SVG explicitly set the metadata content to null.
   game/主场景/Hero/声音/jump.wav      a sound: *.wav, *.mp3, or *.score.json (gandi guide score)
   game/主场景/Hero/装配/@角色/物理.json  physics of the sprite; 碰撞体.json collision boxes; 光源.json lights; 材质.json how it takes
                                       and casts light; 粒子.json emitters. Each file read back shows $fields: every key explained
   game/主场景/Map/瓦片地图.json       a tile map (gandi guide tilemap)
-  game/代码/lava.glsl                 code files; .glsl ones feed the shader blocks
+  game/代码/lava.glsl                 code files; .glsl ones feed the shader blocks (gandi guide shaders)
   Deleting: delete the local file AND push with --delete (gandi rm deletes in the editor only; the folder would bring it back).
   Group sprites with "group//name" in sprite.json (UI//Score); keep one job per sprite (gandi guide organization).
 
-3. ART AS TEXT
+3. ART
+  Characters, effects, tiles and animations: draw them with code, layers and clips included (gandi guide pixel).
+  Vector art: write the whole .svg file (gandi guide svg). Tiny pictures can be typed as text:
   stand.pixels.txt:
     # 12×16 pixels; scale 2; rotation center 6,16
     palette:
@@ -40,7 +53,6 @@ export const gameGuide = `Build a whole game from nothing. The project is a fold
     (one row per line, every row the same width; up to 60 colours; scale 2 = each pixel is 2 stage units;
      rotation center in pixels from the top-left: 6,16 is bottom middle, right for a character standing on the ground)
   A walk cycle is several costumes (run1, run2, run3); switch with looks.switchcostumeto("run" + n).
-  Generate big art (tile sheets, backgrounds) with a small script that writes these files, instead of typing them.
 
 4. TERRAIN: A TILE MAP
   Tile sheet = a costume of the map sprite (tiles.pixels.txt, tiles 16×16 at scale 2 = 32 units). 瓦片地图.json:
@@ -85,15 +97,14 @@ export const gameGuide = `Build a whole game from nothing. The project is a fold
   Soft bodies (gandiPhysics.enableSoft) are not rigid bodies: isTouching("Jelly") and charValue("groundObject") do not see
   them. Detect standing on one by position (sensing.of("x position", "Jelly")) or make the jelly rigid and wobble its costume.
 
-6. CAMERA AND HUD (GandiKamera)
-  Follow by script every frame, smoothed (reliable in the editor and in gandi run):
-    camX += (motion.xposition() - camX) * 0.1;  camY += (motion.yposition() + 20 - camY) * 0.12;
-    GandiKamera.setBoth(camX, camY);
-  Keep it inside the level: GandiKamera.setBoundaries(top, bottom, left, right) once at the green flag (check: gandi blocks setBoundaries).
-  HUD, title, sky: GandiKamera.setFixedOneSprite("__myself__", "unfollow") so they stay on screen. The stage backdrop moves
-  with the camera: a sky that must stay put is a sprite at the back with "unfollow". Messages for the player go in a fixed
-  HUD sprite too: a speech bubble (looks.say) far from the camera is off screen and not in gandi view.
-  The mouse is in screen coordinates; in the world it is GandiKamera.getMouseXInMap() / getMouseYInMap().
+6. CAMERA AND HUD (gandiCamera; more in gandi guide camera-hud)
+  Once at the green flag on the player, not per frame:
+    gandiCamera.follow("_myself_", {damp: 0.3, offsetY: 20});
+    gandiCamera.limit("_map_");   keeps it inside the tile map; a sprite name works too
+  HUD and title: gandiCamera.stick("screen") so they stay on screen. The stage backdrop is already fixed. Messages for the
+  player go in a fixed HUD sprite too: a speech bubble (looks.say) far from the camera is off screen and not in gandi view.
+  Far background: gandiCamera.stick("custom", {moveX: 30, moveY: 10, loopX: 1}).
+  The mouse is in screen coordinates; in the world it is gandiCamera.mouse("x") / gandiCamera.mouse("y").
 
 7. LIGHT
   Stage 场景设置/光照.json {"on":true,"ambientColor":"#5a6cae","ambientIntensity":55,"bloom":55,"vignette":22,

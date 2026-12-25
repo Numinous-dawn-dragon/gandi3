@@ -1,0 +1,152 @@
+{
+  "clips": [
+    {
+      "name": "站",
+      "fps": 8,
+      "loop": "loop",
+      "frames": {
+        "": [
+          {
+            "costume": "站1",
+            "d": 1
+          },
+          {
+            "costume": "站2",
+            "d": 1
+          },
+          {
+            "costume": "站3",
+            "d": 1
+          },
+          {
+            "costume": "站4",
+            "d": 1
+          },
+          {
+            "costume": "站5",
+            "d": 1
+          },
+          {
+            "costume": "站6",
+            "d": 1
+          },
+          {
+            "costume": "站7",
+            "d": 1
+          },
+          {
+            "costume": "站8",
+            "d": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "跑",
+      "fps": 16,
+      "loop": "loop",
+      "frames": {
+        "": [
+          {
+            "costume": "跑1",
+            "d": 1
+          },
+          {
+            "costume": "跑2",
+            "d": 1
+          },
+          {
+            "costume": "跑3",
+            "d": 1
+          },
+          {
+            "costume": "跑4",
+            "d": 1
+          },
+          {
+            "costume": "跑5",
+            "d": 1
+          },
+          {
+            "costume": "跑6",
+            "d": 1
+          },
+          {
+            "costume": "跑7",
+            "d": 1
+          },
+          {
+            "costume": "跑8",
+            "d": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "跳",
+      "fps": 14,
+      "loop": "hold",
+      "frames": {
+        "": [
+          {
+            "costume": "跳1",
+            "d": 1
+          },
+          {
+            "costume": "跳2",
+            "d": 1
+          },
+          {
+            "costume": "跳3",
+            "d": 1
+          },
+          {
+            "costume": "跳4",
+            "d": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "打滚",
+      "fps": 14,
+      "loop": "loop",
+      "frames": {
+        "": [
+          {
+            "costume": "打滚1",
+            "d": 1
+          },
+          {
+            "costume": "打滚2",
+            "d": 1
+          },
+          {
+            "costume": "打滚3",
+            "d": 1
+          },
+          {
+            "costume": "打滚4",
+            "d": 1
+          },
+          {
+            "costume": "打滚5",
+            "d": 1
+          },
+          {
+            "costume": "打滚6",
+            "d": 1
+          },
+          {
+            "costume": "打滚7",
+            "d": 1
+          },
+          {
+            "costume": "打滚8",
+            "d": 1
+          }
+        ]
+      }
+    }
+  ]
+}

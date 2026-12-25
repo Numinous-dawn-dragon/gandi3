@@ -33,7 +33,7 @@ test('packed tarball installs cleanly offline and performs first connect/read/ch
     fs.mkdirSync(consumer); fs.mkdirSync(home);
     let connect; let editor;
     const npm = args => {
-        const result = spawnSync(process.execPath, [npmCli, ...args, '--cache', path.join(temporary, 'cache')],
+        const result = spawnSync(process.execPath, [npmCli, ...args, '--no-update-notifier', '--cache', path.join(temporary, 'cache')],
             {cwd: root, stdio: 'inherit', timeout: 30000});
         assert.equal(result.status, 0, `npm ${args.join(' ')}: ${result.error?.message ?? ''}`);
     };
@@ -67,7 +67,8 @@ test('packed tarball installs cleanly offline and performs first connect/read/ch
         const contract = await import(new URL(`file:///${path.join(installed, 'lib/tool-contract.mjs').replaceAll('\\', '/')}`));
         assert.ok(contract.toolContract.run.inputSchema.properties.frames);
         const installedGuides = await import(new URL(`file:///${path.join(installed, 'lib/guides.mjs').replaceAll('\\', '/')}`));
-        for (const topic of ['development', 'recommended-extensions', 'organization', 'layout', 'project-settings']) {
+        for (const topic of ['development', 'recommended-extensions', 'organization', 'layout', 'project-settings',
+            'ui-motion', 'shaders']) {
             assert.ok(installedGuides.guides[topic]);
             assert.ok(contract.toolContract.get_guide.inputSchema.properties.topic.enum.includes(topic));
         }

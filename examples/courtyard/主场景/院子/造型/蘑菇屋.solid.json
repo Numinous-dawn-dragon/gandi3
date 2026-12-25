@@ -1,0 +1,116 @@
+{
+  "parts": [
+    {
+      "name": "菌柄",
+      "kind": "cylinder",
+      "size": [
+        62,
+        62,
+        52
+      ],
+      "taper": 0.86,
+      "colour": "#f3e3c3",
+      "faces": {
+        "side": {
+          "layers": [
+            {
+              "costume": "门",
+              "x": 0,
+              "y": 8,
+              "sx": 0.36
+            },
+            {
+              "costume": "窗",
+              "x": 46,
+              "y": -3,
+              "sx": 0.34,
+              "glow": "self",
+              "glowAt": "dark"
+            },
+            {
+              "costume": "窗",
+              "x": -46,
+              "y": -3,
+              "sx": 0.34,
+              "glow": "self",
+              "glowAt": "dark"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "菌盖",
+      "kind": "sphere",
+      "at": [
+        0,
+        0,
+        12
+      ],
+      "size": [
+        112,
+        112,
+        84
+      ],
+      "faces": {
+        "all": {
+          "layers": [
+            {
+              "costume": "斑点",
+              "sx": 1.31,
+              "sy": 1.2,
+              "repeat": true,
+              "base": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "盖底",
+      "kind": "box",
+      "cut": "菌盖",
+      "at": [
+        0,
+        0,
+        8
+      ],
+      "size": [
+        130,
+        130,
+        38
+      ],
+      "colour": "#f7dcb4"
+    },
+    {
+      "name": "烟囱",
+      "kind": "cylinder",
+      "at": [
+        26,
+        10,
+        78
+      ],
+      "size": [
+        12,
+        12,
+        24
+      ],
+      "colour": "#8a4f2d"
+    },
+    {
+      "name": "烟囱帽",
+      "kind": "cone",
+      "at": [
+        26,
+        10,
+        104
+      ],
+      "size": [
+        20,
+        20,
+        10
+      ],
+      "colour": "#5b321c"
+    }
+  ]
+}

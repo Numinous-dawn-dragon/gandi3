@@ -20,6 +20,10 @@ export const invoke = (binPath, env, arguments_, input) => new Promise((resolve,
     child.once('close', code => {
         clearTimeout(timer);
         const out = Buffer.concat(stdout).toString(); const err = Buffer.concat(stderr).toString();
+        if (code === 0 && arguments_[0] === 'blocks' && arguments_.includes('--dsl')) {
+            resolve({code, stdout: out, stderr: err, result: out});
+            return;
+        }
         try { resolve({code, stdout: out, stderr: err, result: JSON.parse(code === 0 ? out : err)}); }
         catch (value) { reject(new Error(`${value.message}: ${err || out}`)); }
     });
@@ -60,6 +64,8 @@ test('CLI strict flags, runtime discovery, UTF-8 stdin and consistent project bi
             if (item.type !== 'request') return;
             incoming.push(item);
             const result = item.method === 'get_overview' ? {total: 1, project: 'test'} :
+                item.method === 'get_blocks_help' ? [{opcode:'gandiAnimation_resume', text:{en:'play again'},
+                    variant:{label:'继续', text:'继续 动画'}, example:'gandiAnimation.resume();'}] :
                 item.method === 'get_guide' ? `authoritative ${item.args.topic}: async function main({vfs, tools, net, input, log}) expectedRev` :
                     item.method === 'list_files' ? (item.args.kind === 'sprite' && !item.args.includeRig ?
                         {files: [{id: 'sprite', path: '/hero/sprite.json', kind: 'sprite', rev: 'one'}], hidden: {rig: 7}, hint: 'hidden'} :
@@ -72,6 +78,9 @@ test('CLI strict flags, runtime discovery, UTF-8 stdin and consistent project bi
         assert.equal((await run('call', 'run')).result.error.code, 'E_NOT_BOUND');
         assert.equal((await run('addon', 'reload', 'demo')).result.error.code, 'E_NOT_BOUND');
         assert.equal((await run('bind')).result.bound, true);
+        assert.equal((await run('blocks', '继续', '--dsl')).stdout.trim(), 'gandiAnimation.resume();    // 继续 动画');
+        assert.equal(incoming.at(-1).args.query, '继续');
+        assert.equal((await run('blocks', '继续')).result[0].opcode, 'gandiAnimation_resume');
         assert.deepEqual((await run('addon', 'inspect', 'demo')).result, {action:'inspect', id:'demo'});
         assert.equal(incoming.at(-1).method, 'dev_addon');
         assert.equal((await run('addon', 'trust', 'demo')).result.error.code, 'E_ARGS');

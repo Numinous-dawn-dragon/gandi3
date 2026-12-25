@@ -1,4 +1,5 @@
 import {createHash, randomBytes} from 'node:crypto';
+import {ARCHIVE_BYTES} from './transfer.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 const fail=message=>{throw Object.assign(new Error(message),{code:'E_EXPORT_OUTPUT'});};
@@ -6,11 +7,11 @@ const fail=message=>{throw Object.assign(new Error(message),{code:'E_EXPORT_OUTP
 export const decodeProjectOutput=(result,destination)=>{
  if(path.extname(destination).toLowerCase()!=='.sb3')fail('Output path must end in .sb3');
  if(result?.mime!=='application/x.scratch.sb3'||result.encoding!=='base64'||typeof result.content!=='string')fail('Export response lacks native SB3 base64');
- if(result.content.length>11_184_812||result.content.length%4!==0||/[^A-Za-z0-9+/=]/.test(result.content))fail('Invalid or oversized export encoding');
+ if(result.content.length>Math.ceil(ARCHIVE_BYTES/3)*4||result.content.length%4!==0||/[^A-Za-z0-9+/=]/.test(result.content))fail('Invalid or oversized export encoding');
  const padding=result.content.indexOf('=');
  if(padding!==-1 && (padding<result.content.length-2 || !/^={1,2}$/.test(result.content.slice(padding))))fail('Invalid export padding');
  const bytes=Buffer.from(result.content,'base64');
- if(!bytes.length||bytes.length>8*1024*1024||bytes.length!==result.bytes||bytes.toString('base64')!==result.content)fail('Export length/encoding mismatch');
+ if(!bytes.length||bytes.length>ARCHIVE_BYTES||bytes.length!==result.bytes||bytes.toString('base64')!==result.content)fail('Export length/encoding mismatch');
  if(!bytes.subarray(0,4).equals(Buffer.from([0x50,0x4b,0x03,0x04])))fail('Export is not a ZIP-based SB3');
  if(!/^[a-f0-9]{64}$/.test(result.sha256??'')||createHash('sha256').update(bytes).digest('hex')!==result.sha256)fail('Export SHA256 mismatch');
  return bytes;

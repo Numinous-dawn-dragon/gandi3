@@ -185,6 +185,69 @@ test('one push that declares variables and writes several pages does not conflic
     } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 });
 
+test('project input and variables are committed before action hats and custom UI pages', async () => {
+    const project = fakeProject();
+    const dir = temp();
+    const batches = [];
+    const request = (method, args) => {
+        if (method === 'write_files') batches.push(args.changes.map(change => change.ref));
+        return project.request(method, args);
+    };
+    project.files.set('input:project', {id: 'input:project', path: '/输入.json', kind: 'rig',
+        writable: true, content: '{"v":2,"actions":[]}'});
+    try {
+        await pull(request, dir);
+        fs.writeFileSync(path.join(dir, '输入.json'), '{"v":2,"actions":[{"id":"fish"}]}');
+        fs.writeFileSync(path.join(dir, 'notes.txt'), 'local only');
+        fs.writeFileSync(path.join(dir, '主场景/Hero/variables.json'), '{"score":0}');
+        fs.writeFileSync(path.join(dir, '主场景/Hero/main.js'), 'gandiInput.whenAction("fish","press",()=>{ score++; });');
+        const result = await push(request, dir);
+        assert.equal(result.pushed, true, JSON.stringify(result));
+        assert.deepEqual(batches[0].sort(), ['input:project', 'variables:a']);
+        assert.deepEqual(batches[1], ['blocks:a']);
+        assert.equal(batches.length, 2);
+    } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});
+
+test('push commits cross-page procedures before callers, independent of page names', async () => {
+    const project = fakeProject();
+    const dir = temp();
+    const batches = [];
+    const request = (method, args) => {
+        if (method === 'write_files') batches.push(args.changes.map(change => change.ref));
+        return project.request(method, args);
+    };
+    try {
+        await pull(request, dir);
+        const hero = path.join(dir, '主场景/Hero');
+        fs.mkdirSync(path.join(hero, 'tools'));
+        fs.writeFileSync(path.join(hero, 'main.js'), 'when.flagclicked(() => { call["走"](); });');
+        fs.writeFileSync(path.join(hero, 'move.js'), 'define("走", () => { call["起点 %n"](7); });');
+        fs.writeFileSync(path.join(hero, 'tools/init.js'), 'define("起点 %n", (x) => { motion.setx(x); }); // call["走"]()');
+        const result = await push(request, dir);
+        assert.equal(result.pushed, true, JSON.stringify(result));
+        assert.equal(batches.length, 3);
+        assert.match(batches[0][0], /tools\/init\.js$/);
+        assert.deepEqual(batches.slice(1), [['blocks:b'], ['blocks:a']]);
+    } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});
+
+test('UI font bytes survive pull and removing the local copy cannot delete a project font', async () => {
+    const project = fakeProject();
+    const dir = temp();
+    const bytes = Buffer.from([119, 79, 70, 50, 0, 255, 192]);
+    project.files.set('font:Sea', {id: 'font:Sea', path: '/字体/Sea.woff2', kind: 'font', writable: false,
+        encoding: 'base64', content: bytes.toString('base64')});
+    try {
+        await pull(project.request, dir);
+        const font = path.join(dir, '字体/Sea.woff2');
+        assert.deepEqual(fs.readFileSync(font), bytes);
+        fs.unlinkSync(font);
+        await push(project.request, dir, {remove: true});
+        assert.equal(project.writes.length, 0);
+    } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});
+
 test('a rig file written as its value alone is unchanged when the editor holds the same value', async () => {
     const project = fakeProject();
     const dir = temp();

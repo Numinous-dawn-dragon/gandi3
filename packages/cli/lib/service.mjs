@@ -3,7 +3,7 @@ import path from 'node:path';
 import {request as httpRequest} from 'node:http';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {configDir, deviceHubEndpoint, readPairingCode, reclaimDeadStartupLock} from './config.mjs';
+import {configDir, deviceHubEndpoint, readPairingCode, reclaimDeadStartupLock, startupLockHolder} from './config.mjs';
 
 const START_TIMEOUT_MS = 10000;
 const STOP_TIMEOUT_MS = 5000;
@@ -183,7 +183,16 @@ export const stopService = async () => {
             await delay(Math.min(POLL_INTERVAL_MS, Math.max(0, deadline - Date.now())));
             continue;
         }
-        if (!next.running) return {stopped: true, running: false, alreadyStopped: false};
+        if (!next.running) {
+            // The listening socket can close before the hub's close callback releases its startup lock.
+            // Wait only for the hub that accepted this stop. Never remove another startup's lock.
+            const holder = startupLockHolder();
+            if (holder?.pid === status.pid && holder.alive) {
+                await delay(Math.min(POLL_INTERVAL_MS, Math.max(0, deadline - Date.now())));
+                continue;
+            }
+            return {stopped: true, running: false, alreadyStopped: false};
+        }
         if (next.pid !== status.pid)
             throw failure('E_SERVICE_CONFLICT', 'Another service became ready while stopping; it was not stopped');
         await delay(Math.min(POLL_INTERVAL_MS, Math.max(0, deadline - Date.now())));

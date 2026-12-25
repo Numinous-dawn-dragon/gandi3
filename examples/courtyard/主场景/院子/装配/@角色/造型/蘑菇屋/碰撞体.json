@@ -1,0 +1,9 @@
+[
+  {
+    "name": "占地",
+    "on": true,
+    "source": "circle",
+    "radius": 31,
+    "dy": 0
+  }
+]

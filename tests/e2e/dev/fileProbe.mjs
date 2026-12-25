@@ -7,15 +7,13 @@
  *   GANDI_URL        开发服务器，默认 http://localhost:5322
  *   COLLAB_URL       协作服务，默认 http://127.0.0.1:1264
  *   CHROME           浏览器可执行文件（不给就和 ../lib.mjs 一样按平台找）
- *   PROBE_TMP        放浏览器 profile 的目录，默认系统临时目录
+ *   PROBE_TMP        覆盖本探针的临时目录，默认沿用 GANDI_E2E_TMP
  *   SHOTS            截图目录，默认 tests/e2e/out/
  */
 import path from 'node:path';
 import fs from 'node:fs';
-import os from 'node:os';
 import {fileURLToPath} from 'node:url';
-import puppeteer from 'puppeteer-core';
-import {browserPath} from '../lib.mjs';
+import {launchBrowser} from '../lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -23,7 +21,6 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const URL0 = process.env.GANDI_URL || 'http://localhost:5322/';
 export const COLLAB = process.env.COLLAB_URL || 'http://127.0.0.1:1264';
 export const SHOTS = process.env.SHOTS || path.join(here, '..', 'out', 'collab');
-const TMP = process.env.PROBE_TMP || path.join(os.tmpdir(), 'gandi-e2e-collab');
 fs.mkdirSync(SHOTS, {recursive: true});
 
 let failed = 0;
@@ -45,19 +42,19 @@ export const until = async (page, fn, arg, ms = 8000) => {
     return false;
 };
 
-let n = 0;
 /** 起一个有头 Chrome 并打开编辑器，等引擎起来。 */
-export async function launch({name = 'main', width = 1500, height = 950, collab = false, url} = {}) {
-    const browser = await puppeteer.launch({
-        executablePath: browserPath(),
+export async function launch({width = 1500, height = 950, collab = false, url} = {}) {
+    return launchBrowser({
         headless: false,
-        userDataDir: path.join(TMP, `profile-${name}-${process.pid}-${n++}`),
         defaultViewport: {width, height},
         args: [`--window-size=${width + 20},${height + 120}`, '--disable-backgrounding-occluded-windows',
             '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
             '--disable-features=CalculateNativeWinOcclusion', '--no-first-run'],
         protocolTimeout: 300000
-    });
+    }, browser => preparePage(browser, collab, url), process.env.PROBE_TMP || undefined);
+}
+
+async function preparePage(browser, collab, url) {
     const page = (await browser.pages())[0];
     const errors = [];
     page.on('pageerror', e => errors.push(`PAGEERROR ${e.message}`));

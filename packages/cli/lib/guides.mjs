@@ -4,7 +4,36 @@ import {dslGuides} from './dsl-guides.mjs';
 import {nativeGuides} from './native-guides.mjs';
 import {developmentGuides} from './development-guides.mjs';
 import {gameGuide} from './game-guide.mjs';
+import {uiGuide} from './ui-source.mjs';
+import {pixelGuide, svgGuide} from './art-guides.mjs';
+import {refsGuide} from './dependencies.mjs';
 export const guides = {
+    ui: uiGuide,
+    pixel: pixelGuide,
+    svg: svgGuide,
+    refs: refsGuide,
+    record: `Record one background simulation with synchronized images, inputs and state.
+gandi build game --output test.sb3 --args-file test.json --record flight --strict-exit
+gandi run --frames 180 --record sample --from 30 --every 3
+Open flight/index.html locally to step, play at different speeds, select a sprite and inspect changes to variables, coordinates and shader bindings. Keep frames/ and manifest.json with it. No server required.
+Choose a NEW folder outside the project. Input frame 0 precedes the first step. --from 1 captures the first completed step. --every 3 records steps 1, 4, 7, ... including inputs between samples. The game still executes every step.
+Default capture includes locals and engine state. Use read.sprites to reduce output. At most 600 images and 96 MiB of image data and snapshots per run. Increase --every or shorten --frames for large stages. Recording requires a recent editor or local runtime. No host-stage recording.
+Treat recordings as project data. They can contain game variables and player input.`,
+    build: `Build a NEW single-scene project from source. For an open editor use gandi up, pull, push and export.
+1. One-time local setup: use a trusted Gandi 3 checkout, pnpm install, pnpm --filter @gandi3/editor build:cli.
+   The repository CLI finds packages/editor/dist-cli automatically. With a separately installed CLI, install puppeteer-core@23.11.1 alongside it and point --runtime DIR or GANDI_CLI_RUNTIME at this directory. Chrome, Edge or Chromium must be installed (CHROME overrides executable discovery).
+2. gandi init game creates a small working project. Use an empty directory. Edit plain files with your usual tools.
+   game/gandi.json = {"settings":{"stageWidth":768,"stageHeight":432,"framerate":60,"fencing":false},"extensions":["gandiUI","gandiShader"]}
+   game/主场景/stage/造型/背景.svg replaces the initial backdrop.
+   game/主场景/Hero/sprite.json defines the actor. Write costumes in 造型/ as SVG or PNG, including gandi-ui metadata for UI.
+   game/主场景/Hero/main.js is block DSL. Never execute this file with Node. See gandi guide syntax and gandi guide ui-motion.
+   game/代码/Glow.glsl is editable GLSL. Use gandiShader.attach("_myself_","Glow.glsl","Glow") and bindParameter in the flag handler. See gandi guide shaders.
+3. gandi build game --output game.sb3 --preview shot.png --frames 60
+   Supply --args-file test.json instead of --frames for input and engine state, e.g.
+   {"frames":44,"inputs":[{"frame":10,"key":"v","down":true},{"frame":13,"key":"v","down":false}],"read":{"sprites":["Hero"],"engine":true}}
+   Inspect simulation.extensionWarnings and the captured image. Shader state belongs to the sprite that attached it. Use --verbose for detailed counts and samples. Add --strict-exit to exit 2 on failed verification. An archive can be produced even if a runtime check fails.
+4. Edit any source and build again with --force to replace the output. Nothing needs unpacking. Build ignores .gandi/sync.json and leaves the source tree unchanged.
+Limits: bundled extensions only. No existing editor, project, login, community extensions or network access. Files are imported into an empty 主场景, so multi-scene projects and existing project history belong in the paired workflow. Keep output outside the source folder. See gandi guide ui for .ui.json, gandi guide refs for dependency checks and gandi guide record for continuous recording. Without --record, --preview, --frames or run JSON, build exports without running the game. Only run trusted sources.`,
     'addon-upload': `No DevKit required. Enable Developer mode in Settings > CLI, run gandi up and use gandi addon upload ./demo.js --type extension (or --type plugin). The user approves the first upload. Repeat the command to replace the code, or add --watch for automatic updates. Self-contained JS/MJS only: export default an extension class with getInfo() or a plugin object with id and setup(ctx); Scratch.extensions.register is also supported. Use the returned id for gandi addon test ID, logs ID, capture ID --output panel.png or unload ID. Do not upload credentials.`,
     addon: `Without DevKit, see gandi guide addon-upload: gandi addon upload demo.js --type extension (or plugin) [--watch]. With a DevKit template: npm install, npm test, npm run dev. Ask the human to enable Settings > CLI > developer mode and check the terminal Session before trusting the local module. gandi up requires separate human device authorization. Use gandi addon list, then gandi addon inspect ID and gandi addon logs ID after each save. Compare revision to loadedRevision. If hot updates are off, gandi addon reload ID. Run gandi addon validate ID for registration, gandi addon test ID for exported tests, gandi extension-blocks ID --source runtime for live metadata, gandi addon capture ID --output panel.png for the first plugin panel. Verify a test project with gandi run --frames 120 and gandi view --output stage.png. For templates finish with npm run build. Development code is not embedded in the SB3.`,
     ...projectGuides,
@@ -13,7 +42,7 @@ export const guides = {
     ...developmentGuides,
     game: gameGuide,
     start: `Gandi 3 local Agent startup:
-PROJECT WORK: before writing a game or substantial feature, read gandi guide development, then recommended-extensions, organization and layout. Prefer native physics (side-view AND top-down), lighting and particles as broad default foundations; use G camera for any scrolling world. Investigate full extension capabilities before handwriting replacements. Deliver focused page folders, named code frames, meaningful comments and a readable two-dimensional layout, not one enormous main.js/vertical column. guide project-settings covers enhanced core blocks/HQ and the current unsupported settings interface. Full policy is progressive, not a dump of every extension schema.
+PROJECT WORK: before writing a game or substantial feature, read gandi guide development, then recommended-extensions, organization and layout. Prefer native physics (side-view AND top-down), lighting and particles as broad default foundations; use the camera extension (gandiCamera) for any scrolling world. Investigate full extension capabilities before handwriting replacements. Deliver focused page folders, named code frames, meaningful comments and a readable two-dimensional layout, not one enormous main.js/vertical column. guide project-settings covers enhanced core blocks/HQ and how to read and change them. Full policy is progressive, not a dump of every extension schema.
 1. Run gandi start (idempotent background service). gandi connect is optional foreground/debug mode; gandi stop closes the service without revoking grants. In the online editor (https://gandi.kuke.ink/editor/ or another trusted site) the HUMAN clicks Connect CLI in Settings (gear, top right) > CLI and approves the exact website on the local authorization page ONCE, covering project edits/execution, extensions and networking. Browser local-network permission may additionally be required and cannot be bypassed. Granted websites reconnect after reloads/service restarts without copying codes or configuring ports. gandi doctor reports the next step; gandi editors lists projects; gandi use EDITOR_ID selects one. Local HTTP 127.0.0.1 editors retain cookie-based device authorization at http://127.0.0.1:17396/authorize. Never auto-submit consent or scrape credentials; revoke with gandi revoke or editor Settings.
 2. Run gandi doctor, then gandi bind to explicitly pin the current project session before writes, run, history or other nonreadonly tools. Project/tab changes invalidate this binding; inspect the new project before rebinding. MCP clients use bind_project instead (or an existing persisted CLI binding).
 3. Discover: gandi overview; gandi files --kind blocks; gandi files '**/*.js' --kind blocks; gandi grep 'score' --glob '**/*.js' --context 2; gandi outline; gandi read REF --offset 1 --limit 100. The editor is a virtual source tree, not a mirrored host directory. Read the actual project paths and revisions, do not invent them.
@@ -30,6 +59,12 @@ Use gandi --help for the command index. Errors are structured JSON on stderr and
  * an agent that has never seen Gandi picks a guide by the task in front of it, not by guessing topic names.
  */
 export const guideIndex = [
+    ['pixel', 'pixel art and frame animation drawn with code: characters, effects, tile sheets, with layers and clips'],
+    ['svg', 'a costume as a whole hand-written SVG file: size, rotation centre, layer names, what is refused'],
+    ['ui', 'author UI costumes in .ui.json and convert Gandi SVGs'],
+    ['refs', 'find cross-file dependencies, missing references and impact offline'],
+    ['record', 'record a run, slow down playback and compare frame snapshots offline'],
+    ['build', 'create a new single-scene game from local DSL, UI costumes and GLSL, test inputs and export SB3 without pairing'],
     ['addon-upload', 'Upload or watch a standalone local extension or plugin without DevKit'],
     ['addon', 'Build, hot reload, test and capture local extensions and editor plugins with Gandi DevKit'],
     ['game', 'building a whole game from nothing: the folder, art, tile map, player physics, camera, light, sound, testing (start here)'],
@@ -44,9 +79,12 @@ export const guideIndex = [
     ['performance', 'many clones, slow frames, deciding whether an optimisation is needed'],
     ['physics', 'collision boxes, rigid bodies, gravity, platformer or top-down movement'],
     ['lighting', 'lights, shadows, materials'],
+    ['ui-motion', 'costume UI, states, drag and drop, nested components, motion layers, springs and inertia'],
+    ['shaders', 'materials for sprites, costumes, interface groups, map layers and post-processing'],
     ['particles', 'particle emitters on a sprite or in the scene'],
     ['tilemap', 'tile maps: terrain with slopes and one-way platforms, painted as text; water, ladders by tag'],
-    ['camera-hud', 'a scrolling world, a camera that follows, HUD that stays fixed on screen'],
+    ['camera-hud', 'a scrolling world, a camera that follows, fixed HUD, split screen, minimap, parallax'],
+    ['solid', 'things with volume for a tilted camera: wells, boats, houses pulled up from shapes and textured with costumes'],
     ['recommended-extensions', 'choosing extensions before writing something by hand'],
     ['extensions', 'finding, installing and querying an extension\'s blocks'],
     ['scenes', 'menus, levels, several screens: multi-scene projects'],
@@ -68,6 +106,12 @@ More topics need a paired editor (they describe the current project): scripts, d
 If something looks impossible (no way to delete, no way to read another sprite, no camera...), it usually exists under another name: check "What lives where" in gandi --help and the guide for that area before reporting it as unsupported. What the CLI really cannot do is listed there too.`;
 /** Topic to suggest for an error code; first matching prefix wins. */
 export const guideForError = code => {
+    if (code?.startsWith?.('E_CAPTURE')) return 'record';
+    if (code === 'E_UI') return 'ui';
+    if (code === 'E_PIXEL' || code === 'E_PIXELS') return 'pixel';
+    if (code === 'E_SVG') return 'svg';
+    if (code === 'E_REFS') return 'refs';
+    if (typeof code === 'string' && code.startsWith('E_BUILD')) return 'build';
     const table = [['E_VARIABLES', 'variables'], ['E_AMBIGUOUS_VAR', 'variables'], ['E_SCENE', 'scenes'], ['E_UNKNOWN_SCENE', 'scenes'],
         ['E_SETUP', 'testing'], ['E_TEST', 'testing'], ['E_CHECK', 'syntax'], ['E_DSL', 'syntax'], ['E_UNKNOWN_ARG', 'syntax'],
         ['E_MDT', 'data-structures'], ['E_DEGRADED_WRITE', 'extensions'], ['E_EXTENSION', 'extensions'], ['E_VARIABLE_SCOPE', 'scenes'],

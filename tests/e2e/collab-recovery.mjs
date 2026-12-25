@@ -5,8 +5,7 @@ import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {once} from 'node:events';
-import puppeteer from 'puppeteer-core';
-import {browserPath} from './lib.mjs';
+import {launchBrowser} from './lib.mjs';
 
 const editor = new URL('../../packages/editor/', import.meta.url);
 const {build} = createRequire(new URL('package.json', editor))('esbuild');
@@ -18,7 +17,7 @@ const bundle = await build({
     },
     bundle: true, write: false, platform: 'browser'
 });
-const browser = await puppeteer.launch({executablePath: browserPath(), headless: true});
+const browser = await launchBrowser({headless: true});
 const server = createServer((req, res) => res.end('<!doctype html><title>Test</title>'));
 try {
     server.listen(0, '127.0.0.1');

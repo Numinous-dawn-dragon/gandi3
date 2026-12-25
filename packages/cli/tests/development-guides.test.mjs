@@ -69,10 +69,10 @@ test('organization, visuals and settings distinguish supported syntax from futur
     assert.match(guides.organization, /not a substitute for persistent visual block comments/);
     assert.match(guides.layout, /@at\(820, 40\)/);
     assert.match(guides.layout, /frame\("Lifecycle"/);
-    assert.match(guides.layout, /NO intelligent multi-column layout CLI command/);
+    assert.match(guides.layout, /gandi arrange PAGE --dry-run/);
     assert.match(guides.layout, /stage screenshot does not prove code layout/);
-    assert.match(guides['project-settings'], /NO dedicated, supported project-settings read\/write/);
-    assert.match(guides['project-settings'], /human change/);
+    assert.match(guides['project-settings'], /gandi settings --set/);
+    assert.match(guides['project-settings'], /--dry-run/);
     assert.match(guides['project-settings'], /original Scratch compatibility/);
     assert.match(guides['project-settings'], /hidden TurboWarp configuration comments/);
 });

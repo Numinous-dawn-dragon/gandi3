@@ -1,0 +1,14 @@
+{
+  "on": true,
+  "ambientColor": "#c3cde6",
+  "ambientIntensity": 72,
+  "sun": true,
+  "sunColor": "#ffe9c4",
+  "sunIntensity": 118,
+  "sunDirection": 146,
+  "sunElevation": 46,
+  "bloom": 40,
+  "bevel": 0,
+  "relief": 100,
+  "saturation": 108
+}

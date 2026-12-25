@@ -6,14 +6,15 @@
  *   GANDI_URL       编辑器地址，默认 http://127.0.0.1:5173/
  *   CHROME          浏览器可执行文件；不给就按平台找常见位置（Chrome、Edge、Chromium）
  *   GANDI_E2E_OUT   截图和结果写到哪，默认 tests/e2e/out/
+ *   GANDI_E2E_TMP   测试浏览器的临时目录，默认仓库旁的 _tmp/gandi-e2e/
  *   HEADFUL=1       有界面地跑（看毛玻璃、过渡这类无头模式下不准的东西时用）
  *   CLEAR=1         开跑前清浏览器缓存（改了引擎、重新预打包之后要清，不然跑的是旧文件）
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import puppeteer from 'puppeteer-core';
+import {testTemp} from './temp.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -43,19 +44,42 @@ export const browserPath = () => {
     return found;
 };
 
+/** 自定义 userDataDir 不归 Puppeteer 清理。等浏览器进程退出再回收，断开 CDP 时文件可能还在写。 */
+export async function launchBrowser(options, prepare = browser => browser, base) {
+    const executablePath = browserPath();
+    const temp = testTemp(base);
+    let browser;
+    try {
+        browser = await puppeteer.launch({
+            executablePath, pipe: true, ...options,
+            userDataDir: path.join(temp.work, 'profile'), env: temp.env
+        });
+        const child = browser.process();
+        child.once('exit', temp.cleanup);
+        if (child.exitCode !== null || child.signalCode !== null) throw Error('测试浏览器已退出');
+        temp.track(child.pid);
+        return await prepare(browser);
+    } catch (error) {
+        if (browser) await browser.close().catch(() => {});
+        if (!browser || browser.process()?.exitCode !== null || browser.process()?.signalCode !== null) temp.cleanup();
+        throw error;
+    }
+}
+
 /** 开浏览器和一个页面。页面上的未捕获错误收在 page.errs 里。 */
 export const launch = async ({width = 1600, height = 1000} = {}) => {
     fs.mkdirSync(OUT, {recursive: true});
-    const browser = await puppeteer.launch({
-        executablePath: browserPath(),
+    return launchBrowser({
         headless: process.env.HEADFUL ? false : true,
-        userDataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'gandi-e2e-')),
         defaultViewport: {width, height, deviceScaleFactor: 1},
         args: [`--window-size=${width},${height + 40}`, '--no-first-run', '--no-default-browser-check',
             '--autoplay-policy=no-user-gesture-required',
             '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
         protocolTimeout: 600000
-    });
+    }, preparePage);
+};
+
+async function preparePage(browser) {
     const page = (await browser.pages())[0] || await browser.newPage();
     page.on('dialog', d => d.accept());
     const errs = [];
@@ -80,7 +104,7 @@ export const launch = async ({width = 1600, height = 1000} = {}) => {
         await cdp.send('Network.clearBrowserCache');
     }
     return {browser, page};
-};
+}
 
 /** 打开编辑器，等到 VM 装好默认作品。 */
 export const boot = async (page, {timeout = 600000} = {}) => {

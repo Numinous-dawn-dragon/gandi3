@@ -4,6 +4,7 @@ import path from 'node:path';
 import {pairingCode, bindingForEndpoint, readBinding, writeBinding, bridgeEndpoint, preparePairingCode, savePairingCode, acquireStartupLock,
     configDir, deviceHubEndpoint, readDeviceSelection, writeDeviceSelection, homeDiagnostics, cliVersion, bindingPath,
     deviceSelectionPath, deviceHubPort, readPairingCode} from '../lib/config.mjs';
+import {FRAME_BYTES, TRANSFER_BYTES, largeWrites, slices} from '../lib/transfer.mjs';
 import {toolDescriptors, validateToolArgs, requiresBinding, timeoutFor, clampTimeout, MAX_TIMEOUT_MS, contractFingerprint} from '../lib/tool-contract.mjs';
 import {pull, push, isBinaryPath, shortPaths} from '../lib/sync.mjs';
 import {spawn} from 'node:child_process';
@@ -18,12 +19,18 @@ import {writeProjectOutput} from '../lib/project-output.mjs';
 import {onlineEditorsText, CONNECT_STEP} from '../lib/trusted-sites.mjs';
 
 const HELP_TOPICS = ['game', 'development', 'project', 'examples', 'syntax', 'variables', 'physics', 'lighting', 'particles', 'tilemap',
-    'camera-hud', 'scenes', 'performance', 'testing'];
+    'camera-hud', 'solid', 'scenes', 'performance', 'testing', 'ui', 'record', 'refs', 'pixel', 'svg'];
 const helpGuideTable = guideIndex.filter(([topic]) => HELP_TOPICS.includes(topic))
     .map(([topic, when]) => `  gandi guide ${topic.padEnd(12)} ${when}`).join('\n');
 const commands = `gandi: lets an AI agent build and edit the Gandi 3 (Scratch-compatible) project that is open in the editor
 The project is a tree of files: block pages written as JavaScript-looking DSL, sprites, costumes (pixel art as text, svg, png),
 sounds, tile maps, physics / light / particle settings. You work on it as a local folder:
+  gandi ui check HUD.ui.json         validate, import or compile UI costumes (gandi guide ui)
+  gandi refs DIR [QUERY] --check    find references and affected files without connecting
+  gandi pixel draw art.pixel.mjs    draw pixel art and animations with code: layers, frames, clips (gandi guide pixel)
+  gandi svg check ship.svg --preview ship.png   check a hand-written SVG costume and look at it (gandi guide svg)
+  gandi init DIR           start a new source folder (no connection)
+  gandi build DIR --output game.sb3   compile a fresh copy in an isolated local runtime (gandi guide build)
   gandi up                 connect (starts the hub, waits for the editor, binds it; safe to repeat). The first time only, the
                            HUMAN opens the editor (${onlineEditorsText}), clicks
                            ${CONNECT_STEP} and approves once.
@@ -114,6 +121,12 @@ const fail = (code, message, details) => { throw {code, message, details}; };
 const contentOptions = {'--file': 'value', '--stdin': 'flag'};
 const jsonOptions = {'--json': 'value', '--args-file': 'value'};
 const commandSchemas = {
+    init: [{}, 1, 1],
+    ui: [{'--output': 'value', '--force': 'flag'}, 2, 2],
+    refs: [{'--output': 'value', '--check': 'flag'}, 1, 2],
+    pixel: [{'--output': 'value', '--preview': 'value', '--only': 'value', '--zoom': 'value', '--text': 'flag', '--force': 'flag'}, 2, 2],
+    svg: [{'--preview': 'value', '--zoom': 'value', '--force': 'flag'}, 1, 64],
+    build: [{...jsonOptions, '--record': 'value', '--from': 'value', '--every': 'value', '--output': 'value', '--runtime': 'value', '--preview': 'value', '--frames': 'value', '--force': 'flag', '--verbose': 'flag', '--strict-exit': 'flag'}, 1, 1],
     '--help': [{}, 0, 0], help: [{}, 0, 0], connect: [{'--new-code': 'flag', '--legacy': 'flag'}, 0, 0], doctor: [{}, 0, 0],
     start: [{}, 0, 0], stop: [{}, 0, 0], restart: [{}, 0, 0],
     up: [{'--open': 'flag', '--url': 'value', '--origin': 'value', '--wait': 'value'}, 0, 0],
@@ -142,7 +155,7 @@ const commandSchemas = {
     arrange: [{'--dry-run': 'flag', '--lost-only': 'flag', '--undo': 'flag'}, 0, 1],
     tests: [{}, 0, 0], test: [{'--expected-rev': 'value', '--case': 'value', '--strict-exit': 'flag'}, 1, 1],
     'test-check': [{...contentOptions, '--strict-exit': 'flag'}, 0, 0],
-    patch: [{...contentOptions, '--revs': 'value', '--dry-run': 'flag', '--from-dir': 'value'}, 0, 0], run: [{...jsonOptions, '--frames': 'value', '--stop-after': 'flag', '--no-green-flag': 'flag', '--strict-exit': 'flag', '--scene': 'value', '--background': 'value', '--scenes': 'flag', '--runner': 'value',
+    patch: [{...contentOptions, '--revs': 'value', '--dry-run': 'flag', '--from-dir': 'value'}, 0, 0], run: [{...jsonOptions, '--record': 'value', '--from': 'value', '--every': 'value', '--frames': 'value', '--stop-after': 'flag', '--no-green-flag': 'flag', '--strict-exit': 'flag', '--scene': 'value', '--background': 'value', '--scenes': 'flag', '--runner': 'value',
         '--confirm-host-stage': 'flag'}, 0, 0],
     state: [{...jsonOptions, '--sprite': 'value', '--locals': 'flag', '--scene': 'value', '--scenes': 'flag', '--engine': 'flag'}, 0, 0],
     scene: [{...jsonOptions, '--foreground': 'flag', '--background': 'flag', '--params': 'value', '--enabled': 'value', '--runner': 'value',
@@ -156,7 +169,7 @@ const parsed = new Map();
 const positional = [];
 /** --timeout accepts ms, or seconds with an s suffix; GANDI_CLI_TIMEOUT_MS is the default. Capped at MAX_TIMEOUT_MS. */
 /** Commands that never send an editor request: a bad timeout setting must not stop them (doctor reports it as a warning). */
-const NO_EDITOR_COMMANDS = new Set(['--help', 'help', 'connect', 'start', 'stop', 'restart', 'doctor', 'guide', 'tools', 'editors', 'use', 'revoke']);
+const NO_EDITOR_COMMANDS = new Set(['--help', 'help', 'init', 'build', 'ui', 'refs', 'pixel', 'svg', 'connect', 'start', 'stop', 'restart', 'doctor', 'guide', 'tools', 'editors', 'use', 'revoke']);
 const timeoutProblem = () => {
     try { timeoutOverride(); return null; } catch (error) { return error.message; }
 };
@@ -174,7 +187,7 @@ const GIT_MSYS_PREFIX = /^[A-Za-z]:[\\/]Program Files[\\/]Git[\\/]/;
 /** Commands whose positional arguments are virtual path refs; grep/find patterns, block and extension queries are free text. */
 const PATH_REF_COMMANDS = new Set(['read', 'check', 'write', 'mkdir', 'edit', 'test', 'arrange', 'rm', 'script', 'view']);
 /** Local directories, not virtual refs: an absolute Windows path is expected there. */
-const LOCAL_PATH_COMMANDS = new Set(['pull', 'push']);
+const LOCAL_PATH_COMMANDS = new Set(['pull', 'push', 'pixel', 'svg']);
 const rejectMsysPath = (value, isPathRef = true) => {
     if (typeof value !== 'string') return;
     // The Program Files/Git prefix is unmistakable MSYS output, whatever the argument is for.
@@ -376,10 +389,16 @@ const request = async (method, params = {}, {session, retried = false} = {}) => 
     if (write && !bound) fail('E_NOT_BOUND', 'This command changes the project: run gandi up (or gandi bind) first to pin the open project');
     const credential = pairingCode();
     const timeoutMs = timeoutOverride();
+    const text = JSON.stringify({method, args: params, session: bound, ...(timeoutMs ? {timeoutMs} : {})});
+    const size = Buffer.byteLength(text);
+    const upload = size > FRAME_BYTES && largeWrites.has(method);
+    if (upload && size > TRANSFER_BYTES) fail('E_BODY_TOO_LARGE', 'Serialized write exceeds 352 MiB');
     let response;
     try { response = await fetch(`${bridgeEndpoint()}/call`, {method: 'POST',
-        headers: {Authorization: `Bearer ${credential}`, 'Content-Type': 'application/json'},
-        body: JSON.stringify({method, args: params, session: bound, ...(timeoutMs ? {timeoutMs} : {})}),
+        headers: {Authorization: `Bearer ${credential}`, 'Content-Type': 'application/json',
+            ...(upload ? {'X-Gandi-Transfer': 'v1'} : {})},
+        ...(upload ? {body: (async function* () { for (const part of slices(text)) yield Buffer.from(part); })(), duplex: 'half'} :
+            {body: text}),
         signal: AbortSignal.timeout((timeoutMs ?? timeoutFor(method, params)) + 120000 + 5000)}); }
     catch (error) {
         if (error?.name === 'TimeoutError' || error?.name === 'AbortError') fail('E_TRANSPORT_TIMEOUT',
@@ -458,6 +477,8 @@ const isSemanticFailure = value => {
     const hasFailures = summary => (intentionalFilter ? ['failed', 'errors'] : ['failed', 'errors', 'skipped']).some(key =>
         Array.isArray(summary?.[key]) ? summary[key].length > 0 : Number(summary?.[key]) > 0);
     return value?.valid === false || value?.passed === false || Number(value?.failed) > 0 ||
+        (command === 'run' && (value?.extensionWarnings?.some(w => w.kind === 'shader') ||
+            value?.recording?.shaderErrors.length || value?.recording?.incomplete.length)) ||
         value?.conditionMet === false || value?.errors?.length > 0 ||
         (command === 'test' && (value?.passed !== true || value?.complete === false || value?.partial === true ||
             hasFailures(value) || hasFailures(value?.summary)));
@@ -605,6 +626,38 @@ try {
             ...(Object.hasOwn(accepted, '--json') ? ['Arguments as JSON instead of flags: --json \'{...}\', --json @FILE (PowerShell eats inline quotes) or --args-file FILE.'] : []),
             ...(Object.hasOwn(accepted, '--file') ? ['Content: --file PATH, or --stdin to read it from standard input.'] : []),
             ...(NO_EDITOR_COMMANDS.has(command) ? [] : ['Every editor command: --timeout MS|Ns (cap 600 s), --json-errors (errors on stdout instead of stderr).'])].join('\n'));
+    }
+    else if (command === 'init') {
+        const {initProject} = await import('../lib/build.mjs');
+        output(initProject(first()));
+    }
+    else if (command === 'ui' || command === 'refs') {
+        const {uiCommand, refsCommand} = await import('../lib/authoring.mjs');
+        const report = command === 'ui' ? uiCommand(first(), positional[1], option('--output'), flag('--force')) :
+            refsCommand(first(), positional[1], flag('--check'), option('--output'));
+        output(report);
+        if (!report.ok) process.exitCode = 2;
+    }
+    else if (command === 'pixel') {
+        const {pixelCommand} = await import('../lib/pixel-command.mjs');
+        const {text, ...report} = await pixelCommand(first(), positional[1], {output: option('--output'), preview: option('--preview'),
+            only: option('--only'), zoom: option('--zoom'), text: flag('--text'), force: flag('--force')});
+        if (text) console.log(text);
+        output(report);
+    }
+    else if (command === 'svg') {
+        const {svgCommand} = await import('../lib/svg-command.mjs');
+        if (first() !== 'check' || positional.length < 2) fail('E_ARGS', 'Use gandi svg check FILE.svg [MORE.svg ...]');
+        const report = await svgCommand(positional.slice(1), {preview: option('--preview'), zoom: option('--zoom'), force: flag('--force')});
+        output(report);
+        if (!report.ok) process.exitCode = 2;
+    }
+    else if (command === 'build') {
+        const {buildProject} = await import('../lib/build.mjs');
+        output(await buildProject(first(), {destination: option('--output'), runtime: option('--runtime'),
+            record: option('--record'), from: option('--from'), every: option('--every'),
+            preview: option('--preview'), frames: option('--frames'), run: inputArgs(),
+            force: flag('--force'), verbose: flag('--verbose'), timeout: timeoutOverride()}));
     }
     else if (command === 'start') output(await startService());
     else if (command === 'stop') output(await stopService());
@@ -879,7 +932,10 @@ try {
         // --dsl: one line per block, the way it is written on a page, with its block text as a comment
         if (flag('--dsl')) {
             const items = Array.isArray(found) ? found : Array.isArray(found?.items) ? found.items : [];
-            console.log(items.map(item => `${item.example ?? item.opcode}${item.text ? `    // ${item.text.en ?? item.text.zh ?? Object.values(item.text)[0]}` : ''}`)
+            console.log(items.map(item => {
+                const text = item.variant?.text ?? item.text?.en ?? item.text?.zh ?? Object.values(item.text ?? {})[0];
+                return `${item.example ?? item.opcode}${text ? `    // ${String(text).replace(/\s+/g, ' ')}` : ''}`;
+            })
                 .join('\n') || '(no block matches; try a single word or an opcode)');
         } else output(found);
     }
@@ -1046,7 +1102,9 @@ try {
         if (flag('--scenes')) put('scenes', true);
         if (option('--runner')) put('runner', option('--runner'));
         if (flag('--confirm-host-stage')) put('confirmHostStage', true);
-        output(await request('run', runArgs));
+        const {recordingOptions, saveRecording} = await import('../lib/recording.mjs');
+        const opts = {record: option('--record'), from: option('--from'), every: option('--every')};
+        output(saveRecording(await request('run', recordingOptions(runArgs, opts)), opts.record));
     } else if (command === 'scene') {
         // gandi scene ACTION [SCENE]: runner-only scene control (scene_runtime). unload-idle / restart may omit SCENE.
         const actionNames = {start: 'start', stop: 'stop', show: 'show', pause: 'pause', resume: 'resume', input: 'set_input',

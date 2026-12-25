@@ -1,0 +1,221 @@
+{
+  "parts": [
+    {
+      "name": "墙",
+      "kind": "box",
+      "size": [
+        168,
+        92,
+        74
+      ],
+      "colour": "#d8caa2",
+      "faces": {
+        "front": {
+          "layers": [
+            {
+              "costume": "正墙",
+              "sx": 1,
+              "base": true,
+              "bump": 0.6,
+              "glow": "正墙光",
+              "glowAt": "dark"
+            }
+          ]
+        },
+        "left": {
+          "layers": [
+            {
+              "costume": "侧墙",
+              "y": -25,
+              "sx": 1,
+              "glow": "侧墙光",
+              "glowAt": "dark"
+            }
+          ]
+        },
+        "right": {
+          "layers": [
+            {
+              "costume": "侧墙",
+              "y": -25,
+              "sx": 1,
+              "glow": "侧墙光",
+              "glowAt": "dark"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "山墙",
+      "kind": "prism",
+      "at": [
+        0,
+        0,
+        74
+      ],
+      "size": [
+        168,
+        92,
+        50
+      ],
+      "colour": "#d8caa2",
+      "faces": {
+        "left": {
+          "layers": [
+            {
+              "costume": "侧墙",
+              "y": 37,
+              "sx": 1,
+              "glow": "侧墙光",
+              "glowAt": "dark"
+            }
+          ]
+        },
+        "right": {
+          "layers": [
+            {
+              "costume": "侧墙",
+              "y": 37,
+              "sx": 1,
+              "glow": "侧墙光",
+              "glowAt": "dark"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "屋面",
+      "kind": "outline",
+      "at": [
+        -94,
+        0,
+        74
+      ],
+      "axes": [
+        [
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          0,
+          0
+        ]
+      ],
+      "size": [
+        112,
+        67,
+        188
+      ],
+      "path": [
+        [
+          -56,
+          -11
+        ],
+        [
+          0,
+          50
+        ],
+        [
+          56,
+          -11
+        ],
+        [
+          56,
+          -4
+        ],
+        [
+          0,
+          57
+        ],
+        [
+          -56,
+          -4
+        ]
+      ],
+      "colour": "#6b3e26",
+      "faces": {
+        "side3": {
+          "layers": [
+            {
+              "costume": "红瓦",
+              "sx": 1,
+              "sy": 1.12,
+              "r": 90,
+              "repeat": true,
+              "base": true,
+              "bump": 1.5
+            }
+          ]
+        },
+        "side4": {
+          "layers": [
+            {
+              "costume": "红瓦",
+              "sx": 1,
+              "sy": 1.12,
+              "r": 90,
+              "repeat": true,
+              "base": true,
+              "bump": 1.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "烟囱",
+      "kind": "box",
+      "at": [
+        48,
+        18,
+        90
+      ],
+      "size": [
+        18,
+        18,
+        48
+      ],
+      "faces": {
+        "*": "烟囱"
+      }
+    },
+    {
+      "name": "烟道",
+      "kind": "box",
+      "cut": "烟囱",
+      "wall": 4,
+      "on": "top",
+      "size": [
+        1,
+        1,
+        10
+      ]
+    },
+    {
+      "name": "门阶",
+      "kind": "box",
+      "at": [
+        0,
+        -52,
+        0
+      ],
+      "size": [
+        30,
+        12,
+        5
+      ],
+      "faces": {
+        "*": "立面"
+      }
+    }
+  ]
+}

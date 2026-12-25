@@ -1,4 +1,5 @@
 /** Runtime-neutral tool contract: browser, CLI, HTTP bridge and MCP share these schemas and policies. */
+import {ARCHIVE_BYTES} from './transfer.mjs';
 const object = (properties = {}, required = []) => ({type: 'object', properties, required, additionalProperties: false});
 const string = (minLength = 0, maxLength) => ({type: 'string', minLength, ...(maxLength === undefined ? {} : {maxLength})});
 const number = (minimum, maximum, integer = false) => ({type: integer ? 'integer' : 'number',
@@ -14,7 +15,7 @@ const runner = enumeration(['background', 'host-stage']);
 const sceneRef = string(1, 200);
 const state = {variables: array(string()), lists: array(string()), sprites: array(string()), locals: boolean,
     scene: sceneRef, scenes: boolean, engine: boolean};
-const kind = enumeration(['blocks', 'code', 'script', 'variables', 'svg', 'png', 'pixels', 'audio', 'score',
+const kind = enumeration(['blocks', 'code', 'script', 'variables', 'svg', 'png', 'pixels', 'solid', 'audio', 'font', 'score',
     'overview', 'guide', 'sprite', 'order', 'rig', 'library', 'folder', 'test', 'scene', 'effect']);
 const collab = " In a collaborative room, writes are checked against the paired user's own permissions and synced in real time; results carry collab status.";
 const descriptors = [];
@@ -52,7 +53,7 @@ tool('check', 'Validate DSL without modifying the project. With content it never
 tool('get_blocks_help', 'Look up exact current-schema DSL syntax by opcode or block text.',
     {query: string(), limit: number(1, 100, true), offset: number(0, undefined, true), paged: boolean}, ['query']);
 tool('get_guide', 'Read the authoritative runtime guide topic.',
-    {topic: enumeration(['syntax', 'variables', 'procedures', 'frames', 'diagnostics', 'scripts', 'project', 'organize', 'scenes', 'data-structures', 'examples', 'timing', 'performance', 'score', 'comments', 'extensions', 'physics', 'particles', 'lighting', 'camera-hud', 'testing', 'assertions', 'development', 'recommended-extensions', 'organization', 'layout', 'project-settings'])}, ['topic']);
+    {topic: enumeration(['syntax', 'variables', 'procedures', 'frames', 'diagnostics', 'scripts', 'project', 'organize', 'scenes', 'data-structures', 'examples', 'timing', 'performance', 'score', 'comments', 'extensions', 'physics', 'particles', 'lighting', 'camera-hud', 'solid', 'ui-motion', 'shaders', 'testing', 'assertions', 'development', 'recommended-extensions', 'organization', 'layout', 'project-settings'])}, ['topic']);
 tool('list_extensions', 'Read-only bounded discovery across configured bundled, extension-service and loaded-from-url sources (default limit 50). Search multilingual introductions or block metadata with literal task words; count is returned entries, total is matching entries and scan/source status reports incomplete discovery. Not an enumeration of the entire Internet or of a community marketplace; inert catalogue/source text may require network, never installation or code execution.', {
     query: string(0, 256), limit: number(1, 200, true), offset: number(0, 10000, true), paged: boolean,
     source: enumeration(['bundled', 'extension-service', 'loaded-from-url', 'all']), tag: string(0, 64),
@@ -108,6 +109,7 @@ tool('restore', 'Replace the whole project from a restore point. Runtime enforce
     {id: string(1)}, ['id'], ['project-replace']);
 tool('run', 'Run frame-by-frame (default background VM; host-stage takes over the editor stage). frames is the execution limit, not seconds. setup changes running state only. Query runtime guides and inspect returned stopReason/state. Multi-scene projects: scene = starting scene (flag pressed in that scene), background = scenes started in the background before frame 0, scenes:true adds the scenes table; greenFlag:false keeps the foreground scene the project was saved with (reported as startedScene). Setup names may be written Scene:name or use setup.scene. runner host-stage with scene/background switches the stage the user is looking at, so it needs confirmHostStage:true (otherwise E_SCENE_HOST_STAGE); the background runner needs nothing.', {
     frames: number(1, 3600, true), until: array(string(), 1, 20), greenFlag: boolean, runner, confirmHostStage: boolean,
+    capture: object({from: number(1, 3600, true), every: number(1, 3600, true)}),
     scene: sceneRef, background: array(sceneRef, 0, 20), scenes: boolean,
     inputs: array(object({frame: number(0, undefined, true), key: string(), down: boolean, hold: boolean,
         mouse: object({x: number(), y: number(), down: boolean}, ['x', 'y'])}, ['frame'])),
@@ -129,8 +131,8 @@ tool('operation_status', 'Read bounded cached operation receipts from the origin
     {operationId: string(1, 128)}, [], ['session-receipt-read']);
 tool('cancel_operation', 'Request cancellation of one current-session operation. Already committed third-party effects are not undone; inspect its receipt outcome before retrying.',
     {operationId: string(1, 128)}, ['operationId'], ['operation-cancel']);
-tool('export_project', 'Export the currently bound whole project as native SB3 (all scenes/pages/rig/library/assets) without executing scripts, installing extensions or changing host settings/comments. Returns bounded archive manifest/hash and private base64 content. No host path accepted. maxBytes caps the compressed archive (hard cap 8 MiB); maxUncompressedBytes caps project.json plus all assets unpacked (default and hard cap 256 MiB, lower it to fail fast). Concurrent changes/cancel discard output; existing authorized asset hydration may still occur.',
-    {format: enumeration(['sb3']), maxBytes: number(1, 8388608, true), maxUncompressedBytes: number(1, 268435456, true)}, [], ['project-read', 'private-data-export']);
+tool('export_project', 'Export the currently bound whole project as native SB3 (all scenes/pages/rig/library/assets) without executing scripts, installing extensions or changing host settings/comments. Returns bounded archive manifest/hash and private base64 content. No host path accepted. maxBytes caps the compressed archive (hard cap 256 MiB); maxUncompressedBytes caps project.json plus all assets unpacked (default and hard cap 256 MiB, lower it to fail fast). Concurrent changes/cancel discard output; existing authorized asset hydration may still occur.',
+    {format: enumeration(['sb3']), maxBytes: number(1, ARCHIVE_BYTES, true), maxUncompressedBytes: number(1, 268435456, true)}, [], ['project-read', 'private-data-export']);
 tool('runner_status', 'Report background runner load/staleness status.');
 tool('runner_reload', 'Reload the current project into the background runner; run state starts over.', {}, [], ['runner-state-write']);
 const projectSettings = {framerate: number(0, 250, true), maxClones: union(number(0, 100000, true), enumeration(['unlimited'])),

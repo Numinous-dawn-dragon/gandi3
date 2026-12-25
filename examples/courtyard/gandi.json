@@ -1,0 +1,14 @@
+{
+  "settings": {
+    "stageWidth": 640,
+    "stageHeight": 360,
+    "framerate": 60,
+    "fencing": false
+  },
+  "extensions": [
+    "gandiCamera",
+    "gandiLighting",
+    "gandiPhysics",
+    "gandiTilemap"
+  ]
+}
