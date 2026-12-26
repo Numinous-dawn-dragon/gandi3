@@ -485,7 +485,7 @@ export const startCubes = (session: SolidSession, x0: number, y0: number, keys: 
                 finish();
                 return true;
             },
-            cancel
+            settle: finish, cancel
         };
     };
     return {

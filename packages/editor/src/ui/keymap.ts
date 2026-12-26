@@ -660,6 +660,9 @@ export const COMMANDS: Command[] = [
         fallback: '.'
     },
     {id: 'paint.solid.select', label: tm('选择'), group: tm('造型编辑器 · 立体造型'), fallback: 'v'},
+    {id: 'paint.solid.move', label: tm('移动'), group: tm('造型编辑器 · 立体造型'), fallback: '1'},
+    {id: 'paint.solid.turn', label: tm('旋转'), group: tm('造型编辑器 · 立体造型'), fallback: '2'},
+    {id: 'paint.solid.size', label: tm('改大小'), group: tm('造型编辑器 · 立体造型'), fallback: '3'},
     {id: 'paint.solid.box', label: tm('方块', '立体'), group: tm('造型编辑器 · 立体造型'), fallback: 'b'},
     {id: 'paint.solid.cylinder', label: tm('圆柱'), group: tm('造型编辑器 · 立体造型'), fallback: 'c'},
     {id: 'paint.solid.prism', label: tm('屋顶'), group: tm('造型编辑器 · 立体造型'), fallback: 'r'},
@@ -668,6 +671,7 @@ export const COMMANDS: Command[] = [
     {id: 'paint.solid.sphere', label: tm('球', '立体'), group: tm('造型编辑器 · 立体造型'), fallback: 'o'},
     {id: 'paint.solid.outline', label: tm('画轮廓'), group: tm('造型编辑器 · 立体造型'), fallback: 'p'},
     {id: 'paint.solid.voxel', label: tm('搭方块'), group: tm('造型编辑器 · 立体造型'), fallback: 'x'},
+    {id: 'paint.solid.hole', label: tm('开洞'), group: tm('造型编辑器 · 立体造型'), fallback: 'd'},
     {id: 'paint.solid.hollow', label: tm('掏空'), group: tm('造型编辑器 · 立体造型'), fallback: 'h'},
     {id: 'paint.solid.skin', label: tm('贴图'), group: tm('造型编辑器 · 立体造型'), fallback: 't'},
     {id: 'paint.solid.fill', label: tm('填色'), group: tm('造型编辑器 · 立体造型'), fallback: 'g'},

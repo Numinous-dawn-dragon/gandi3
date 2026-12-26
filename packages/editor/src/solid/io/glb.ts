@@ -1,5 +1,5 @@
-import {MAX_TRIANGLES, packMesh} from '@gandi3/render/src/stage/solid/mesh.js';
-import {MeshData, V3, cross, sub, unit} from '../model/geometry';
+import {V3, cross} from '../model/geometry';
+import {Corner, Model, ModelImage, TriMesh, hexOf} from './trimesh';
 import {t} from '@/i18n/core';
 
 /**
@@ -10,20 +10,6 @@ import {t} from '@/i18n/core';
 /** glTF 的 JSON 部分，写错的地方在用到时报错。 */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
-
-export interface GlbImage {name: string; bytes: Uint8Array; format: 'png' | 'jpg'}
-export interface GlbSkin {
-    face: string;
-    colour: string;
-    /** 图在 images 里的编号。 */
-    picture?: number;
-    relief?: number;
-    reliefScale: number;
-    glow?: number;
-    /** 图透明的地方要镂空（树叶、栏杆）。 */
-    bare: boolean;
-}
-export interface GlbModel {mesh: MeshData; skins: GlbSkin[]; images: GlbImage[]; size: V3; triangles: number}
 
 const bad = (): Error => new Error(t('文件不完整，或不是 .glb 模型'));
 
@@ -70,13 +56,10 @@ const matrixOf = ({matrix, translation: [x, y, z] = [0, 0, 0], rotation: [a, b, 
     2 * ((a * c) + (b * d)) * r, 2 * ((b * c) - (a * d)) * r, (1 - (2 * ((a * a) + (b * b)))) * r, 0, x, y, z, 1
 ];
 
-const hexOf = ([r, g, b]: number[]): string => {
-    // glTF 的颜色是线性的
-    const byte = (n: number): number => Math.round(Math.max(0, Math.min(1, n <= 0.0031308 ? n * 12.92 : (1.055 * (n ** (1 / 2.4))) - 0.055)) * 255);
-    return `#${((1 << 24) | (byte(r) << 16) | (byte(g) << 8) | byte(b)).toString(16).slice(1)}`;
-};
+/** glTF 的颜色是线性的。 */
+const shown = (n: number): number => (n <= 0.0031308 ? n * 12.92 : (1.055 * (n ** (1 / 2.4))) - 0.055);
 
-export const readGlb = (file: ArrayBuffer): GlbModel => {
+export const readGlb = (file: ArrayBuffer): Model => {
     const {json, bin} = open(file);
     const needs: string[] = (json.extensionsRequired ?? []).filter((name: string) => !['KHR_materials_unlit', 'KHR_mesh_quantization', 'KHR_texture_transform', 'KHR_materials_emissive_strength'].includes(name));
     if (needs.length > 0) {
@@ -110,16 +93,16 @@ export const readGlb = (file: ArrayBuffer): GlbModel => {
         return out;
     };
 
-    const images: GlbImage[] = [];
+    const images: ModelImage[] = [];
+    const taken = new Map<number, number>();
     const imageOf = (texture: Json): number | undefined => {
         const source = texture === undefined ? undefined : json.textures?.[texture.index]?.source;
         const image = source === undefined ? undefined : json.images?.[source];
         if (!image) {
             return undefined;
         }
-        const known = images.findIndex(({name}) => name === `${source}`);
-        if (known >= 0) {
-            return known;
+        if (taken.has(source)) {
+            return taken.get(source);
         }
         let bytes: Uint8Array;
         if (image.bufferView !== undefined) {
@@ -134,13 +117,11 @@ export const readGlb = (file: ArrayBuffer): GlbModel => {
         if (!format) {
             return undefined;
         }
-        images.push({name: `${source}`, bytes, format});
-        return images.length - 1;
+        taken.set(source, images.push({name: String(image.name ?? ''), bytes, format}) - 1);
+        return taken.get(source);
     };
 
-    const [at, normals, uvs]: [number[], number[], number[]] = [[], [], []];
-    const lists = new Map<number, number[]>();
-    let triangles = 0;
+    const mesh = new TriMesh();
     const take = (primitive: Json, matrix: Matrix): void => {
         if ((primitive.mode ?? 4) !== 4 || primitive.attributes?.POSITION === undefined) {
             return;
@@ -166,45 +147,20 @@ export const readGlb = (file: ArrayBuffer): GlbModel => {
         const flipped = (cx[0] * m[0]) + (cx[1] * m[1]) + (cx[2] * m[2]) < 0;
         const face = (i: number): V3 => {
             const [x, y, z] = (given as number[]).slice(i * 3, (i * 3) + 3);
-            const [nx, ny, nz] = unit([0, 1, 2].map(k => ((cx[k] * x) + (cy[k] * y) + (cz[k] * z)) * (flipped ? -1 : 1)) as V3);
+            const [nx, ny, nz] = [0, 1, 2].map(k => ((cx[k] * x) + (cy[k] * y) + (cz[k] * z)) * (flipped ? -1 : 1));
             return [nx, -nz, ny];
         };
-        const list = lists.get(primitive.material ?? -1) ?? [];
-        lists.set(primitive.material ?? -1, list);
-        const add = (p: V3, n: V3, i: number): number => {
+        const corner = (i: number): Corner => {
             const [u, v] = spread ? [spread[i * 2], spread[(i * 2) + 1]] : [0, 0];
-            at.push(...p);
-            normals.push(...n);
-            uvs.push(ou + (c * u * su) + (s * v * sv), ov - (s * u * su) + (c * v * sv));
-            return (at.length / 3) - 1;
+            return {p: place(i), n: given ? face(i) : null, u: ou + (c * u * su) + (s * v * sv), v: ov - (s * u * su) + (c * v * sv)};
         };
-        const known = new Map<string, number>();
+        const both = Boolean(material.doubleSided && material.alphaMode && material.alphaMode !== 'OPAQUE');
         for (let i = 0; i + 2 < order.length; i += 3) {
             const three = [order[i], order[i + (flipped ? 2 : 1)], order[i + (flipped ? 1 : 2)]];
             if (three.some(k => !(k < count))) {
                 throw bad();
             }
-            const [p, q, r] = three.map(place);
-            const own = unit(cross(sub(q, p), sub(r, p)));
-            const put = (corners: Array<[V3, number]>, turn: number): void => {
-                triangles++;
-                for (const [spot, k] of corners) {
-                    const n = given ? face(k).map(x => x * turn) as V3 : own.map(x => x * turn) as V3;
-                    // 没给朝向的是硬边，每个三角用自己的顶点
-                    const key = given ? `${turn}:${k}` : `${turn}:${i}:${k}`;
-                    if (!known.has(key)) {
-                        known.set(key, add(spot, n, k));
-                    }
-                    list.push(known.get(key) as number);
-                }
-            };
-            put([[p, three[0]], [q, three[1]], [r, three[2]]], 1);
-            if (material.doubleSided && material.alphaMode && material.alphaMode !== 'OPAQUE') {
-                put([[p, three[0]], [r, three[2]], [q, three[1]]], -1);
-            }
-            if (triangles > MAX_TRIANGLES) {
-                throw new Error(t('模型太精细了，最多 {n} 个三角面，先在建模软件里减面', {n: MAX_TRIANGLES}));
-            }
+            mesh.face(primitive.material ?? -1, three.map(corner), both);
         }
     };
     const visit = (index: number, parent: Matrix, depth: number): void => {
@@ -223,39 +179,12 @@ export const readGlb = (file: ArrayBuffer): GlbModel => {
     };
     const roots: number[] = json.scenes?.[json.scene ?? 0]?.nodes ?? (json.nodes ?? []).map((_: Json, i: number) => i);
     roots.forEach(index => visit(index, IDENTITY, 0));
-    if (triangles === 0) {
-        throw new Error(t('文件里没有网格'));
-    }
-
-    const [min, max]: [V3, V3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
-    at.forEach((n, i) => {
-        min[i % 3] = Math.min(min[i % 3], n);
-        max[i % 3] = Math.max(max[i % 3], n);
-    });
-    if (![...min, ...max].every(Number.isFinite)) {
-        throw bad();
-    }
-    const size = max.map((n, i) => Math.max(1e-6, n - min[i])) as V3;
-    const names = new Set<string>();
-    const indices: number[] = [];
-    const groups: MeshData['groups'] = [];
-    const skins = [...lists].map(([index, list]): GlbSkin => {
+    return mesh.finish(index => {
         const {name, pbrMetallicRoughness: {baseColorFactor = [1, 1, 1, 1], baseColorTexture} = {} as Json, normalTexture, emissiveTexture, alphaMode = 'OPAQUE'} = json.materials?.[index] ?? {};
-        let face = String(name || t('表面'));
-        while (names.has(face)) {
-            face += ' 2';
-        }
-        names.add(face);
-        groups.push({face, first: indices.length, count: list.length});
-        for (const i of list) {
-            indices.push(i);
-        }
         const picture = imageOf(baseColorTexture);
         return {
-            face, colour: hexOf(baseColorFactor), picture, relief: imageOf(normalTexture), reliefScale: normalTexture?.scale ?? 1, glow: imageOf(emissiveTexture),
+            name: String(name ?? ''), colour: hexOf(baseColorFactor.map(shown)), picture, relief: imageOf(normalTexture), reliefScale: normalTexture?.scale ?? 1, glow: imageOf(emissiveTexture),
             bare: alphaMode !== 'OPAQUE' && picture !== undefined
         };
-    });
-    const packed = packMesh({at: at.map((n, i) => (n - min[i % 3]) / size[i % 3]), normals, uvs, indices, groups} as never, `${Date.now().toString(36)}${triangles}`);
-    return {mesh: packed as MeshData, skins, images, size, triangles};
+    }, images);
 };

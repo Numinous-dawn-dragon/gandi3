@@ -9,17 +9,18 @@ import type {Picture} from './pictures';
 
 type Row = Record<string, unknown>;
 const KINDS: Kind[] = ['box', 'cylinder', 'cone', 'sphere', 'wedge', 'prism', 'outline', 'card', 'voxel', 'mesh'];
-const KEYS = new Set(['id', 'name', 'kind', 'at', 'size', 'turn', 'axes', 'sides', 'taper', 'colour', 'faces', 'mirror', 'hidden', 'cut', 'wall', 'on', 'path', 'grid', 'cells', 'palette', 'mesh']);
+const KEYS = new Set(['id', 'name', 'kind', 'at', 'size', 'turn', 'axes', 'sides', 'taper', 'colour', 'faces', 'group', 'mirror', 'hidden', 'cut', 'wall', 'on', 'path', 'grid', 'cells', 'palette', 'mesh']);
 const LAYER_KEYS = new Set(['costume', 'x', 'y', 'sx', 'sy', 'r', 'repeat', 'base', 'bump', 'map', 'glow', 'glowAt']);
 const SELF = 'self';
 
 export const SOLID_TEXT_FIELDS = {
     parts: 'a list of shapes. x right, y away from the viewer, z up; origin = the feet of the sprite; stage units.',
-    kind: 'box | cylinder | cone | sphere | wedge (ramp, high at the back) | prism (gabled roof, ridge left-right) | outline (path: [[x, y], ...] counter-clockwise, pulled up) | card (one upright picture) | voxel {grid: [w, d, h] cells, palette: ["#rrggbb"], cells: text, bottom layer first, front to back, left to right, as count + letter: "." empty, A first colour; "3.2AB"} | mesh (an imported .glb, keep as it is)',
+    kind: 'box | cylinder | cone | sphere | wedge (ramp, high at the back) | prism (gabled roof, ridge left-right) | outline (path: [[x, y], ...] counter-clockwise, pulled up) | card (one upright picture) | voxel {grid: [w, d, h] cells, palette: ["#rrggbb"], cells: text, bottom layer first, front to back, left to right, as count + letter: "." empty, A first colour; "3.2AB"} | mesh (an imported model, keep as it is)',
     at: '[x, y, z] middle of the bottom', size: '[width, depth, height]', turn: 'degrees around the vertical axis, counter-clockwise (or axes: three unit vectors, the third is the pulling direction)',
     sides: 'cylinder/cone/sphere: 3-64, 24 is round, 6 a hexagon', taper: 'box/cylinder: size of the top compared with the bottom, 1 straight, 0 pointed',
+    group: 'name of the group this shape belongs to; people select, move and copy a group as one',
     mirror: 'true: a second copy on the other side of x = 0', cut: 'name or id of another shape: this one is dug out of it instead of added. Its axes point into that shape; for hollowing use wall + on and leave at out',
-    'wall, on': 'with cut: hollow the shape from this face (top, or front/back/left/right of a box), leaving walls this thick; size[2] is the depth',
+    'wall, on': 'with cut: hollow the shape from this face (top, front/back/left/right of a box, or left/right of a prism, which leaves two slabs and no floor), leaving walls this thick; size[2] is the depth',
     faces: '{face: look}. box: front back left right top bottom; cylinder/cone: side top bottom; sphere: all; wedge: slope back left right bottom; prism: front back (slopes) left right (gables) bottom; outline: top bottom side0 side1 ...; card: front back; "*" = every face. A look is a costume name, "#rrggbb", or {colour, layers: [...]} painted bottom to top',
     layer: 'a costume name, or {costume, x, y offset from the middle of the face, sx, sy scale (both left out = fitted: stretched when the size is close, tiled when opaque, a sticker when it has transparency), r degrees, repeat: true tiles, base: true covers the face, bump 0-4 relief strength (needs light), map: costume holding a normal map, glow: "self" or a costume with only the bright parts, glowAt: "dark" shines at night only}'
 };
@@ -119,7 +120,7 @@ export const readSolidText = (text: string, pictures: Map<string, Picture>): Par
             errors.push(`${where}: a voxel needs grid [w, d, h], palette ["#rrggbb", ...] and cells`);
         }
         if (kind === 'mesh' && !isRow(row.mesh)) {
-            errors.push(`${where}.mesh: import .glb files in the editor; this field cannot be written by hand`);
+            errors.push(`${where}.mesh: import .glb, .fbx or .obj files in the editor; this field cannot be written by hand`);
         }
         const cut = row.cut === undefined ? undefined : ids.find((id, k) => k !== i && (id === row.cut || rows[k].name === row.cut));
         if (row.cut !== undefined && !cut) {

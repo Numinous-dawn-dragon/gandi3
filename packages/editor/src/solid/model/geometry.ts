@@ -36,6 +36,8 @@ export interface Part {
     taper: number;
     colour: string;
     faces: Record<string, Face>;
+    /** 编在哪一组，就是组的名字。 */
+    group?: string;
     mirror?: boolean;
     hidden?: boolean;
     cut?: string;

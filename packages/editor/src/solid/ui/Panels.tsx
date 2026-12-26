@@ -1,57 +1,69 @@
-import React, {useState} from 'react';
-import {LuChevronUp, LuEye, LuEyeOff, LuFlipHorizontal2, LuTrash2} from 'react-icons/lu';
+import React, {useState, useSyncExternalStore} from 'react';
+import {LuChevronDown, LuChevronRight, LuChevronUp, LuEye, LuEyeOff, LuFlipHorizontal2, LuGroup, LuTrash2} from 'react-icons/lu';
 import {countFootprints, makeFootprints} from '../io/footprint';
-import {remove, resized, setFaces, setLayer} from '../model/edit';
-import {Face, Layer, Part, V3, isRound} from '../model/geometry';
+import {onStage, putTilt, setOnStage, tiltsAlready, watchOnStage} from '../io/stage';
+import {carry, groupOf, remove, renameGroup, resized, setFaces, setLayer} from '../model/edit';
+import {Face, Layer, Part, V3, add, boxOf, isRound} from '../model/geometry';
 import {withCell} from './cubes';
+import {Materials} from './Materials';
 import {NONE, SolidSession} from './session';
 import {iconOf} from './Toolbar';
 import {openRigPage} from '@/engine/rigSession';
 import {t, tm} from '@/i18n';
 import {ColourField, Group, NumberField, Segmented, Select, SliderField} from '@/paint2/ui/bits';
 import {Switch} from '@/paint2/ui/kit';
+import {toast} from '@/ui/toast';
 
 /** 左边的形体列表和右边的属性。 */
 
-const Row: React.FC<{session: SolidSession; part: Part; deep: boolean; readOnly: boolean; renaming: boolean; onRename: (id: string | null) => void; onMenu: (x: number, y: number, part: string) => void}> =
+/** 改名的输入框。done 给 null 是没改。 */
+const Rename: React.FC<{name: string; done: (name: string | null) => void}> = ({name, done}) => (
+    <input className="p2-layer-rename" autoFocus defaultValue={name} onFocus={e => e.currentTarget.select()} onClick={e => e.stopPropagation()}
+        onBlur={e => {
+            const next = e.target.value.trim();
+            done(next && next !== name ? next : null);
+        }}
+        onKeyDown={e => {
+            e.stopPropagation();
+            if (e.nativeEvent.isComposing) {
+                return;
+            }
+            if (e.key === 'Escape') {
+                e.currentTarget.value = name;
+            }
+            if (e.key === 'Enter' || e.key === 'Escape') {
+                e.currentTarget.blur();
+            }
+        }} />
+);
+
+const Row: React.FC<{session: SolidSession; part: Part; deep: number; readOnly: boolean; renaming: boolean; onRename: (id: string | null) => void; onMenu: (x: number, y: number, part: string) => void}> =
     ({session, part, deep, readOnly, renaming, onRename, onMenu}) => {
         const {sel, tool} = session.state;
         const on = sel.ids.includes(part.id);
         const patch = (change: Partial<Part>): void => session.commit(session.parts.map(one => (one.id === part.id ? {...one, ...change} : one)));
         return (
-            <div className={`p2-layer${on ? ' is-on' : ''}${part.hidden ? ' is-hidden' : ''}`} data-part={part.id} style={{paddingLeft: `calc(${deep ? 30 : 12}px * var(--g-ui, 1))`}}
+            <div className={`p2-layer${on ? ' is-on' : ''}${part.hidden ? ' is-hidden' : ''}`} data-part={part.id} style={{paddingLeft: `calc(${12 + (deep * 18)}px * var(--g-ui, 1))`}}
                 onClick={e => {
-                    session.select({ids: e.ctrlKey || e.metaKey || e.shiftKey ? (on ? sel.ids.filter(id => id !== part.id) : [...sel.ids, part.id]) : [part.id]});
+                    // 从列表里点的就是它自己，在组里也单独选
+                    session.set({inside: part.group ?? null, sel: {...NONE, ids: e.ctrlKey || e.metaKey || e.shiftKey ? (on ? sel.ids.filter(id => id !== part.id) : [...sel.ids, part.id]) : [part.id]}});
                     if (!readOnly && tool !== 'skin' && !(tool === 'voxel' && part.kind === 'voxel')) {
                         session.setTool('select');
                     }
                 }}
+                onPointerEnter={() => session.set({peek: part.id})} onPointerLeave={() => session.set({peek: null})}
                 onDoubleClick={() => !readOnly && onRename(part.id)}
                 onContextMenu={e => {
                     e.preventDefault();
                     onMenu(e.clientX, e.clientY, part.id);
                 }}>
-                <span className="p2-layer-icon se-icon">{iconOf(part.kind, Boolean(part.cut))}</span>
-                {renaming ? <input className="p2-layer-rename" autoFocus defaultValue={part.name} onFocus={e => e.currentTarget.select()} onClick={e => e.stopPropagation()}
-                    onBlur={e => {
-                        const name = e.target.value.trim();
-                        if (name && name !== part.name) {
-                            patch({name});
-                        }
-                        onRename(null);
-                    }}
-                    onKeyDown={e => {
-                        e.stopPropagation();
-                        if (e.nativeEvent.isComposing) {
-                            return;
-                        }
-                        if (e.key === 'Escape') {
-                            e.currentTarget.value = part.name;
-                        }
-                        if (e.key === 'Enter' || e.key === 'Escape') {
-                            e.currentTarget.blur();
-                        }
-                    }} /> : <span className="p2-layer-name">{part.name}</span>}
+                <span className="p2-layer-icon se-icon">{iconOf(part)}</span>
+                {renaming ? <Rename name={part.name} done={name => {
+                    if (name) {
+                        patch({name});
+                    }
+                    onRename(null);
+                }} /> : <span className="p2-layer-name">{part.name}</span>}
                 {part.mirror ? <span className="se-twin" title={t('左右各一份')}><LuFlipHorizontal2 size={12} /></span> : null}
                 {readOnly ? null : <button type="button" className={`p2-layer-btn${part.hidden ? ' is-active' : ''}`} title={part.hidden ? t('显示') : t('隐藏')} onClick={e => {
                     e.stopPropagation();
@@ -61,12 +73,56 @@ const Row: React.FC<{session: SolidSession; part: Part; deep: boolean; readOnly:
         );
     };
 
+/** 一组：点一下选中整组，三角收起、展开。 */
+const GroupRow: React.FC<{session: SolidSession; name: string; own: Part[]; open: boolean; readOnly: boolean; renaming: boolean; onOpen: () => void; onRename: (id: string | null) => void; onMenu: (x: number, y: number, part: string) => void}> =
+    ({session, name, own, open, readOnly, renaming, onOpen, onRename, onMenu}) => {
+        const {sel} = session.state;
+        const ids = own.map(({id}) => id);
+        const on = ids.every(id => sel.ids.includes(id));
+        const hidden = own.every(part => part.hidden);
+        const pickAll = (more: boolean): void => {
+            session.set({inside: null, sel: {...NONE, ids: more ? [...new Set([...sel.ids, ...ids])] : ids}});
+            if (!readOnly) {
+                session.setTool('select');
+            }
+        };
+        return (
+            <div className={`p2-layer${on ? ' is-on' : ''}${hidden ? ' is-hidden' : ''}`} data-group={name} style={{paddingLeft: 'calc(2px * var(--g-ui, 1))'}} onClick={e => pickAll(e.ctrlKey || e.metaKey || e.shiftKey)}
+                onDoubleClick={() => !readOnly && onRename(`group:${name}`)}
+                onContextMenu={e => {
+                    e.preventDefault();
+                    if (!on) {
+                        pickAll(false);
+                    }
+                    onMenu(e.clientX, e.clientY, ids[0]);
+                }}>
+                <button type="button" className="se-fold" aria-expanded={open} title={open ? t('收起') : t('展开')} onDoubleClick={e => e.stopPropagation()} onClick={e => {
+                    e.stopPropagation();
+                    onOpen();
+                }}>{open ? <LuChevronDown size={12} /> : <LuChevronRight size={12} />}</button>
+                <span className="p2-layer-icon se-icon"><LuGroup /></span>
+                {renaming ? <Rename name={name} done={next => {
+                    if (next) {
+                        session.commit(renameGroup(session.parts, name, next), {inside: null});
+                    }
+                    onRename(null);
+                }} /> : <span className="p2-layer-name">{name}</span>}
+                {readOnly ? null : <button type="button" className={`p2-layer-btn${hidden ? ' is-active' : ''}`} title={hidden ? t('显示') : t('隐藏')} onClick={e => {
+                    e.stopPropagation();
+                    session.commit(session.parts.map(part => (ids.includes(part.id) ? {...part, hidden: !hidden || undefined} : part)));
+                }}>{hidden ? <LuEyeOff size={13} /> : <LuEye size={13} />}</button>}
+            </div>
+        );
+    };
+
 export const PartList: React.FC<{session: SolidSession; readOnly: boolean; renaming: string | null; onRename: (id: string | null) => void; onMenu: (x: number, y: number, part: string) => void}> =
     ({session, readOnly, renaming, onRename, onMenu}) => {
         const {parts, state: {sel}} = session;
         const bodies = parts.filter(({cut}) => !cut).reverse();
-        const row = (part: Part, deep: boolean): React.ReactNode =>
+        const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+        const row = (part: Part, deep: number): React.ReactNode =>
             <Row key={part.id} session={session} part={part} deep={deep} readOnly={readOnly} renaming={renaming === part.id} onRename={onRename} onMenu={onMenu} />;
+        const tree = (body: Part, deep: number): React.ReactNode => <React.Fragment key={body.id}>{row(body, deep)}{parts.filter(({cut}) => cut === body.id).map(part => row(part, deep + 1))}</React.Fragment>;
         return (
             <div className="p2-layers">
                 <div className="p2-layers-head">
@@ -74,7 +130,20 @@ export const PartList: React.FC<{session: SolidSession; readOnly: boolean; renam
                     <span className="p2-layers-order">{readOnly ? null : <button type="button" className="p2-order-btn" title={t('删除')} disabled={!sel.ids.length} onClick={() => session.removeSelected()}><LuTrash2 size={13} /></button>}</span>
                 </div>
                 <div className="p2-layers-list" onClick={e => e.target === e.currentTarget && session.select({})}>
-                    {bodies.map(body => <React.Fragment key={body.id}>{row(body, false)}{parts.filter(({cut}) => cut === body.id).map(part => row(part, true))}</React.Fragment>)}
+                    {bodies.map((body, i) => {
+                        const {group} = body;
+                        if (!group) {
+                            return tree(body, 0);
+                        }
+                        // 整组排在它最上面那个的位置
+                        const own = bodies.filter(one => one.group === group);
+                        const open = !folded.has(group);
+                        return bodies.findIndex(one => one.group === group) !== i ? null : <React.Fragment key={`group:${group}`}>
+                            <GroupRow session={session} name={group} own={own} open={open} readOnly={readOnly} renaming={renaming === `group:${group}`} onRename={onRename} onMenu={onMenu}
+                                onOpen={() => setFolded(new Set(open ? [...folded, group] : [...folded].filter(one => one !== group)))} />
+                            {open ? own.map(one => tree(one, 1)) : null}
+                        </React.Fragment>;
+                    })}
                     {bodies.length ? null : <div className="se-none">{t('还没有形体')}</div>}
                 </div>
             </div>
@@ -93,6 +162,21 @@ const faceName = ({kind, cut}: Part, face: string): string => {
         return face === 'front' ? t('前坡') : t('后坡');
     }
     return kind === 'mesh' ? face : FACES[face] ? t(FACES[face]) : t('侧面 {n}', {n: Number(face.slice(4)) + 1});
+};
+
+/** 摆在哪：正中离中线多远、多靠里，底边离地多高。 */
+const Place: React.FC<{session: SolidSession}> = ({session}) => {
+    const {ids} = session.state.sel;
+    const box = boxOf(session.scene.polys.filter(({part, flip}) => ids.includes(part) && !flip));
+    const at = box ? [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, box.min[2]] : session.part?.at ?? [0, 0, 0];
+    return (
+        <Group title={tm('位置', '立体')} id="solid-place">
+            <div className="se-size">{[t('左右'), t('前后'), t('离地')].map((label, i) => (
+                <NumberField key={i} label={label} value={Math.round(at[i] * 100) / 100} title={[t('0 是正中，往右为正'), t('0 是正中，往里为正'), t('底边离地面多高')][i]}
+                    onChange={n => session.commit(carry(session.parts, ids, p => add(p, [0, 0, 0].map((_, k) => (k === i ? n - at[i] : 0)) as V3)))} />
+            ))}</div>
+        </Group>
+    );
 };
 
 const Form: React.FC<{session: SolidSession; part: Part}> = ({session, part}) => {
@@ -206,6 +290,25 @@ const Whole: React.FC<{session: SolidSession; targetId: string; costumeId: strin
     );
 };
 
+/** 舞台上斜着看，以及让作品运行时也这样。 */
+const OnStage: React.FC<{targetId: string; readOnly: boolean}> = ({targetId, readOnly}) => {
+    const on = useSyncExternalStore(watchOnStage, onStage);
+    const [done, setDone] = useState(tiltsAlready);
+    return (
+        <Group title={tm('舞台')} id="solid-stage">
+            <label className="se-line"><span>{t('编辑时斜着看')}</span><Switch on={on} title={t('在舞台上斜着看')} onChange={setOnStage} /></label>
+            {done ? null : <>
+                <div className="p2-hint">{t('运行作品时镜头默认是平的，看不出立体。')}</div>
+                <div className="se-buttons"><button type="button" className="p2-text-button" disabled={readOnly} title={t('在这个角色里放一段积木：点绿旗后镜头倾斜')}
+                    onClick={() => void putTilt(targetId).then(() => {
+                        setDone(true);
+                        toast.success(t('已放好积木，点绿旗就能看到'));
+                    }).catch((error: Error) => toast.error(error.message))}>{t('让作品也斜着看')}</button></div>
+            </>}
+        </Group>
+    );
+};
+
 const Several: React.FC<{session: SolidSession; ids: string[]}> = ({session, ids}) => {
     const own = session.parts.filter(({id}) => ids.includes(id));
     return (
@@ -213,6 +316,8 @@ const Several: React.FC<{session: SolidSession; ids: string[]}> = ({session, ids
             <ColourField value={own[0].colour} mixed={own.some(({colour}) => colour !== own[0].colour)} onChange={colour => session.change(part => ({...part, colour: colour.slice(0, 7)}))} />
             <label className="se-line"><span>{t('左右各一份')}</span><Switch on={own.every(({mirror}) => mirror)} title={t('左右各一份')} onChange={on => session.change(part => ({...part, mirror: on || undefined}))} /></label>
             <div className="se-buttons">
+                {groupOf(session.parts, ids) ? <button type="button" className="p2-text-button" onClick={() => session.ungroup()}>{t('取消编组')}</button> :
+                    <button type="button" className="p2-text-button" onClick={() => session.group(t('组'))}>{t('编组')}</button>}
                 <button type="button" className="p2-text-button" onClick={() => session.change(part => ({...part, at: [0, part.at[1], part.at[2]]}))}>{t('摆到正中')}</button>
                 <button type="button" className="p2-text-button" onClick={() => session.commit(remove(session.parts, ids), {sel: NONE})}>{t('删除')}</button>
             </div>
@@ -224,13 +329,18 @@ export const Inspector: React.FC<{session: SolidSession; targetId: string; costu
     const {state: {sel, tool}, part, layer} = session;
     return (
         <div className="p2-dock p2-costume-dock">
-            <div className="p2-inspector-heading"><span>{part ? part.name : sel.ids.length > 1 ? t('{n} 个形体', {n: sel.ids.length}) : t('属性栏')}</span>{pin}</div>
+            <div className="p2-inspector-heading"><span>{part ? part.name : sel.ids.length > 1 ? groupOf(session.parts, sel.ids) ?? t('{n} 个形体', {n: sel.ids.length}) : t('属性栏')}</span>{pin}</div>
             <div className="p2-dock-props"><div className={`p2-design${readOnly ? ' se-locked' : ''}`}>
                 {part ? <>
                     {tool === 'skin' && sel.face && layer ? <Texture session={session} part={part} face={sel.face} layer={layer} /> : null}
+                    {part.wall === undefined ? <Place session={session} /> : null}
                     <Form session={session} part={part} />
+                    {part.kind === 'mesh' || part.kind === 'voxel' || part.kind === 'card' || readOnly ? null : <Materials session={session} targetId={targetId} />}
                     <Surface session={session} part={part} />
-                </> : sel.ids.length > 1 ? <Several session={session} ids={sel.ids} /> : <>
+                </> : sel.ids.length > 1 ? <>
+                    <Place session={session} /><Several session={session} ids={sel.ids} />{readOnly ? null : <Materials session={session} targetId={targetId} />}
+                </> : <>
+                    <OnStage targetId={targetId} readOnly={readOnly} />
                     <Whole session={session} targetId={targetId} costumeId={costumeId} readOnly={readOnly} />
                     <div className="p2-hint">{t('选中一个形体后可在此调整')}</div>
                 </>}

@@ -9,7 +9,7 @@
 /* 画面往上多伸出造型条那么高，正中就落在没被挡住的那块的中间。 */
 .se-world { position: absolute; inset: calc(-1 * var(--p2-tl-h, 0px)) 0 0; }
 .se-world > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-.se-world[data-draws] > canvas, .se-world[data-tool="hollow"] > canvas, .se-world[data-tool="fill"] > canvas, .se-world[data-tool="voxel"] > canvas { cursor: crosshair; }
+.se-world[data-draws] > canvas, .se-world[data-tool="hollow"] > canvas, .se-world[data-tool="hole"] > canvas, .se-world[data-tool="fill"] > canvas, .se-world[data-tool="voxel"] > canvas { cursor: crosshair; }
 .se-world[data-tool="skin"] > canvas { cursor: move; }
 
 .se-over { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
@@ -26,6 +26,13 @@
 .se-mark.is-face { fill: color-mix(in srgb, var(--g-accent) 30%, transparent); fill-opacity: 0.8; stroke: #fff; stroke-width: 1; }
 .se-mark.is-twin { fill-opacity: 0.3; stroke-dasharray: 3 3; stroke-opacity: 0.7; }
 
+.se-floor { stroke: var(--g-text-dim); stroke-width: 1; opacity: 0.6; }
+.se-drop { pointer-events: none !important; }
+.se-drop polyline { fill: none; stroke: var(--g-accent); stroke-width: 1.5; stroke-dasharray: 2 4; }
+.se-drop circle { fill: none; stroke: var(--g-accent); stroke-width: 1.5; }
+.se .p2-tool { position: relative; }
+.se-again { position: absolute; right: 4px; bottom: 4px; width: 5px; height: 5px; background: currentcolor; border-radius: 50%; }
+
 .se-dot { cursor: grab; }
 .se-dot circle:last-child { fill: #fff; stroke: var(--g-accent); stroke-width: 2; }
 .se-dot:hover circle:last-child { fill: var(--g-accent); }
@@ -33,13 +40,32 @@
 .se-corner { cursor: move; }
 .se-corner rect { fill: #fff; stroke: var(--g-accent); stroke-width: 1.5; }
 .se-corner:hover rect { fill: var(--g-accent); }
-.se-lift { cursor: ns-resize; }
-.se-lift line:first-of-type { stroke: var(--g-accent); stroke-width: 2; }
-.se-lift polygon { fill: var(--g-accent); }
-.se-turn { cursor: grab; }
-.se-turn circle { fill: var(--g-panel-solid, var(--g-panel)); stroke: var(--g-line); }
-.se-turn path { fill: none; stroke: var(--g-text); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.se-turn:hover circle { stroke: var(--g-accent); }
+/* 移动手柄。颜色照三维软件的习惯：红左右、绿上下、蓝前后。 */
+.se-gizmo { --x: #f0564a; --y: #4c8dff; --z: #55b84a; }
+.se-gizmo .is-x { --c: var(--x); }
+.se-gizmo .is-y { --c: var(--y); }
+.se-gizmo .is-z { --c: var(--z); }
+.se-axis { cursor: grab; }
+.se-axis line:first-of-type { stroke: var(--c); stroke-width: 2; pointer-events: none; }
+.se-axis polygon { fill: var(--c); }
+.se-axis.is-on line:first-of-type, .se-axis:hover line:first-of-type { stroke-width: 3.5; }
+.se-axis.is-on polygon, .se-axis:hover polygon { stroke: var(--c); stroke-width: 3; stroke-linejoin: round; }
+.se-plane { cursor: move; }
+.se-plane polygon { fill: var(--c); fill-opacity: 0.45; stroke: var(--c); stroke-width: 1.5; }
+.se-plane:hover polygon, .se-plane.is-on polygon { fill-opacity: 0.9; }
+.se-free { cursor: move; }
+.se-free rect { fill: rgb(255 214 74 / 30%); stroke: #ffd64a; stroke-width: 1.5; }
+.se-free:hover rect, .se-free.is-on rect { fill: #ffd64a; }
+.se-gizmo .is-dim { opacity: 0.25; }
+.se-ring { cursor: grab; }
+.se-ring polyline { fill: none; stroke: var(--c); stroke-width: 2.5; stroke-linejoin: round; }
+.se-ring .is-back { stroke-width: 1.5; opacity: 0.28; pointer-events: none; }
+.se-ring .se-fat { stroke: transparent; stroke-width: 14; pointer-events: stroke; }
+.se-ring:hover polyline:not(.is-back, .se-fat), .se-ring.is-on polyline:not(.is-back, .se-fat) { stroke-width: 4; }
+.se-zoom { cursor: nesw-resize; }
+.se-zoom rect { fill: var(--g-accent); stroke: #fff; stroke-width: 1.5; }
+.se-zoom path { fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.se-zoom:hover rect { fill: color-mix(in srgb, var(--g-accent) 80%, #fff); }
 .se-frame { pointer-events: none !important; }
 .se-frame > g { pointer-events: auto; cursor: nwse-resize; }
 .se-frame > g.is-turn { cursor: grab; }
@@ -137,3 +163,13 @@
 .se-palette { display: flex; flex-wrap: wrap; gap: 4px; }
 .se-palette button { width: 18px; height: 18px; padding: 0; border: 1px solid var(--g-line); border-radius: calc(4px * var(--g-radius)); cursor: pointer; }
 .se-palette button.is-on { outline: 2px solid var(--g-accent); outline-offset: 1px; }
+
+.se-fold { display: flex; flex: none; align-items: center; justify-content: center; width: 16px; height: 20px; margin-right: -4px; padding: 0; color: inherit; background: none; border: 0; border-radius: calc(4px * var(--g-radius)); cursor: pointer; }
+.se-fold:hover { background: var(--g-hover); }
+.se .p2-zoom button.is-on { color: var(--g-text); background: color-mix(in srgb, var(--g-text) 14%, transparent); }
+.se-mats { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.se-mats button { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 0; font: inherit; font-size: 11px; color: var(--g-text-dim); background: none; border: 0; cursor: pointer; }
+.se-mats img { width: 100%; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--g-line); border-radius: calc(7px * var(--g-radius)); }
+.se-mats button:hover { color: var(--g-text); }
+.se-mats button:hover img { border-color: var(--g-accent); }
+.se-mats span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

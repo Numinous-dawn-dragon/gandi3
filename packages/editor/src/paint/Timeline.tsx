@@ -51,7 +51,7 @@ import {DRAWING_ACCEPT} from '@/bitmap/io/formats';
 import {openCostume} from '@/bitmap/io/costume';
 import {isBitmapCostume} from '@/bitmap/io/costume';
 import {isSolidCostume} from '@/solid/io/costume';
-import {importModel, isModelFile} from '@/solid/io/importer';
+import {MODEL_ACCEPT, importModel, isModelFile} from '@/solid/io/importer';
 import {BatchEdit, coloursOf, editCostumes} from './batchCostumes';
 import {costumeChange} from './costumeHistory';
 import {canSplitCostume, splitGifCostume} from './splitGif';
@@ -2627,24 +2627,27 @@ const Timeline: React.FC<Props> = ({
             <input
                 ref={file}
                 type="file"
-                accept={`image/svg+xml,image/png,image/jpeg,image/bmp,image/gif,video/mp4,video/webm,${DRAWING_ACCEPT}${isStage ? '' : ',.glb,.vox'}`}
+                accept={`image/svg+xml,image/png,image/jpeg,image/bmp,image/gif,video/mp4,video/webm,${DRAWING_ACCEPT}${isStage ? '' : `,${MODEL_ACCEPT}`}`}
                 multiple
                 hidden
                 onChange={e => {
                     const chosen = [...(e.target.files ?? [])];
                     e.target.value = '';
                     const plans: Awaited<ReturnType<typeof drawingCostumes>>[] = [];
-                    addInto(() => chosen.reduce(
+                    // 模型先来：和它一起选的贴图、材质归它，剩下的图片才各成一张造型
+                    const models = isStage ? [] : chosen.filter(isModelFile);
+                    const taken = new Set<File>(models.length ? chosen.filter(f => /\.mtl$/i.test(f.name)) : []);
+                    addInto(() => [...models, ...chosen.filter(f => !models.includes(f))].reduce(
                         (chain, f) => chain.then(
-                            () => (isDrawingFile(f) ? drawingCostumes(f).then(async plan => {
+                            () => (taken.has(f) ? undefined : isDrawingFile(f) ? drawingCostumes(f).then(async plan => {
                                 plans.push(plan);
                                 for (const made of plan.costumes) {
                                     // eslint-disable-next-line no-await-in-loop
                                     await engine.vm.addCostume(made.md5, made, targetId);
                                 }
-                            }) : isModelFile(f) ? importModel(f, targetId) : uploadCostume(f, targetId).then(() => undefined))
+                            }) : models.includes(f) ? importModel(f, targetId, chosen.map(one => ({file: one, folder: ''}))).then(used => used.forEach(one => taken.add(one))) : uploadCostume(f, targetId).then(() => undefined))
                         ),
-                        Promise.resolve()
+                        Promise.resolve() as Promise<void>
                     ), () => {
                         const target = targetById(targetId);
                         if (!target || isStage) {

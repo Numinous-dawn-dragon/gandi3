@@ -1,13 +1,16 @@
 import type {Picture} from '../io/pictures';
-import {COLOURS, remove, withCuts} from '../model/edit';
-import {Hit, Kind, Layer, Part, Scene, SceneMaker, V3, boxOf, pick} from '../model/geometry';
-import {Eye, HOME, Lens, fitting} from '../model/lens';
+import {COLOURS, carry, dropOf, groupOf, grouped, remove, ungrouped, wholeOf, withCuts} from '../model/edit';
+import {Hit, Kind, Layer, Part, Scene, SceneMaker, V3, add, boxOf, pick} from '../model/geometry';
+import {Eye, HOME, Lens, above, fitting} from '../model/lens';
 
 /** 立体造型编辑器的状态：形体、撤销、选中了什么、从哪里看。手势在 gestures.ts，存盘在 io/keeper.ts。 */
 
-export type Tool = 'select' | Exclude<Kind, 'card' | 'mesh'> | 'hollow' | 'skin' | 'fill';
-export const isShapeTool = (tool: Tool): tool is Exclude<Tool, 'select' | 'hollow' | 'skin' | 'fill' | 'voxel'> =>
-    !['select', 'hollow', 'skin', 'fill', 'voxel'].includes(tool);
+export type Tool = 'select' | Exclude<Kind, 'card' | 'mesh'> | 'hollow' | 'hole' | 'skin' | 'fill';
+export const isShapeTool = (tool: Tool): tool is Exclude<Tool, 'select' | 'hollow' | 'hole' | 'skin' | 'fill' | 'voxel'> =>
+    !['select', 'hollow', 'hole', 'skin', 'fill', 'voxel'].includes(tool);
+
+/** 选中以后出哪种手柄：移动、旋转、改大小。一次只有一种，不挤在一起。 */
+export type Grip = 'move' | 'turn' | 'size';
 
 export interface Sel {
     ids: string[];
@@ -26,6 +29,8 @@ export interface Gesture {
     up?: () => void;
     cancel: () => void;
     press?: (x: number, y: number) => boolean;
+    /** 就按现在的样子定下来：换工具、按回车时用。没有的就是放弃。 */
+    settle?: () => void;
 }
 
 export type CubeTool = 'add' | 'erase' | 'paint' | 'pull' | 'fill' | 'pick';
@@ -46,7 +51,16 @@ export interface Mark {points: V3[]; look: 'cube' | 'gone' | 'face'; colour?: st
 
 export interface State {
     tool: Tool;
+    /** 画完一个接着画，不回到选择。 */
+    again: boolean;
+    grip: Grip;
+    /** 进到哪一组里面了：里面的形体可以单独选。 */
+    inside: string | null;
+    /** 开洞开成方的还是圆的。 */
+    hole: 'box' | 'cylinder';
     sel: Sel;
+    /** 列表里指着的形体。 */
+    peek: string | null;
     over: Hit | null;
     mirror: boolean;
     snap: boolean;
@@ -68,12 +82,15 @@ const HISTORY = 200;
 
 export class SolidSession {
     state: State = {
-        tool: 'select', sel: NONE, over: null, mirror: true, snap: true, colour: COLOURS[0], eye: HOME, size: {width: 1, height: 1}, note: null, guides: [], hint: null, lamp: null,
+        tool: 'select', again: false, grip: 'move', inside: null, hole: 'box', sel: NONE, peek: null, over: null, mirror: false, snap: true, colour: COLOURS[0], eye: HOME, size: {width: 1, height: 1}, note: null, guides: [], hint: null, lamp: null,
         cubes: {tool: 'add', form: 'dot', width: 1, whole: false, everywhere: false, cell: 4}, marks: []
     };
     parts: Part[];
     /** 能贴的图，造型 id → 图。 */
     pictures = new Map<string, Picture>();
+    /** 正拖过来、还没收进角色的那张图，只在画面上先看个样子。 */
+    private guest: Picture | null = null;
+    private dressed: {pictures: Map<string, Picture>; guest: Picture; all: Map<string, Picture>} | null = null;
     gesture: Gesture | null = null;
     /** 起笔的平面，按住 Shift 时一直用它。 */
     plane: {at: V3; axes: [V3, V3, V3]; host: Hit | null} | null = null;
@@ -129,12 +146,27 @@ export class SolidSession {
         this.listeners.forEach(listener => listener());
     }
     set (patch: Partial<State>): void {
-        this.state = {...this.state, ...patch};
+        this.state = {...this.state, ...patch, ...(patch.eye ? {eye: above(patch.eye)} : {})};
         this.tell();
     }
     setPictures (pictures: Map<string, Picture>): void {
         this.pictures = pictures;
         this.set({});
+    }
+
+    /** 画面上要用的图：角色里的，加上正拖过来的那张。 */
+    get looks (): Map<string, Picture> {
+        const {guest, pictures} = this;
+        if (!guest) {
+            return pictures;
+        }
+        if (this.dressed?.guest !== guest || this.dressed.pictures !== pictures) {
+            this.dressed = {pictures, guest, all: new Map(pictures).set(guest.id, guest)};
+        }
+        return this.dressed.all;
+    }
+    invite (guest: Picture | null): void {
+        this.guest = guest;
     }
 
     // ---- 形体
@@ -227,6 +259,33 @@ export class SolidSession {
     select (sel: Partial<Sel>): void {
         this.set({sel: {...NONE, ...sel}});
     }
+    /** 点中一个形体：在组里就选中整组，已经进到组里的选它自己。 */
+    pickPart (id: string, more: Partial<Sel> = {}): void {
+        const {sel: {ids: had}, inside} = this.state;
+        const {ids, group} = wholeOf(this.parts, id, inside);
+        this.set({sel: {...NONE, ...more, ids: had.includes(ids[0]) ? had : ids}, inside: group === inside ? inside : null});
+    }
+    /** 进到组里，单独选中这一个。不在组里的返回 false。 */
+    enter (id: string): boolean {
+        const {group} = wholeOf(this.parts, id);
+        if (group === null || group === this.state.inside) {
+            return false;
+        }
+        this.set({inside: group, sel: {...NONE, ids: [id]}});
+        return true;
+    }
+    group (name: string): void {
+        const ids = this.state.sel.ids.filter(id => this.parts.some(part => part.id === id && !part.cut));
+        if (ids.length > 1 && groupOf(this.parts, ids) === null) {
+            this.commit(grouped(this.parts, ids, name), {sel: {...NONE, ids}, inside: null});
+        }
+    }
+    ungroup (): void {
+        const {ids} = this.state.sel;
+        if (this.parts.some(part => part.group && ids.includes(part.id))) {
+            this.commit(ungrouped(this.parts, ids), {inside: null});
+        }
+    }
     removeSelected (): void {
         const {ids} = this.state.sel;
         if (ids.length > 0) {
@@ -241,9 +300,28 @@ export class SolidSession {
 
     // ---- 工具和手势
 
-    setTool (tool: Tool): void {
+    setTool (tool: Tool, again = false): void {
+        this.settle();
         this.cancel();
-        this.set({tool, hint: null, over: null});
+        this.set({tool, again, hint: null, over: null});
+    }
+    /** 正拉着高度的就按现在这样定下来，返回有没有。 */
+    settle (): boolean {
+        const {gesture} = this;
+        if (!gesture?.settle) {
+            return false;
+        }
+        this.gesture = null;
+        gesture.settle();
+        return true;
+    }
+    /** 选中的落到下面的形体或者地面上。 */
+    land (): void {
+        const {ids} = this.state.sel;
+        const drop = dropOf(this.parts, this.still.polys, ids);
+        if (drop && Math.abs(drop.gap) > 0.01) {
+            this.commit(carry(this.parts, ids, ([x, y, z]) => [x, y, z - drop.gap]));
+        }
     }
     cancel (): void {
         const {gesture} = this;
@@ -265,6 +343,15 @@ export class SolidSession {
     hit (x: number, y: number, scene = this.scene, only: Parameters<typeof pick>[3] = null): Hit | null {
         const {from, way} = this.lens.ray(x, y);
         return pick(scene.polys, from, way, only);
+    }
+    /** 滚轮：朝鼠标指着的地方推近、拉远。 */
+    zoom (x: number, y: number, k: number): void {
+        const {eye, size} = this.state;
+        const {lens} = this;
+        cancelAnimationFrame(this.flight);
+        const dist = Math.max(20, Math.min(3000, eye.dist * k));
+        const pull = (1 - (dist / eye.dist)) / lens.scale;
+        this.set({eye: {...eye, dist, target: add(add(eye.target, lens.right, (x - (size.width / 2)) * pull), lens.up, ((size.height / 2) - y) * pull)}});
     }
     fly (to: Partial<Eye>): void {
         cancelAnimationFrame(this.flight);

@@ -48,6 +48,17 @@ export const settle = (part, parts) => {
     const neg = v => v.map(n => -n);
     const less = n => Math.max(1, n - part.wall * 2);
     const deep = part.size[2];
+    if (body.kind === 'prism') {
+        // 屋顶从山墙往里掏，底下敞开，剩两片一样厚的坡
+        const b = d / 2;
+        const high = Math.max(0.5, h - part.wall * Math.hypot(b, h) / b);
+        const half = b * high / h;
+        const left = part.on === 'left';
+        return {
+            ...part, kind: 'outline', taper: 1, at: local(body, [left ? -w / 2 : w / 2, 0, high / 2]), axes: left ? [Y, Z, X] : [neg(Y), Z, neg(X)],
+            size: [half * 2, high, deep], path: [[-half, -high / 2], [half, -high / 2], [0, high / 2]]
+        };
+    }
     const place = (at, axes, size) => ({...part, kind: body.kind, sides: body.sides, taper: 1, at: local(body, at), axes, size});
     switch (part.on) {
         case 'front': return place([0, -d / 2, h / 2], [X, neg(Z), Y], [less(w), less(h), deep]);
@@ -75,7 +86,7 @@ const polygon = (v, part, face, extra) => {
 };
 
 /** 凹多边形切成三角：挖空只认凸的。 */
-const triangulate = points => {
+export const triangulate = points => {
     const left = points.map((_, i) => i);
     const out = [];
     const area = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);

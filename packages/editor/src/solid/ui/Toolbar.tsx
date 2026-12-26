@@ -1,11 +1,12 @@
-import React, {useLayoutEffect, useRef, useState} from 'react';
+import React, {useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {
-    LuBlocks, LuBox, LuBoxes, LuCircle, LuCone, LuCylinder, LuEraser, LuFlipHorizontal2, LuImage, LuLayers, LuLightbulb, LuMagnet, LuMaximize, LuMousePointer2, LuPaintBucket, LuPaintbrush, LuPenTool,
-    LuPipette, LuPyramid, LuRedo2, LuRotateCw, LuTriangleRight, LuUndo2, LuX
+    LuBlocks, LuBox, LuBoxes, LuCircle, LuCone, LuCylinder, LuEraser, LuFlipHorizontal2, LuImage, LuLayers, LuLightbulb, LuMagnet, LuMaximize, LuPaintBucket, LuPaintbrush, LuPenTool,
+    LuMove, LuPipette, LuPyramid, LuRotate3D, LuScaling, LuTheater, LuRedo2, LuRotateCw, LuTriangleRight, LuUndo2, LuX
 } from 'react-icons/lu';
 import {firstLayer, setFaces, setLayer} from '../model/edit';
-import {Layer, V3, add, boxOf} from '../model/geometry';
-import {CubeKit, CubeTool, SolidSession, Tool} from './session';
+import {Layer, Part, V3, add, boxOf} from '../model/geometry';
+import {onStage, setOnStage, watchOnStage} from '../io/stage';
+import {CubeKit, CubeTool, Grip, SolidSession, Tool, isShapeTool} from './session';
 import {t, tm} from '@/i18n';
 import {Segmented} from '@/paint2/ui/bits';
 import {Scrub} from '@/paint2/ui/Scrub';
@@ -23,22 +24,31 @@ const PullIcon = (
         <path d="M4 15l8 4 8-4M4 15l8-4 8 4M12 11V3M9 6l3-3 3 3" />
     </svg>
 );
+/** 墙上开了一扇门。 */
+const HoleIcon = (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="1.5" /><path d="M9 20v-8.5a3 3 0 0 1 6 0V20" />
+    </svg>
+);
+export const GRIPS: Record<Grip, {name: string; icon: React.ReactNode}> = {
+    move: {name: tm('移动'), icon: <LuMove />}, turn: {name: tm('旋转'), icon: <LuRotate3D />}, size: {name: tm('改大小'), icon: <LuScaling />}
+};
 export const TOOLS: Record<Tool, {name: string; icon: React.ReactNode}> = {
-    select: {name: tm('选择'), icon: <LuMousePointer2 />},
+    select: {name: tm('选择'), icon: <LuMove />},
     box: {name: tm('方块', '立体'), icon: <LuBox />}, cylinder: {name: tm('圆柱'), icon: <LuCylinder />}, prism: {name: tm('屋顶'), icon: <LuPyramid />},
     wedge: {name: tm('斜坡', '立体'), icon: <LuTriangleRight />}, cone: {name: tm('圆锥'), icon: <LuCone />}, sphere: {name: tm('球', '立体'), icon: <LuCircle />},
     outline: {name: tm('画轮廓'), icon: <LuPenTool />}, voxel: {name: tm('搭方块'), icon: <LuBlocks />},
-    hollow: {name: tm('掏空'), icon: HollowIcon}, skin: {name: tm('贴图'), icon: <LuImage />}, fill: {name: tm('填色'), icon: <LuPaintBucket />}
+    hollow: {name: tm('掏空'), icon: HollowIcon}, hole: {name: tm('开洞'), icon: HoleIcon}, skin: {name: tm('贴图'), icon: <LuImage />}, fill: {name: tm('填色'), icon: <LuPaintBucket />}
 };
-const GROUPS: Tool[][] = [['select'], ['box', 'cylinder', 'prism', 'wedge', 'cone', 'sphere', 'outline', 'voxel'], ['hollow'], ['skin', 'fill']];
+const GROUPS: Tool[][] = [['box', 'cylinder', 'prism', 'wedge', 'cone', 'sphere', 'outline', 'voxel'], ['hole', 'hollow'], ['skin', 'fill']];
 
 export const keyOf = (id: string): string => comboFor(`paint.solid.${id}`);
 export const withKey = (name: string, id: string): string => {
     const key = keyOf(id);
     return key ? `${name}  ${readable(key)}` : name;
 };
-const Button: React.FC<{title: string; on?: boolean; toggle?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode; id?: string}> = ({title, on, toggle, disabled, onClick, children, id}) => (
-    <button type="button" className={`p2-tool${toggle ? ' p2-toggle' : ''}${on ? ' is-on' : ''}`} aria-pressed={on} title={title} aria-label={title.split('  ')[0]} disabled={disabled} data-tool={id} onClick={onClick}>{children}</button>
+const Button: React.FC<{title: string; on?: boolean; toggle?: boolean; disabled?: boolean; onClick: () => void; onDoubleClick?: () => void; children: React.ReactNode; id?: string}> = ({title, on, toggle, disabled, onClick, onDoubleClick, children, id}) => (
+    <button type="button" className={`p2-tool${toggle ? ' p2-toggle' : ''}${on ? ' is-on' : ''}`} aria-pressed={on} title={title} aria-label={title.split('  ')[0]} disabled={disabled} data-tool={id} onClick={onClick} onDoubleClick={onDoubleClick}>{children}</button>
 );
 
 const CUBES: Record<CubeTool, {name: string; icon: React.ReactNode}> = {
@@ -70,7 +80,7 @@ const CubeBar: React.FC<{session: SolidSession}> = ({session}) => {
 };
 
 /** 一行放得下工具条和撤销条要多宽，不够就把按钮收紧；还不够时撤销条折到第二行，视角方块跟着往下让。 */
-const ROOMY = 780;
+const ROOMY = 860;
 const useLane = (): {lane: React.RefObject<HTMLDivElement>; hud: React.RefObject<HTMLDivElement>; tight: boolean} => {
     const [lane, hud] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
     const [tight, setTight] = useState(false);
@@ -136,8 +146,9 @@ const LayerBar: React.FC<{session: SolidSession; layer: Layer}> = ({session, lay
 };
 
 export const Toolbar: React.FC<{session: SolidSession; readOnly: boolean; undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean}> = ({session, readOnly, undo, redo, canUndo, canRedo}) => {
-    const {state: {tool, colour, mirror, snap, sel}, layer} = session;
+    const {state: {tool, again, grip, hole, colour, mirror, snap, sel}, layer} = session;
     const {lane, hud, tight} = useLane();
+    const staged = useSyncExternalStore(watchOnStage, onStage);
     const paint = (next: string): void => {
         session.set({colour: next});
         // 选着形体时改的就是它
@@ -149,22 +160,34 @@ export const Toolbar: React.FC<{session: SolidSession; readOnly: boolean; undo: 
         <div ref={lane} className={`p2-lane${tight ? ' is-tight' : ''}`}>
             <div className="p2-toolbar">
                 {readOnly ? null : <div className="p2-tools" role="toolbar">
+                    {(Object.keys(GRIPS) as Grip[]).map(id => <Button key={id} id={`grip-${id}`} title={withKey(t(GRIPS[id].name), id)} on={tool === 'select' && grip === id}
+                        onClick={() => {
+                            session.setTool('select');
+                            session.set({grip: id});
+                        }}>{GRIPS[id].icon}</Button>)}
                     {GROUPS.map((group, i) => <React.Fragment key={i}>
-                        {i ? <div className="p2-sep" /> : null}
-                        {group.map(id => <Button key={id} id={id} title={withKey(t(TOOLS[id].name), id)} on={tool === id} onClick={() => session.setTool(id)}>{TOOLS[id].icon}</Button>)}
+                        <div className="p2-sep" />
+                        {group.map(id => {
+                            const repeats = isShapeTool(id) || id === 'hollow';
+                            const name = t(TOOLS[id].name);
+                            return <Button key={id} id={id} title={withKey(repeats ? t('{tool}，双击连续画', {tool: name}) : name, id)} on={tool === id}
+                                onClick={() => session.setTool(id)} onDoubleClick={repeats ? () => session.setTool(id, true) : undefined}>
+                                {TOOLS[id].icon}{again && tool === id ? <i className="se-again" /> : null}</Button>;
+                        })}
                     </React.Fragment>)}
                     <CurrentColour value={colour} onChange={paint} />
                     <div className="p2-sep" />
                     <Button toggle title={withKey(t('左右对称：画一边，另一边跟着有'), 'mirror')} on={mirror} onClick={() => session.set({mirror: !mirror})}><LuFlipHorizontal2 /></Button>
                     <Button toggle title={t('吸附：正中、边、角和格子（按住 Alt 临时关闭）')} on={snap} onClick={() => session.set({snap: !snap})}><LuMagnet /></Button>
                 </div>}
-                {readOnly ? null : tool === 'voxel' ? <CubeBar session={session} /> : tool === 'skin' && layer ? <LayerBar session={session} layer={layer} /> : null}
+                {readOnly ? null : tool === 'voxel' ? <CubeBar session={session} /> : tool === 'hole' ? <div className="p2-nodebar se-bar"><Segmented value={hole} onChange={next => session.set({hole: next})} options={[{value: 'box', label: t('方的')}, {value: 'cylinder', label: t('圆的')}]} /></div> : tool === 'skin' && layer ? <LayerBar session={session} layer={layer} /> : null}
             </div>
             <div ref={hud} className="p2-hud">
                 <div className="p2-zoom">
                     <button type="button" title={t('撤销  Ctrl+Z')} disabled={!canUndo} onClick={undo}><LuUndo2 size={17} /></button>
                     <button type="button" title={t('重做  Ctrl+Shift+Z')} disabled={!canRedo} onClick={redo}><LuRedo2 size={17} /></button>
                     <div className="p2-sep" />
+                    <button type="button" data-on-stage="" className={staged ? 'is-on' : ''} aria-pressed={staged} title={t('在舞台上斜着看')} onClick={() => setOnStage(!staged)}><LuTheater size={16} /></button>
                     <button type="button" title={withKey(t('适应内容'), 'fit')} onClick={() => session.fit()}><LuMaximize size={16} /></button>
                 </div>
             </div>
@@ -172,4 +195,4 @@ export const Toolbar: React.FC<{session: SolidSession; readOnly: boolean; undo: 
     );
 };
 
-export const iconOf = (kind: string, cut: boolean): React.ReactNode => (cut ? HollowIcon : kind === 'mesh' ? <LuBoxes /> : kind === 'card' ? <LuImage /> : TOOLS[kind as Tool]?.icon ?? <LuBox />);
+export const iconOf = ({kind, cut, wall}: Part): React.ReactNode => (cut ? (wall === undefined ? HoleIcon : HollowIcon) : kind === 'mesh' ? <LuBoxes /> : kind === 'card' ? <LuImage /> : TOOLS[kind as Tool]?.icon ?? <LuBox />);

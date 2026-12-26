@@ -1,5 +1,5 @@
-import {INSIDE, canHollow, carry, cornersOf, layerAt, makePart, round, setFaces, setLayer, spanOf, spin, stretch, wallFor} from '../model/edit';
-import {GROUND, Hit, Layer, Part, Surf, V3, add, cross, dot, flipX, isCarvable, isRound, local, scaled, sub, unit} from '../model/geometry';
+import {INSIDE, canHollow, carry, cornersOf, dropOf, freshName, layerAt, magnet, makePart, round, setFaces, setLayer, spanOf, spansAlong, spin, stretch, wallFor, wholeOf, withCuts, zoomed} from '../model/edit';
+import {GROUND, Hit, Layer, Part, Poly, Surf, V3, add, boxOf, cross, dot, flipX, isCarvable, isRound, local, pick, scaled, sub, unit} from '../model/geometry';
 import {Gesture, Keys, NONE, Sel, SolidSession, Tool, isShapeTool} from './session';
 import {startCubes} from './cubes';
 import {t, tm} from '@/i18n';
@@ -19,6 +19,9 @@ export const show = (n: number): string => String(Math.round(n * 10) / 10);
 const between = (n: number, low: number, high: number): number => Math.max(low, Math.min(high, n));
 /** 开着吸附时两个单位一格，按住 Alt 临时关掉。 */
 const stepOf = (session: SolidSession, keys?: Keys): number => (session.state.snap && !keys?.altKey ? 2 : 0.1);
+
+/** 开洞工具能挖的地方提示，和找不到时的一样。 */
+const HOLE_HINT = tm('在墙面、顶面这些平整的面上按住拖，门窗多大就拖多大');
 
 type Aim = {onPlane: (x: number, y: number, at: V3, normal: V3) => V3 | null; onLine: (x: number, y: number, at: V3, axis: V3) => number};
 const aimOf = (session: SolidSession, flip: boolean): Aim => {
@@ -95,7 +98,57 @@ export const snapped = (session: SolidSession, p: V3, plane: Plane, keys?: Keys)
     return {p: point(i ?? round(a, step), j ?? round(b, step)), lines};
 };
 
-// ---- 拉一个形体：先拖出底面，松手再定高度
+/** 沿一个方向挪动时能对齐的地方：别的形体的两头和正中，地面。 */
+interface Marks {edges: number[]; middles: number[]}
+const marksAlong = (session: SolidSession, axis: V3, except: Set<string>): Marks => {
+    const {polys, placed} = session.still;
+    const spans = spansAlong(polys, axis, id => !except.has(id) && !placed.get(id)?.cut);
+    return {edges: [...spans.flatMap(({min, max}) => [min, max]), ...(Math.abs(axis[2]) > 0.98 ? [0] : [])], middles: spans.map(({min, max}) => (min + max) / 2)};
+};
+/** 吸附开着时多近算对上：屏幕上 9 个像素。 */
+const nearOf = (session: SolidSession, keys: Keys): number => (session.state.snap && !keys.altKey ? 9 / session.lens.scale : 0);
+/** 对齐线：过 at、沿 way 的一段。 */
+const guideAt = (at: V3, way: V3): V3[] => [add(at, way, -70), add(at, way, 70)];
+
+/** 在左右对称的另一份上画的，换算成画在原来那一份上。 */
+const unflipped = (part: Part): Part => ({
+    ...part, at: flipX(part.at), axes: [scaled(flipX(part.axes[0]), -1), flipX(part.axes[1]), flipX(part.axes[2])],
+    ...(part.path ? {path: part.path.map(([x, y]): [number, number] => [-x, y]).reverse()} : {})
+});
+/** 左右对称开着时，要不要在另一边再来一份：底面跨着中线的不用。 */
+const twinOf = (session: SolidSession, {axes: [right]}: Plane, middle: V3, wide: number): true | undefined =>
+    (session.state.mirror && Math.abs(middle[0]) > 0.5 && Math.abs(middle[0]) - (Math.abs(right[0]) > 0.98 ? wide / 2 : 0) > -0.01) || undefined;
+
+// ---- 画一个形体：点一下放一个现成的；或者拖出底面，松手再定高度
+
+/** 点一下放多大。 */
+const STAMPS: Partial<Record<Part['kind'], V3>> = {prism: [48, 40, 24], wedge: [40, 40, 24]};
+/** 在 p 这里点一下会放下什么。放在别的形体上时按它的大小来，不会把它整个盖住。 */
+export const stampOf = (session: SolidSession, kind: Part['kind'], plane: Plane, p: V3): Part => {
+    const part = makePart(kind, kindName(kind), {at: p, axes: plane.axes, colour: session.state.colour});
+    const roof = roofOver(session, plane, part);
+    if (roof) {
+        return {...roof, size: [roof.size[0], roof.size[1], Math.max(4, round(Math.min(roof.size[0], roof.size[1]) * 0.4, 2))]};
+    }
+    const host = plane.host && session.still.placed.get(plane.host.part);
+    const upright = Math.abs(plane.axes[2][2]) > 0.9;
+    const k = host ? Math.min(1, (Math.min(...host.size) * 0.6) / 40) : 1;
+    const size = (STAMPS[kind] ?? [40, 40, 40]).map((n, i) => (host ? Math.max(4, round(n * k * (i === 2 && !upright ? 0.4 : 1), 2)) : n)) as V3;
+    return {...part, size, mirror: twinOf(session, plane, p, size[0])};
+};
+/** 它的底面外框，点之前先画出来。 */
+export const footOf = (part: Part): V3[] => {
+    const [a, b] = [part.size[0] / 2, part.size[1] / 2];
+    const ring: V3[] = isRound(part.kind) ? Array.from({length: 33}, (_, i) => [Math.cos((i * Math.PI) / 16) * a, Math.sin((i * Math.PI) / 16) * b, 0]) :
+        [[-a, -b, 0], [a, -b, 0], [a, b, 0], [-a, b, 0], [-a, -b, 0]];
+    return ring.map(p => local(part, p));
+};
+/** 画好了，收进来。 */
+const place = (session: SolidSession, part: Part): void => {
+    const {parts, state: {again, tool}} = session;
+    const whole = {...part, name: freshName(parts, part.name)};
+    session.commit([...parts, whole], {...CLEAR, tool: again ? tool : 'select', inside: null, sel: {...NONE, ids: [whole.id]}});
+};
 
 /** 底面定了，上下移动定高度，点一下确定。往里推就是挖。 */
 const raise = (session: SolidSession, plane: Plane, base: Part): Gesture => {
@@ -106,12 +159,21 @@ const raise = (session: SolidSession, plane: Plane, base: Part): Gesture => {
     const reach = Math.abs(base.at[0]);
     let part = base;
     let start: number | null = null;
+    const marks = marksAlong(session, normal, new Set());
+    const level = dot(base.at, normal);
+    const settle = (): void => {
+        // 没往上拉就点了确定：给一个看得出是立体的高度
+        const whole = part.size[2] < 1 ? {...part, size: [part.size[0], part.size[1], 30] as V3} : part;
+        place(session, plane.host?.flip && whole.cut ? unflipped(whole) : whole);
+    };
     session.set({hint: hostId ? t('往外拉长出来，往里推挖进去；点一下确定') : t('上下移动定高度，点一下确定')});
     return {
         move: (x, y, keys) => {
             const s = session.lens.onLine(x, y, base.at, normal);
             start ??= s;
-            const height = round(s - start, stepOf(session, keys));
+            // 和旁边的一样高时停一下
+            const same = magnet([level + s - start], marks.edges.filter(n => Math.abs(n - level) > 1), nearOf(session, keys));
+            const height = same ? round(same.at - level, 0.1) : round(s - start, stepOf(session, keys));
             const [w, d] = base.size;
             const {mirror} = session.state;
             const sideways = Math.abs(normal[0]) > 0.98;
@@ -126,16 +188,29 @@ const raise = (session: SolidSession, plane: Plane, base: Part): Gesture => {
             } else {
                 part = {...base, size: [w, d, Math.max(0.5, height)], ...(sideways ? {mirror: mirror || undefined} : {})};
             }
-            session.preview([...session.parts, part]);
-            session.set({note: {x, y, text}});
+            session.preview([...session.parts, plane.host?.flip && part.cut ? unflipped(part) : part]);
+            const top = add(base.at, normal, height);
+            session.set({note: {x, y, text}, guides: same ? [guideAt(top, right), guideAt(top, up)] : []});
         },
         press: () => {
-            const whole = part.size[2] < 1 ? {...part, size: [part.size[0], part.size[1], 30] as V3} : part;
-            session.commit([...session.parts, whole], {...CLEAR, tool: 'select', sel: {...NONE, ids: [whole.id]}});
+            settle();
             return true;
         },
-        cancel: () => undefined
+        settle, cancel: () => undefined
     };
+};
+
+/** 屋顶、圆锥在顶面上点一下：照着这个面盖上去，四周出檐。屋脊顺着长的那边。 */
+const roofOver = (session: SolidSession, {host, axes}: Plane, part: Part): Part | null => {
+    const body = host && session.still.placed.get(host.part);
+    if (!body || host.face !== 'top' || axes[2][2] < 0.98 || !(part.kind === 'prism' ? body.kind === 'box' : part.kind === 'cone' && body.kind === 'cylinder')) {
+        return null;
+    }
+    const [w, d] = [body.size[0] * body.taper, body.size[1] * body.taper];
+    const eave = between(round(Math.min(w, d) * 0.1, 2), 2, 10) * 2;
+    const [x, y, z] = body.axes;
+    const long = w >= d || part.kind === 'cone';
+    return {...part, at: local(body, [0, 0, body.size[2]]), axes: long ? body.axes : [y, scaled(x, -1), z], size: long ? [w + eave, d + eave, 0.5] : [d + eave, w + eave, 0.5], sides: body.kind === 'cylinder' ? body.sides : part.sides, mirror: body.mirror};
 };
 
 const drawShape = (session: SolidSession, kind: Part['kind'], x0: number, y0: number, keys0: Keys): Gesture | null => {
@@ -146,8 +221,6 @@ const drawShape = (session: SolidSession, kind: Part['kind'], x0: number, y0: nu
     const [right, up] = plane.axes;
     const start = snapped(session, plane.p, plane, keys0).p;
     const level = Math.abs(right[0]) > 0.98;
-    // 底面跨着中线就不用再来一份
-    const twin = (middle: V3, wide: number): true | undefined => (session.state.mirror && Math.abs(middle[0]) > 0.5 && Math.abs(middle[0]) - (level ? wide / 2 : 0) > -0.01) || undefined;
     let part = makePart(kind, kindName(kind), {at: start, axes: plane.axes, size: [0, 0, 0.5], colour: session.state.colour});
     let moved = false;
     let locked = keys0.shiftKey;
@@ -177,14 +250,14 @@ const drawShape = (session: SolidSession, kind: Part['kind'], x0: number, y0: nu
                 }
                 [a, b] = [Math.max(1, Math.abs(a)), Math.max(1, Math.abs(b))];
             }
-            part = {...part, at, size: [a, b, 0.5], mirror: twin(at, a)};
+            part = {...part, at, size: [a, b, 0.5], mirror: twinOf(session, plane, at, a)};
             session.preview([...session.parts, part]);
             session.set({guides: lines, note: {x, y, text: isRound(kind) ? t('直径 {n}', {n: show(a)}) : `${show(a)} × ${show(b)}`}});
         },
         up: () => {
             if (!moved) {
-                part = {...part, size: [24, 24, 0.5], mirror: twin(start, 24)};
-                session.preview([...session.parts, part]);
+                place(session, stampOf(session, kind, plane, start));
+                return;
             }
             session.set({guides: []});
             session.gesture = raise(session, plane, part);
@@ -273,13 +346,70 @@ export const dragPoint = (session: SolidSession, i: number): Gesture | null => {
     };
 };
 
+// ---- 开洞：在墙上拖出多大，门窗就多大
+
+/** 从面上这一点往里，多厚就穿出去了。 */
+const thickAt = (session: SolidSession, body: string, {p, n, flip}: Hit): number => {
+    const own = withCuts(session.parts, [body]);
+    // 找的是背对着的面，翻过来就能照平常的办法找
+    const back = session.still.polys.filter(poly => own.has(poly.part) && poly.flip === flip)
+        .map(poly => ({...poly, n: scaled(poly.n, -1), w: -poly.w, v: [...poly.v].reverse()}));
+    const way = scaled(n, -1);
+    return (pick(back, add(p, way, 0.02), way)?.t ?? 20) + 0.02;
+};
+const drawHole = (session: SolidSession, x0: number, y0: number): Gesture | null => {
+    const plane = planeAt(session, x0, y0, false);
+    const hit = plane?.host;
+    const host = hit && session.still.placed.get(hit.part);
+    const body = host && session.parts.find(({id}) => id === (host.cut ?? host.id));
+    if (!plane || !hit || !body || !isCarvable(body.kind)) {
+        session.set({hint: t(HOLE_HINT)});
+        return null;
+    }
+    const [right, up, normal] = plane.axes;
+    const start = snapped(session, plane.p, plane).p;
+    const thick = thickAt(session, body.id, hit);
+    // 薄墙直接穿过去，实心的先凹进去一块，之后可以拉深
+    const thin = thick < 14 || session.parts.some(({cut, wall}) => cut === body.id && wall !== undefined);
+    const deep = thin ? thick + 1 : Math.max(2, round(Math.min(12, thick * 0.3), 2));
+    const make = (at: V3, w: number, h: number): Part => {
+        const part = makePart(session.state.hole, t('洞'), {
+            cut: body.id, colour: INSIDE, at, axes: [right, scaled(up, -1), scaled(normal, -1)], size: [w, h, deep], mirror: twinOf(session, plane, at, w)
+        });
+        return hit.flip ? unflipped(part) : part;
+    };
+    let part = make(start, 14, 14);
+    let moved = false;
+    return {
+        move: (x, y, keys) => {
+            const raw = session.lens.onPlane(x, y, plane.at, normal);
+            if (!raw || (!moved && Math.hypot(x - x0, y - y0) < 4)) {
+                return;
+            }
+            moved = true;
+            const {p, lines} = snapped(session, raw, plane, keys);
+            let [a, b] = [dot(sub(p, start), right), dot(sub(p, start), up)];
+            if (keys.shiftKey) {
+                const side = Math.max(Math.abs(a), Math.abs(b));
+                [a, b] = [side * (a < 0 ? -1 : 1), side * (b < 0 ? -1 : 1)];
+            }
+            part = make(add(add(start, right, a / 2), up, b / 2), Math.max(1, Math.abs(a)), Math.max(1, Math.abs(b)));
+            session.preview([...session.parts, part]);
+            session.set({guides: lines, note: {x, y, text: `${show(Math.abs(a))} × ${show(Math.abs(b))}`}});
+        },
+        // 开着洞接着开下一个：窗户多半不止一扇
+        up: () => session.commit([...session.parts, {...part, name: freshName(session.parts, part.name)}], {...CLEAR, sel: {...NONE, ids: [part.id], flip: hit.flip}}),
+        cancel: () => undefined
+    };
+};
+
 // ---- 掏空
 
 const drawHollow = (session: SolidSession, x0: number, y0: number): Gesture | null => {
     const hit = session.hit(x0, y0);
     const body = hit && session.still.placed.get(hit.part);
     if (!hit || !body || !canHollow(body, hit.face)) {
-        session.set({hint: t('选一个平面往里拖，比如圆柱的顶面、方块的正面')});
+        session.set({hint: t('选一个平面往里拖，比如圆柱的顶面、方块的正面、屋顶的山墙')});
         return null;
     }
     const [normal, at] = hit.flip ? [flipX(hit.n), flipX(hit.p)] : [hit.n, hit.p];
@@ -302,44 +432,213 @@ const drawHollow = (session: SolidSession, x0: number, y0: number): Gesture | nu
             session.preview([...session.parts, part]);
             session.set({note: {x, y, text: through ? t('挖穿') : t('深 {deep}，壁厚 {wall}', {deep: show(depth), wall: show(wall)})}});
         },
-        up: () => session.commit([...session.parts, part], {...CLEAR, tool: 'select', sel: {...NONE, ids: [part.id], flip: hit.flip}}),
+        up: () => session.commit([...session.parts, part], {...CLEAR, tool: session.state.again ? 'hollow' : 'select', sel: {...NONE, ids: [part.id], flip: hit.flip}}),
         cancel: () => undefined
     };
 };
 
 // ---- 选中以后：挪、拉、抬、转
 
-const beginMove = (session: SolidSession, x0: number, y0: number, hit: Hit): Gesture => {
+/** 掏空的坑跟着外形走，动它就是动外形。 */
+const moversOf = (session: SolidSession): string[] => [...new Set(session.state.sel.ids.map(id => {
+    const part = session.parts.find(one => one.id === id);
+    return part?.wall !== undefined && part.cut ? part.cut : id;
+}))];
+
+/** 选中的沿 axes 这几个方向挪。free 是鼠标此刻该挪多少，还没挪远时是 null。 */
+const slide = (session: SolidSession, axes: V3[], free: (x: number, y: number) => V3 | null, note?: (by: V3, keys: Keys) => string): Gesture => {
     const base = session.parts;
-    // 掏空的坑跟着外形走，拖它就是拖外形
-    const movers = [...new Set(session.state.sel.ids.map(id => {
-        const part = base.find(one => one.id === id);
-        return part?.wall !== undefined && part.cut ? part.cut : id;
-    }))];
-    const own = base.find(({id}) => id === hit.part);
-    const lead = session.still.placed.get(own?.wall !== undefined && own.cut ? own.cut : hit.part) as Part;
-    const aim = aimOf(session, hit.flip);
-    const grab = hit.flip ? flipX(hit.p) : hit.p;
-    const [right, up, normal] = lead.axes;
+    const movers = moversOf(session);
+    const all = withCuts(base, movers);
+    const own = session.still.polys.filter(({part, flip}) => movers.includes(part) && !flip);
+    const middle = boxOf(own);
+    const centre: V3 = middle ? scaled(add(middle.min, middle.max), 0.5) : [0, 0, 0];
+    const twin = base.some(({id, mirror}) => mirror && movers.includes(id));
+    /** 自己在每个方向上从哪到哪，和别人的哪里能对上。左右方向上还有正中。 */
+    const lanes = axes.map(axis => {
+        const spans = spansAlong(own, axis, () => true);
+        const marks = marksAlong(session, axis, all);
+        return {
+            axis, min: Math.min(...spans.map(({min}) => min)), max: Math.max(...spans.map(({max}) => max)),
+            edges: marks.edges, middles: Math.abs(axis[0]) > 0.9 && !twin ? [0, ...marks.middles] : marks.middles
+        };
+    });
     let next = base;
     return {
         move: (x, y, keys) => {
-            const p = next === base && Math.hypot(x - x0, y - y0) < 4 ? null : aim.onPlane(x, y, grab, normal);
-            if (!p) {
+            const to = free(x, y);
+            if (!to) {
                 return;
             }
-            const step = stepOf(session, keys);
-            const free = sub(p, grab);
-            let by = add(scaled(right, round(dot(free, right), step)), up, round(dot(free, up), step));
-            const guides: V3[][] = [];
-            if (session.state.snap && !keys.altKey && !lead.mirror && Math.abs(normal[0]) < 0.9 && Math.abs(lead.at[0] + by[0]) < 5) {
-                by = [-lead.at[0], by[1], by[2]];
-                const middle = add(lead.at, by);
-                guides.push([add(middle, up, -70), add(middle, up, 70)]);
-            }
+            const near = nearOf(session, keys);
+            let by: V3 = [0, 0, 0];
+            const snaps = lanes.map(({axis, min, max, edges, middles}) => {
+                const go = dot(to, axis);
+                const [edge, half] = [magnet([min + go, max + go], edges, near), magnet([((min + max) / 2) + go], middles, near)];
+                const got = edge && half ? (Math.abs(edge.by) <= Math.abs(half.by) ? edge : half) : edge ?? half;
+                by = add(by, axis, got ? go + got.by : round(go, stepOf(session, keys)));
+                return got;
+            });
+            const at = add(centre, by);
+            const guides = snaps.flatMap((got, i) => {
+                if (!got) {
+                    return [];
+                }
+                // 对齐线画在同一个平面里、和这个方向垂直的那边
+                const {axis} = lanes[i];
+                const across = lanes.find((_, k) => k !== i)?.axis ?? (Math.abs(axis[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1]);
+                return [guideAt(add(at, axis, got.at - dot(at, axis)), across)];
+            });
             next = carry(base, movers, q => add(q, by));
             session.preview(next);
-            session.set({guides});
+            session.set({guides, ...(note ? {note: {x, y, text: note(by, keys)}} : {})});
+        },
+        up: () => session.commit(next, CLEAR), cancel: () => undefined
+    };
+};
+
+const beginMove = (session: SolidSession, x0: number, y0: number, hit: Hit): Gesture => {
+    const own = session.parts.find(({id}) => id === hit.part);
+    const lead = session.still.placed.get(own?.wall !== undefined && own.cut ? own.cut : hit.part) as Part;
+    const aim = aimOf(session, hit.flip);
+    const grab = hit.flip ? flipX(hit.p) : hit.p;
+    // 挂在墙上的沿墙挪；歪着放的、几个一起挪的，贴着地面挪
+    const square = Math.max(...lead.axes[2].map(Math.abs)) > 0.98 && moversOf(session).length === 1;
+    const [right, up, normal] = square ? lead.axes : GROUND;
+    let moved = false;
+    return slide(session, [right, up], (x, y) => {
+        moved = moved || Math.hypot(x - x0, y - y0) >= 4;
+        const p = moved ? aim.onPlane(x, y, grab, normal) : null;
+        return p && sub(p, grab);
+    });
+};
+
+/** 移动手柄摆在选中的这些的正中。half 是盒子在三个方向上的一半多大。 */
+export const gizmoAt = (session: SolidSession): {at: V3; half: V3} | null => {
+    const {scene, state: {sel}} = session;
+    const movers = moversOf(session);
+    const box = boxOf(scene.polys.filter(({part, flip}) => movers.includes(part) && !flip)) ?? boxOf([...scene.placed.values()].filter(({id}) => movers.includes(id)).map(boxed));
+    if (!box || sel.ids.length === 0) {
+        return null;
+    }
+    return {at: scaled(add(box.min, box.max), 0.5), half: scaled(sub(box.max, box.min), 0.5)};
+};
+/** 挖出来的坑自己没有面，按大小算出八个角。 */
+const boxed = (part: Part): Poly => {
+    const [a, b, h] = [part.size[0] / 2, part.size[1] / 2, part.size[2]];
+    const corners = [-a, a].flatMap(x => [-b, b].flatMap(y => [0, h].map((z): V3 => [x, y, z])));
+    return {v: corners.map(p => ({p: local(part, p), n: [0, 0, 1], u: 0, v: 0})), n: [0, 0, 1], w: 0, part: part.id, face: '', flip: false};
+};
+
+const SIDE: Array<{axis: V3; name: string}> = [{axis: [1, 0, 0], name: tm('左右')}, {axis: [0, 1, 0], name: tm('前后')}, {axis: [0, 0, 1], name: tm('上下', '方向')}];
+/** 拖移动手柄。which 是能动的方向（0 左右、1 前后、2 上下）：一个是箭头，两个是平面方块，三个是中间那个，跟着鼠标走。 */
+export const dragGizmo = (session: SolidSession, which: number[], x0: number, y0: number): Gesture | null => {
+    const spot = gizmoAt(session);
+    if (!spot) {
+        return null;
+    }
+    const {flip} = session.state.sel;
+    const aim = aimOf(session, flip);
+    const axes = which.map(i => SIDE[i].axis);
+    const low = spot.at[2] - spot.half[2];
+    const note = (by: V3): string => (which.length === 1 && which[0] === 2 ? t('离地 {n}', {n: show(low + by[2])}) :
+        which.map(i => `${t(SIDE[i].name)} ${show(by[i] * (i === 0 && flip ? -1 : 1))}`).join('  '));
+    if (which.length === 1) {
+        const start = aim.onLine(x0, y0, spot.at, axes[0]);
+        return slide(session, axes, (x, y) => scaled(axes[0], aim.onLine(x, y, spot.at, axes[0]) - start), note);
+    }
+    const {forward} = session.lens;
+    const normal = which.length === 2 ? SIDE[3 - which[0] - which[1]].axis : flip ? flipX(forward) : forward;
+    const start = aim.onPlane(x0, y0, spot.at, normal);
+    return start && slide(session, axes, (x, y) => {
+        const p = aim.onPlane(x, y, spot.at, normal);
+        return p && sub(p, start);
+    }, note);
+};
+
+/** 旋转手柄的三个圈：绕哪根轴，圈上的两个方向（顺着它转是正的）。 */
+export const RINGS: Array<{axis: V3; u: V3; v: V3}> = [
+    {axis: [1, 0, 0], u: [0, 1, 0], v: [0, 0, 1]}, {axis: [0, 1, 0], u: [0, 0, 1], v: [1, 0, 0]}, {axis: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0]}
+];
+/** 圈上 angle 那里的一点。 */
+export const ringAt = (at: V3, {u, v}: {u: V3; v: V3}, r: number, angle: number): V3 => add(add(at, u, Math.cos(angle) * r), v, Math.sin(angle) * r);
+/** 拖一个圈，绕那根轴转。r 是圈画得多大。 */
+export const dragRing = (session: SolidSession, which: number, r: number, x0: number, y0: number): Gesture | null => {
+    const spot = gizmoAt(session);
+    if (!spot) {
+        return null;
+    }
+    const {flip} = session.state.sel;
+    const {lens} = session;
+    const aim = aimOf(session, flip);
+    const ring = RINGS[which];
+    const {axis, u, v} = ring;
+    const base = session.parts;
+    const movers = moversOf(session);
+    const all = withCuts(base, movers);
+    const points = session.still.polys.filter(({part, flip: other}) => all.has(part) && !other).flatMap(poly => poly.v.map(({p}) => p));
+    const floor = spot.at[2] - spot.half[2];
+    // 本来放得稳的，歪倒以后还贴着原来那个高度
+    const rests = which !== 2 && Math.abs(dropOf(base, session.still.polys, movers)?.gap ?? 1) < 0.05;
+    const angleOf = (x: number, y: number): number | null => {
+        const p = aim.onPlane(x, y, spot.at, axis);
+        return p && Math.atan2(dot(sub(p, spot.at), v), dot(sub(p, spot.at), u));
+    };
+    const screen = (angle: number): [number, number] => {
+        const p = ringAt(spot.at, ring, r, angle);
+        return lens.project(flip ? flipX(p) : p);
+    };
+    // 圈几乎侧对着人时角度算不准，改成沿着圈的方向拖多远转多少
+    const edgeOn = Math.abs(dot(lens.forward, axis)) < 0.3;
+    const near = Array.from({length: 72}, (_, i) => (i * Math.PI) / 36).reduce((best, a) => {
+        const [x, y] = screen(a);
+        const far = Math.hypot(x - x0, y - y0);
+        return far < best.far ? {a, far} : best;
+    }, {a: 0, far: Infinity}).a;
+    const [p0, p1] = [screen(near - 0.05), screen(near + 0.05)];
+    const along = [p1[0] - p0[0], p1[1] - p0[1]];
+    let last = angleOf(x0, y0);
+    let turned = 0;
+    let next = base;
+    return {
+        move: (x, y, keys) => {
+            if (edgeOn) {
+                turned = (((x - x0) * along[0]) + ((y - y0) * along[1])) / Math.max(1e-6, (along[0] ** 2) + (along[1] ** 2)) * 0.1;
+            } else {
+                const now = angleOf(x, y);
+                if (now !== null && last !== null) {
+                    turned += Math.atan2(Math.sin(now - last), Math.cos(now - last));
+                }
+                last = now ?? last;
+            }
+            const degrees = round((turned * 180) / Math.PI, keys.altKey ? 1 : 15);
+            const turn = spin(axis, (degrees * Math.PI) / 180);
+            const move = (p: V3): V3 => add(spot.at, turn(sub(p, spot.at)));
+            const sink = rests ? floor - points.reduce((low, p) => Math.min(low, move(p)[2]), Infinity) : 0;
+            next = degrees === 0 ? base : carry(base, movers, p => add(move(p), [0, 0, sink]).map(n => Math.round(n * 1e4) / 1e4) as V3, turn);
+            session.preview(next);
+            const spokes = [near, near + ((degrees * Math.PI) / 180)].map(a => [spot.at, ringAt(spot.at, ring, r, a)].map(p => (flip ? flipX(p) : p)));
+            session.set({guides: spokes, note: {x, y, text: `${degrees}°`}});
+        },
+        up: () => session.commit(next, CLEAR), cancel: () => undefined
+    };
+};
+/** 改大小手柄正中的方块：往右上拖整个变大，往左下变小。底面正中不动。 */
+export const dragZoom = (session: SolidSession, x0: number, y0: number): Gesture | null => {
+    const spot = gizmoAt(session);
+    if (!spot) {
+        return null;
+    }
+    const base = session.parts;
+    const movers = moversOf(session);
+    const pivot: V3 = [spot.at[0], spot.at[1], spot.at[2] - spot.half[2]];
+    let next = base;
+    return {
+        move: (x, y, keys) => {
+            const k = between(round(Math.exp(((x - x0) - (y - y0)) / 150), session.state.snap && !keys.altKey ? 0.05 : 0.01), 0.05, 20);
+            next = k === 1 ? base : zoomed(base, movers, pivot, k);
+            session.preview(next);
+            session.set({note: {x, y, text: `${Math.round(k * 100)}%`}});
         },
         up: () => session.commit(next, CLEAR), cancel: () => undefined
     };
@@ -366,69 +665,24 @@ export const dragHandle = (session: SolidSession, dir: number, side: number, x0:
     const from = handleAt(part, dir, side);
     const start = aim.onLine(x0, y0, from, axis);
     const middle = mirror && dir === 0 && Math.abs(part.axes[0][0]) > 0.9 && Math.abs(part.at[0]) < 0.01;
+    const marks = marksAlong(session, axis, withCuts(base, [part.id, ...(part.cut ? [part.cut] : [])])).edges;
     let next = base;
     return {
         move: (x, y, keys) => {
-            const by = round((aim.onLine(x, y, from, axis) - start) * side, stepOf(session, keys));
+            const go = aim.onLine(x, y, from, axis) - start;
+            const edge = dot(from, axis);
+            const same = part.wall === undefined ? magnet([edge + go], marks, nearOf(session, keys)) : null;
+            const by = same ? round((same.at - edge) * side, 0.1) : round(go * side, stepOf(session, keys));
             next = stretch(base, part.id, dir, side, by, {even: middle || keys.shiftKey, one: keys.shiftKey});
             const now = next.find(({id}) => id === part.id) as Part;
             session.preview(next);
-            session.set({note: {x, y, text: now.wall !== undefined && dir < 2 ? t('壁厚 {n}', {n: show(now.wall)}) :
+            const spot = add(from, axis, by * side);
+            session.set({guides: same ? [guideAt(spot, part.axes[(dir + 1) % 3]), guideAt(spot, part.axes[(dir + 2) % 3])] : [], note: {x, y, text: now.wall !== undefined && dir < 2 ? t('壁厚 {n}', {n: show(now.wall)}) :
                 now.cut && dir === 2 ? t('深 {n}', {n: show(now.size[2])}) : now.size.map(show).join(' × ')}});
         },
         up: () => session.commit(next, CLEAR), cancel: () => undefined
     };
 };
-export const dragLift = (session: SolidSession, x0: number, y0: number): Gesture | null => {
-    const {part, state: {sel}} = session;
-    if (!part) {
-        return null;
-    }
-    const base = session.parts;
-    const aim = aimOf(session, sel.flip);
-    const axis = part.axes[2];
-    const start = aim.onLine(x0, y0, part.at, axis);
-    let next = base;
-    return {
-        move: (x, y, keys) => {
-            const by = round(aim.onLine(x, y, part.at, axis) - start, stepOf(session, keys));
-            next = carry(base, sel.ids, p => add(p, axis, by));
-            session.preview(next);
-            session.set({note: {x, y, text: Math.abs(axis[2]) > 0.9 ? t('离地 {n}', {n: show(part.at[2] + (axis[2] * by))}) : show(by)}});
-        },
-        up: () => session.commit(next, CLEAR), cancel: () => undefined
-    };
-};
-export const dragTurn = (session: SolidSession, x0: number, y0: number): Gesture | null => {
-    const {part, state: {sel}} = session;
-    if (!part) {
-        return null;
-    }
-    const base = session.parts;
-    const aim = aimOf(session, sel.flip);
-    const [right, up, normal] = part.axes;
-    const angle = (x: number, y: number): number | null => {
-        const p = aim.onPlane(x, y, part.at, normal);
-        return p && Math.atan2(dot(sub(p, part.at), up), dot(sub(p, part.at), right));
-    };
-    const start = angle(x0, y0) ?? 0;
-    let next = base;
-    return {
-        move: (x, y, keys) => {
-            const now = angle(x, y);
-            if (now === null) {
-                return;
-            }
-            const degrees = round(((now - start) * 180) / Math.PI, keys.altKey ? 1 : 15);
-            const turn = spin(normal, (degrees * Math.PI) / 180);
-            next = carry(base, sel.ids, p => add(part.at, turn(sub(p, part.at))), turn);
-            session.preview(next);
-            session.set({note: {x, y, text: `${((degrees % 360) + 360) % 360}°`}});
-        },
-        up: () => session.commit(next, CLEAR), cancel: () => undefined
-    };
-};
-
 // ---- 贴图
 
 /** 平铺的图可能比面还大，手柄缩到面里，始终够得着。 */
@@ -568,13 +822,16 @@ export const press = (session: SolidSession, x: number, y: number, {button, ctrl
     if (tool === 'hollow') {
         return drawHollow(session, x, y);
     }
+    if (tool === 'hole') {
+        return drawHole(session, x, y);
+    }
     if (tool === 'voxel') {
         return startCubes(session, x, y, {...keys, ctrlKey}) ?? orbit(session, x, y, false);
     }
     const hit = session.hit(x, y);
     if (!hit) {
         if (!ctrlKey && !keys.shiftKey) {
-            session.select({});
+            session.set({sel: NONE, inside: null});
         }
         return orbit(session, x, y, false);
     }
@@ -590,19 +847,20 @@ export const press = (session: SolidSession, x: number, y: number, {button, ctrl
         return dragLayer(session, x, y, 'move');
     }
     if (ctrlKey || keys.shiftKey) {
-        const has = sel.ids.includes(hit.part);
-        session.select({ids: has ? sel.ids.filter(id => id !== hit.part) : [...sel.ids, hit.part], flip: hit.flip});
+        const {ids: own} = wholeOf(session.parts, hit.part, session.state.inside);
+        session.select({ids: sel.ids.includes(own[0]) ? sel.ids.filter(id => !own.includes(id)) : [...sel.ids, ...own], flip: hit.flip});
         return null;
     }
     // 点在已经一起选中的某一个上：不散开，接着拖一群
-    session.select({ids: sel.ids.includes(hit.part) ? sel.ids : [hit.part], face: hit.face, flip: hit.flip});
+    session.pickPart(hit.part, {face: hit.face, flip: hit.flip});
     return beginMove(session, x, y, hit);
 };
 
 export const HINTS: Partial<Record<Tool, string>> = {
     hollow: tm('按住一个平面往里拖，四周自动留一圈壁'),
+    hole: HOLE_HINT,
     fill: tm('点一个面填色，按住 Shift 填整个形体'),
-    skin: tm('从造型条把图拖到面上；点已贴图的面，直接拖动、缩放、旋转'),
+    skin: tm('点一个面，再从右边选材质；造型条和资源库里的图也能直接拖上来'),
     outline: tm('一点一点画出外形，点回起点闭合'),
     voxel: tm('按住 Ctrl 擦除，Alt 吸色，Shift 锁定在这一层；右键拖动转视角')
 };

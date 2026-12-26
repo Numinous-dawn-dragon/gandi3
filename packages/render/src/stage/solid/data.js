@@ -2,7 +2,7 @@ import {GROUND, KINDS} from './geometry.js';
 import {MAX_TRIANGLES} from './mesh.js';
 
 /**
- * 立体造型存成什么样：造型上的 solid: {version: 1, parts: [形体, …]}，形体的字段见 geometry.js。
+ * 立体造型存成什么样：造型上的 solid: {version: 1, parts: [形体, …]}，形体的字段见 geometry.js。group 是编在哪一组，写组的名字，只有编辑器用。
  *
  * faces[面] 是 {colour, bare, layers: [贴图, …]}，layers 从下往上叠，bare 是底下不垫纯色，图透明的地方就镂空。一张贴图：
  *   costume 本角色的造型 id   x y 图的正中离面的正中多远   sx sy 放大几倍（负的是翻过来）   r 转多少度
@@ -54,7 +54,7 @@ const cleanPart = (raw, i) => {
         at: vector(raw.at, [0, 0, 0]), axes, size: vector(raw.size, [32, 32, 32], 0.01),
         sides: Math.round(number(raw.sides, 24, 3, 64)), taper: number(raw.taper, 1, 0, 4), colour: colour(raw.colour) || '#c9cdd6',
         faces: Object.fromEntries(Object.entries(raw.faces || {}).filter(([, face]) => face && typeof face === 'object').map(([name, face]) => [name, cleanFace(face)])),
-        mirror: raw.mirror === true || undefined, hidden: raw.hidden === true || undefined,
+        group: raw.cut ? undefined : text(raw.group), mirror: raw.mirror === true || undefined, hidden: raw.hidden === true || undefined,
         cut: text(raw.cut), wall: raw.cut ? number(raw.wall, undefined, 0.1) : undefined, on: raw.cut ? text(raw.on) : undefined,
         path: kind === 'outline' ? path : undefined,
         ...(kind === 'voxel' && {

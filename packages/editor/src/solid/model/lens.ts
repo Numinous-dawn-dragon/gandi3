@@ -12,6 +12,23 @@ export interface Eye {
     flat: boolean;
 }
 export const HOME: Eye = {yaw: 0.42, pitch: 0.42, dist: 330, target: [0, 0, 34], flat: false};
+/** 镜头离地至少是到目标距离的几成。再低就和地面成了一条线，站在地上的东西看着像浮着。 */
+const LOW = 0.05;
+/** 镜头不钻到地面底下。 */
+export const above = (eye: Eye): Eye => {
+    if (eye.flat) {
+        return eye;
+    }
+    const {yaw, dist, target: [x, y, z]} = eye;
+    const [s, c] = [Math.sin(eye.pitch), Math.cos(eye.pitch)];
+    const back = -z / s;
+    if (z < 0 && s > 0.1 && dist - back > 20) {
+        // 平移把目标推到了地面下：换成同一条视线上地面的那一点，画面一点不变
+        return {...eye, dist: dist - back, target: [x + (Math.sin(yaw) * c * back), y - (Math.cos(yaw) * c * back), 0]};
+    }
+    const high = Math.max(0, z);
+    return {...eye, target: [x, y, high], pitch: Math.max(eye.pitch, Math.asin(Math.max(-1, LOW - (high / dist))))};
+};
 const FOV = Math.tan((32 * Math.PI) / 360);
 
 /** 镜头此刻的几个方向，以及空间和屏幕（CSS 像素）的来回换算。 */

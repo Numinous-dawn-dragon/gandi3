@@ -2,13 +2,14 @@ import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExterna
 import {Costume, partsOf} from '../io/costume';
 import {SolidKeeper} from '../io/keeper';
 import {picturesOf} from '../io/pictures';
-import {add, scaled} from '../model/geometry';
-import {carry, duplicate, setFaces, withCuts} from '../model/edit';
+import {add, boxOf, scaled} from '../model/geometry';
+import {carry, cloned, duplicate, groupOf, setFaces, wholeOf, withCuts} from '../model/edit';
+import {followOnStage, onStage, peekStage, watchOnStage} from '../io/stage';
 import type {Part, V3} from '../model/geometry';
-import {NONE, SolidSession, Tool} from './session';
+import {Grip, NONE, SolidSession, Tool} from './session';
 import {Inspector, PartList} from './Panels';
 import {Stage, ViewCube} from './Stage';
-import {TOOLS, Toolbar, keyOf} from './Toolbar';
+import {GRIPS, TOOLS, Toolbar, keyOf} from './Toolbar';
 import './editor.css';
 import {canEdit} from '@/collab/session';
 import {t} from '@/i18n';
@@ -61,6 +62,26 @@ const Workspace: React.FC<{
 
     /* 撤销：造型条上的批量修改和这里谁是最近的一下，先撤谁。 */
     const sheet = `${targetId}/${costumeId}`;
+    /* 舞台上跟着斜着看这个角色，形体一改镜头也跟着调。 */
+    const staged = useSyncExternalStore(watchOnStage, onStage);
+    useEffect(() => {
+        if (!staged) {
+            return undefined;
+        }
+        let {parts} = session;
+        const show = (): void => peekStage(targetId, boxOf(session.still.polys));
+        const stop = followOnStage(show);
+        const off = session.onState(() => {
+            if (session.parts !== parts) {
+                parts = session.parts;
+                show();
+            }
+        });
+        return () => {
+            off();
+            stop();
+        };
+    }, [session, targetId, staged]);
     const undo = useCallback(() => {
         const batch = !session.gesture && canUndoBatch(targetId) && (batchHot(targetId) === 'undo' || batchAtBoundary(targetId, sheet, session.depth, true) || !session.canUndo);
         if (batch) {
@@ -96,13 +117,11 @@ const Workspace: React.FC<{
     const actions = useMemo(() => {
         const ids = (): string[] => session.state.sel.ids;
         const place = (parts: Part[], by: V3): void => {
-            const next = duplicate([...session.parts, ...parts], parts.map(({id}) => id), by);
-            const made = new Set(next.ids);
             // 从别的角色粘过来的，贴图在这边没有，去掉
-            const fresh = next.parts.slice(session.parts.length + parts.length).map(part => setFaces([part], part.id, Object.keys(part.faces), face => ({
+            const fresh = cloned(parts, session.parts, by).map(part => setFaces([part], part.id, Object.keys(part.faces), face => ({
                 ...face, ...(face.layers ? {layers: face.layers.filter(({costume}) => session.pictures.has(costume))} : {})
             }))[0]);
-            session.commit([...session.parts, ...fresh], {sel: {...NONE, ids: fresh.filter(({id, cut}) => made.has(id) && !cut).map(({id}) => id)}, tool: 'select'});
+            session.commit([...session.parts, ...fresh], {sel: {...NONE, ids: fresh.filter(({cut}) => !cut).map(({id}) => id)}, tool: 'select', inside: null});
         };
         return {
             copy: () => {
@@ -123,6 +142,7 @@ const Workspace: React.FC<{
                     session.commit(next.parts, {sel: {...NONE, ids: next.ids}});
                 }
             },
+            group: () => session.group(t('组')),
             all: () => session.select({ids: session.parts.filter(({cut}) => !cut).map(({id}) => id)}),
             nudge: (by: V3) => session.commit(carry(session.parts, ids(), p => add(p, by)))
         };
@@ -148,16 +168,32 @@ const Workspace: React.FC<{
             const {state} = session;
             const step = e.shiftKey ? 10 : 1;
             const arrow = ({arrowleft: [-1, 0, 0], arrowright: [1, 0, 0], arrowup: [0, 1, 0], arrowdown: [0, -1, 0], pageup: [0, 0, 1], pagedown: [0, 0, -1]} as Record<string, V3>)[e.key.toLowerCase()];
+            // 在组里先退回整组，再按才取消选中
+            const leave = (): void => {
+                const {inside, sel: {ids: [first]}} = state;
+                session.set({inside: null, sel: inside && first ? {...NONE, ids: wholeOf(session.parts, first).ids} : NONE});
+            };
             const edits: Record<string, () => void> = {
-                'ctrl+z': back, 'ctrl+shift+z': ahead, 'ctrl+y': ahead, 'delete': () => session.removeSelected(), 'backspace': () => session.removeSelected(), 'ctrl+d': act.duplicate, 'ctrl+v': act.paste
+                'ctrl+z': back, 'ctrl+shift+z': ahead, 'ctrl+y': ahead, 'delete': () => session.removeSelected(), 'backspace': () => session.removeSelected(), 'ctrl+d': act.duplicate, 'end': () => session.land(), 'ctrl+g': act.group, 'ctrl+shift+g': () => session.ungroup(), 'ctrl+v': act.paste
             };
             const views: Record<string, () => void> = {
-                'escape': () => (session.gesture ? session.cancel() : state.tool !== 'select' ? session.setTool('select') : session.select({})), 'ctrl+c': act.copy, 'ctrl+a': act.all
+                'enter': () => void session.settle(), 'escape': () => (session.gesture ? session.cancel() : state.tool !== 'select' ? session.setTool('select') : leave()), 'ctrl+c': act.copy, 'ctrl+a': act.all
             };
+            if (plain === 'enter' && !session.gesture?.settle) {
+                return;
+            }
             const run = views[plain] ?? (locked ? undefined : edits[plain]) ??
                 (arrow && !e.ctrlKey && !e.altKey && state.sel.ids.length > 0 && !locked ? () => act.nudge(scaled(arrow, step)) : undefined) ??
                 (keyOf('fit') === plain ? () => session.fit() : undefined) ??
                 (keyOf('mirror') === plain && !locked ? () => session.set({mirror: !state.mirror}) : undefined);
+            const grip = (Object.keys(GRIPS) as Grip[]).find(id => keyOf(id) === plain);
+            if (grip && !run && !locked) {
+                e.preventDefault();
+                e.stopPropagation();
+                session.setTool('select');
+                session.set({grip});
+                return;
+            }
             const next = (Object.keys(TOOLS) as Tool[]).find(id => keyOf(id) === plain);
             if (run || (next && !locked)) {
                 e.preventDefault();
@@ -171,14 +207,18 @@ const Workspace: React.FC<{
 
     const openMenu = (x: number, y: number, part: string | null): void => {
         if (part && !sel.ids.includes(part)) {
-            session.select({ids: [part]});
+            session.pickPart(part);
         }
         const some = Boolean(part);
+        const {ids} = session.state.sel;
         setMenu({x, y, items: [
             {label: t('复制'), hint: 'Ctrl+C', disabled: !some, onClick: actions.copy},
             {label: t('粘贴'), hint: 'Ctrl+V', disabled: readOnly || copied.length === 0, onClick: actions.paste},
             {label: t('创建副本'), hint: 'Ctrl+D', disabled: readOnly || !some, onClick: actions.duplicate},
             {label: t('重命名…'), disabled: readOnly || !some, onClick: () => setRenaming(part)},
+            {label: t('编组'), hint: 'Ctrl+G', border: true, disabled: readOnly || ids.length < 2 || groupOf(session.parts, ids) !== null, onClick: actions.group},
+            {label: t('取消编组'), hint: 'Ctrl+Shift+G', disabled: readOnly || !session.parts.some(one => one.group && ids.includes(one.id)), onClick: () => session.ungroup()},
+            {label: t('落到下面'), hint: 'End', disabled: readOnly || !some, onClick: () => session.land()},
             {label: t('全选'), hint: 'Ctrl+A', border: true, onClick: actions.all},
             {label: t('适应内容'), onClick: () => session.fit()},
             {label: t('删除'), hint: 'Delete', border: true, dangerous: true, disabled: readOnly || !some, onClick: () => session.removeSelected()}

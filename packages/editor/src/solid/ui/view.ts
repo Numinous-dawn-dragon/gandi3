@@ -36,7 +36,7 @@ void main () {
     }
     if (vStyle.y > 1.5 && (mode > 0.5 || c.a < 0.004)) discard;
     if (vStyle.y > 0.5 && vStyle.y < 1.5 && c.a < 0.4) discard;
-    if (mode > 1.5) { color = vec4(0, 0, 0, 0.2); return; }
+    if (mode > 1.5) { color = vec4(0, 0, 0, 0.3); return; }
     if (mode > 0.5) { color = vId; return; }
     if (cells > 0.5 && vStyle.x > 1.5) {
         // 搭方块时画出一格一格的边，同色的一大片也看得出落在哪格
@@ -89,7 +89,7 @@ const FLOOR = `#version 300 es
 layout(location=0) in vec3 at; uniform mat4 view; out vec2 p; void main () { p = at.xy; gl_Position = view * vec4(at, 1); }`;
 const FLOOR_PAINT = `#version 300 es
 precision highp float;
-uniform vec3 ink; uniform vec3 accent; uniform vec2 middle; uniform float reach; uniform float mirror; uniform vec3 fine; in vec2 p; out vec4 color;
+uniform vec3 ink; uniform vec3 accent; uniform vec2 middle; uniform float reach; uniform float mirror; uniform vec3 fine; uniform float sheet; in vec2 p; out vec4 color;
 float grid (vec2 at, float cell, float wide) {
     vec2 f = max(fwidth(p) / cell, vec2(1e-5));
     vec2 g = abs(fract(at / cell - 0.5) - 0.5) / f;
@@ -99,7 +99,8 @@ void main () {
     float near = 1.0 - smoothstep(reach * 0.35, reach, distance(p, middle));
     float a = max(grid(p - fine.yz, fine.x, 1.0) * (fine.x == 8.0 ? 0.12 : 0.2), grid(p, 32.0, 1.15) * 0.26) * near;
     float axis = (1.0 - clamp(abs(p.x) / fwidth(p.x) / 1.3, 0.0, 1.0)) * near * mirror * step(0.35, fract(p.y / 8.0)) * 0.8;
-    float all = max(a, axis);
+    // 地面有一层底色，贴近了看也知道东西站在哪
+    float all = max(max(a, axis), sheet * near);
     color = vec4(mix(ink, accent, step(a, axis) * step(0.001, axis)) * all, all);
 }`;
 
@@ -441,7 +442,7 @@ export class View {
             gl.disable(gl.CULL_FACE);
             gl.depthMask(false);
             this.ground(lens, matrix, look, accent);
-            if (lens.eye.pitch > 0.02) {
+            if (lens.eye.pitch > 0.02 || (!lens.eye.flat && lens.from[2] > 0)) {
                 // 影子叠在一起的地方只画一次
                 gl.enable(gl.STENCIL_TEST);
                 gl.stencilFunc(gl.EQUAL, 0, 255);
@@ -463,7 +464,8 @@ export class View {
     private ground (lens: Lens, matrix: Float32Array, {ink, mirror, cells}: Look, accent: V3): void {
         const {gl, programs: {floor: {program, at}}} = this;
         const [x, y] = lens.eye.target;
-        const reach = Math.max(200, lens.eye.dist * 1.7);
+        // 越贴近地面看得越远
+        const reach = Math.max(200, lens.eye.dist * (1.7 + (3 * Math.max(0, 1 - (lens.eye.pitch / 0.3)))));
         gl.useProgram(program);
         gl.bindVertexArray(this.floor.array);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.floor.buffer);
@@ -473,6 +475,7 @@ export class View {
         gl.uniform3fv(at('accent'), accent);
         gl.uniform2f(at('middle'), x, y);
         gl.uniform1f(at('reach'), reach);
+        gl.uniform1f(at('sheet'), 0.055);
         gl.uniform1f(at('mirror'), mirror ? 1 : 0);
         gl.uniform3f(at('fine'), cells?.cell ?? 8, cells?.x ?? 0, cells?.y ?? 0);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

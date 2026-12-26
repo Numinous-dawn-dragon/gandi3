@@ -66,7 +66,7 @@ const DEFAULT_ORDER = [
     tm('位置'), tm('节点'), tm('尺寸'), tm('路径'), tm('外观'), tm('画布'), tm('位图'), tm('文字'),
     tm('填充'), tm('色板'), tm('样式'), tm('调色'), tm('描边'), tm('导出'), tm('效果'),
     // 立体造型编辑器的几节
-    'solid-skin', 'solid-form', 'solid-faces', 'solid-many', 'solid-foot'
+    'solid-stage', 'solid-skin', 'solid-place', 'solid-form', 'solid-many', 'solid-mats', 'solid-faces', 'solid-foot'
 ];
 
 const rawOrder = readPref<unknown>(ORDER_KEY, null);
@@ -77,9 +77,17 @@ const rawOrder = readPref<unknown>(ORDER_KEY, null);
  * 换一次选中就会把它们的位置忘光。所以这张表只增不减，渲染时再跟当前挂载的分区
  * 求交集 —— 表里有不认识的 id 自然就被忽略了。
  */
-let panelOrder: string[] = Array.isArray(rawOrder)
-    ? [...rawOrder.filter((id): id is string => typeof id === 'string'), ...DEFAULT_ORDER.filter(id => id.startsWith('solid-') && !rawOrder.includes(id))]
-    : DEFAULT_ORDER.slice();
+let panelOrder: string[] = DEFAULT_ORDER.slice();
+if (Array.isArray(rawOrder)) {
+    panelOrder = rawOrder.filter((id): id is string => typeof id === 'string');
+    // 存过顺序以后才有的分区：插在默认顺序里它后面那一块的前面。
+    [...DEFAULT_ORDER].reverse().forEach((id, i, all) => {
+        if (id.startsWith('solid-') && !panelOrder.includes(id)) {
+            const next = i > 0 ? panelOrder.indexOf(all[i - 1]) : -1;
+            panelOrder.splice(next < 0 ? panelOrder.length : next, 0, id);
+        }
+    });
+}
 
 const rawOpen = readPref<unknown>(OPEN_KEY, {});
 const panelOpen: Record<string, boolean> = rawOpen && typeof rawOpen === 'object'

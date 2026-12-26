@@ -1,4 +1,4 @@
-import {Face, GROUND, Kind, Layer, Part, Poly, Surf, V3, add, boxOf, cross, dot, isCarvable, isRound, scaled, sub} from './geometry';
+import {Face, GROUND, Kind, Layer, Part, Poly, Surf, V3, add, boxOf, cross, dot, isCarvable, isRound, pick, scaled, sub} from './geometry';
 import type {Picture} from '../io/pictures';
 
 /** 对形体的改动。都是纯函数，改一次得到新的一份，撤销只要留着旧的。 */
@@ -12,16 +12,26 @@ export const newId = (): string => `p${Date.now().toString(36)}${(serial++).toSt
 export const makePart = (kind: Kind, name: string, more: Partial<Part> = {}): Part => ({
     id: newId(), name, kind, at: [0, 0, 0], axes: GROUND, size: [40, 40, 40], sides: 24, taper: 1, colour: COLOURS[0], faces: {}, ...more
 });
+/** 重名的编上号，列表里分得清谁是谁。 */
+export const freshName = (parts: Part[], name: string): string => freshIn(new Set(parts.map(part => part.name)), name);
+const freshIn = (used: Set<string>, name: string): string => {
+    const base = name.replace(/ \d+$/, '');
+    let out = name;
+    for (let n = 2; used.has(out); n++) {
+        out = `${base} ${n}`;
+    }
+    return out;
+};
 export const round = (n: number, step: number): number => Math.round(Math.round(n / step) * step * 1e4) / 1e4;
 
 /** 这个面能不能往里掏空（四周留一圈壁）。 */
 export const canHollow = (part: Part, face: string): boolean => !part.cut && isCarvable(part.kind) &&
-    ((part.kind === 'box' && face !== 'bottom') || (face === 'top' && (part.kind === 'cylinder' || part.kind === 'outline')));
+    ((part.kind === 'prism' && (face === 'left' || face === 'right')) || (part.kind === 'box' && face !== 'bottom') || (face === 'top' && (part.kind === 'cylinder' || part.kind === 'outline')));
 /** 掏空的这个面：两边多宽、往里多深。 */
 export const spanOf = ({size: [w, d, h]}: Part, face: string): {across: number; deep: number} =>
     (face === 'top' || face === 'bottom' ? {across: Math.min(w, d), deep: h} :
         face === 'front' || face === 'back' ? {across: Math.min(w, h), deep: d} : {across: Math.min(d, h), deep: w});
-export const wallFor = (part: Part, face: string): number => Math.max(1, Math.round(spanOf(part, face).across * 0.12));
+export const wallFor = (part: Part, face: string): number => Math.max(1, Math.round(part.kind === 'prism' ? Math.min(part.size[1] * 0.06, part.size[2] * 0.4) : spanOf(part, face).across * 0.12));
 
 /** 选中的，连同挖在它们身上的坑。 */
 export const withCuts = (parts: Part[], ids: string[]): Set<string> => new Set(parts.filter(({id, cut}) => ids.includes(id) || (cut && ids.includes(cut))).map(({id}) => id));
@@ -40,12 +50,83 @@ export const remove = (parts: Part[], ids: string[]): Part[] => {
     return parts.filter(({id}) => !gone.has(id));
 };
 
+/**
+ * 复制一份。beside 是要和谁放在一起，名字、组名不和它们重。
+ * inGroup：只复制了组里的一部分，还算那一组的。
+ */
+export const cloned = (source: Part[], beside: Part[], by: V3, inGroup = false): Part[] => {
+    const ids = new Map(source.map(({id}) => [id, newId()]));
+    const taken = new Set(beside.flatMap(({group}) => group ?? []));
+    const groups = new Map<string, string>();
+    for (const {group} of source) {
+        if (group && !groups.has(group)) {
+            const whole = !inGroup || beside.every(part => part.group !== group || ids.has(part.id));
+            const name = whole ? freshIn(taken, group) : group;
+            taken.add(name);
+            groups.set(group, name);
+        }
+    }
+    const made: Part[] = [];
+    for (const part of source) {
+        made.push({
+            ...part, id: ids.get(part.id) as string, name: part.cut ? part.name : freshName([...beside, ...made], part.name), at: add(part.at, by),
+            ...(part.cut ? {cut: ids.get(part.cut) ?? part.cut} : {}), ...(part.group ? {group: groups.get(part.group)} : {})
+        });
+    }
+    return made;
+};
 export const duplicate = (parts: Part[], ids: string[], by: V3): {parts: Part[]; ids: string[]} => {
-    const names = new Map([...withCuts(parts, ids)].map(id => [id, newId()]));
-    const copies = parts.filter(({id}) => names.has(id)).map(part => ({
-        ...part, id: names.get(part.id) as string, at: add(part.at, by), ...(part.cut ? {cut: names.get(part.cut) ?? part.cut} : {})
-    }));
-    return {parts: [...parts, ...copies], ids: ids.flatMap(id => names.get(id) ?? [])};
+    const all = withCuts(parts, ids);
+    const source = parts.filter(({id}) => all.has(id));
+    const made = cloned(source, parts, by, true);
+    return {parts: [...parts, ...made], ids: source.flatMap(({id}, i) => (ids.includes(id) ? made[i].id : []))};
+};
+
+// ---- 编组
+
+/** 点这个形体时该选中谁：在组里就是整组。inside 是已经进到里面的那一组。 */
+export const wholeOf = (parts: Part[], id: string, inside: string | null = null): {ids: string[]; group: string | null} => {
+    const part = parts.find(one => one.id === id);
+    const body = part?.cut ? parts.find(one => one.id === part.cut) : part;
+    const group = body?.group ?? null;
+    return {group, ids: group === null || group === inside ? [id] : parts.filter(one => one.group === group).map(one => one.id)};
+};
+/** 选中的刚好是哪一整组，不是就 null。 */
+export const groupOf = (parts: Part[], ids: string[]): string | null => {
+    const group = parts.find(({id}) => id === ids[0])?.group;
+    const own = group ? parts.filter(one => one.group === group) : [];
+    return group && own.length === ids.length && own.every(({id}) => ids.includes(id)) ? group : null;
+};
+export const grouped = (parts: Part[], ids: string[], name: string): Part[] => {
+    const group = freshIn(new Set(parts.filter(({id}) => !ids.includes(id)).flatMap(part => part.group ?? [])), name);
+    return parts.map(part => (ids.includes(part.id) && !part.cut ? {...part, group} : part));
+};
+export const ungrouped = (parts: Part[], ids: string[]): Part[] => parts.map(part => {
+    if (!ids.includes(part.id) || !part.group) {
+        return part;
+    }
+    const {group: _group, ...rest} = part;
+    return rest;
+});
+export const renameGroup = (parts: Part[], from: string, to: string): Part[] => {
+    const group = freshIn(new Set(parts.flatMap(part => (part.group && part.group !== from ? part.group : []))), to);
+    return parts.map(part => (part.group === from ? {...part, group} : part));
+};
+
+/** 整个放大缩小，贴图跟着。pivot 不动。 */
+export const zoomed = (parts: Part[], ids: string[], pivot: V3, k: number): Part[] => {
+    const all = withCuts(parts, ids);
+    return parts.map(part => {
+        if (!all.has(part.id)) {
+            return part;
+        }
+        const look = part.kind === 'mesh' || part.kind === 'voxel' ? part.faces : Object.fromEntries(Object.entries(part.faces).map(([name, face]) => [name, face.layers ?
+            {...face, layers: face.layers.map(layer => ({...layer, x: layer.x * k, y: layer.y * k, sx: layer.sx * k, sy: layer.sy * k}))} : face]));
+        return {
+            ...resized(part, scaled(part.size, k)), at: add(pivot, sub(part.at, pivot), k).map(n => Math.round(n * 1e4) / 1e4) as V3, faces: look,
+            ...(part.wall === undefined ? {} : {wall: part.wall * k})
+        };
+    });
 };
 
 /** 换大小。轮廓跟着缩放。 */
@@ -90,6 +171,57 @@ export const stretch = (parts: Part[], id: string, dir: number, side: number, by
     });
 };
 
+// ---- 对齐
+
+export interface Span {min: number; max: number}
+/** 每个形体（左右各一份的算两个）在一个方向上从哪到哪，except 里的不要。 */
+export const spansAlong = (polys: Poly[], axis: V3, wanted: (part: string) => boolean): Span[] => {
+    const spans = new Map<string, Span>();
+    for (const {part, flip, v} of polys) {
+        if (wanted(part)) {
+            const key = `${part}|${flip}`;
+            const span = spans.get(key) ?? {min: Infinity, max: -Infinity};
+            spans.set(key, span);
+            for (const {p} of v) {
+                const n = dot(p, axis);
+                span.min = Math.min(span.min, n);
+                span.max = Math.max(span.max, n);
+            }
+        }
+    }
+    return [...spans.values()];
+};
+/** 哪个 spot 离哪条 mark 最近，要挪多少才对齐，对齐在哪。都比 near 远就是 null。 */
+export const magnet = (spots: number[], marks: number[], near: number): {by: number; at: number} | null => {
+    let best: {by: number; at: number} | null = null;
+    for (const spot of spots) {
+        for (const at of marks) {
+            if (Math.abs(at - spot) < (best ? Math.abs(best.by) - 1e-6 : near)) {
+                best = {by: at - spot, at};
+            }
+        }
+    }
+    return best;
+};
+/** 选中的这些离下面的东西（没有就是地面）多高，以及底面正中。 */
+export const dropOf = (parts: Part[], polys: Poly[], ids: string[]): {gap: number; low: V3} | null => {
+    const all = withCuts(parts, ids);
+    const box = boxOf(polys.filter(({part, flip}) => all.has(part) && !flip));
+    if (!box) {
+        return null;
+    }
+    const {min, max} = box;
+    let ground = 0;
+    const others = polys.filter(({part}) => !all.has(part));
+    for (const a of [0.02, 0.25, 0.5, 0.75, 0.98]) {
+        for (const b of [0.02, 0.25, 0.5, 0.75, 0.98]) {
+            const hit = pick(others, [min[0] + ((max[0] - min[0]) * a), min[1] + ((max[1] - min[1]) * b), min[2] + 0.5], [0, 0, -1]);
+            ground = Math.max(ground, hit ? hit.p[2] : 0);
+        }
+    }
+    return {gap: min[2] - ground, low: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, min[2]]};
+};
+
 // ---- 贴图
 
 /** 改一个形体的一个面，face 是 null 就是全部的面。 */
@@ -98,6 +230,16 @@ export const setFaces = (parts: Part[], id: string, names: string[], change: (fa
 export const setLayer = (parts: Part[], id: string, face: string, at: number, change: (layer: Layer) => Layer): Part[] =>
     setFaces(parts, id, [face], old => ({...old, layers: old.layers?.map((layer, i) => (i === at ? change(layer) : layer))}));
 
+/** 铺满整面，一块是原图的 k 倍大。圆的侧面上转一圈正好是整数张，接缝对得上。 */
+export const tiled = (picture: Picture, surf: Surf, k: number): Layer => {
+    const layer: Layer = {costume: picture.id, x: 0, y: 0, sx: k, sy: k, r: 0, base: true, repeat: true};
+    if (surf.mapped) {
+        return {...layer, sx: surf.W / picture.width, sy: surf.H / picture.height};
+    }
+    const wide = surf.W / picture.width;
+    const turns = surf.curved ? Math.max(1, Math.round(wide / k)) : 0;
+    return turns ? {...layer, sx: wide / turns, sy: wide / turns} : layer;
+};
 /** 图拖到面上先怎么摆：能当整面用就撑满，花纹平铺，带透明的当贴纸贴在松手的地方。 */
 export const firstLayer = (picture: Picture, surf: Surf, u: number, v: number): Layer => {
     const [kx, ky] = [surf.W / picture.width, surf.H / picture.height];
@@ -107,9 +249,7 @@ export const firstLayer = (picture: Picture, surf: Surf, u: number, v: number): 
         return {...layer, base: true, sx: kx, sy: ky, ...(surf.mapped ? {repeat: true} : {})};
     }
     if (picture.cover > 0.97) {
-        // 圆的侧面上转一圈正好是整数张，接缝对得上
-        const turns = surf.curved ? Math.max(1, Math.round(kx)) : 0;
-        return {...layer, base: true, repeat: true, ...(turns ? {sx: kx / turns, sy: kx / turns} : {})};
+        return tiled(picture, surf, 1);
     }
     const k = Math.min(1, (surf.W * (surf.curved ? 0.45 : 0.95)) / picture.width, (surf.H * (surf.curved ? 0.6 : 0.95)) / picture.height);
     return {...layer, sx: k, sy: k, x: u - (surf.W / 2), y: v - (surf.H / 2)};
