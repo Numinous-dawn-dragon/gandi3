@@ -17,7 +17,7 @@ const load = names => {
     built._compile(outputFiles[0].text, path.join(CORE, 'bundle.cjs'));
     return built.exports;
 };
-const {Order, World, Camera, Images, Lighting, silhouette, walls, glsl} = load(['Order', 'World', 'Camera', 'Images', 'Lighting', 'silhouette', 'walls', 'glsl']);
+const {Order, World, Camera, Images, Lighting, silhouette, walls, glsl, Query, Ink, Paper} = load(['Order', 'World', 'Camera', 'Images', 'Lighting', 'silhouette', 'walls', 'glsl', 'Query', 'Ink', 'Paper']);
 
 const makeRandom = seed => {
     let s = seed;
@@ -98,6 +98,105 @@ test('镜头：换算可逆，跟随层各走各的，固定层不动', t => {
     t.same(camera.unproject(0, 0).map(Math.round), [120, -40], '震动不影响换算');
     camera.matrix = [a, b, c, d, tx, ty];
     t.ok(Math.abs(camera.pose().zoom - 1.7) < 1e-9 && Math.abs(camera.pose().rotation - 0.4) < 1e-9, '矩阵能反推回来');
+    t.end();
+});
+
+test('碰撞体和造型：压上才算，细线不漏，隐藏的不算', t => {
+    const world = new World.World(['sprite']);
+    const query = new Query.Query(world, {version: 0, table: {data: []}, surfaces: new Map(), sources: [], revisions: []});
+    const solid = (left, bottom, right, top) => {
+        const id = world.create('sprite');
+        world.shapes.set(id, {free: true, rect: () => [left, bottom, right, top], solidAt: (x, y) => x >= left && x <= right && y >= bottom && y <= top});
+        world.show(id, true);
+        world.watcher.note(id);
+        return id;
+    };
+    const area = (left, bottom, right, top) => ({left, bottom, right, top, span: (y, out) => {
+        out[0] = left;
+        out[1] = right;
+        return true;
+    }});
+    const self = solid(-500, -500, 500, 500);
+    const line = solid(10.2, -40, 10.4, 40);
+    const all = () => true;
+    t.equal(query.covering(self, [area(0, 0, 10, 10)], all), 0, '自己的造型不算，差一点也不算');
+    t.equal(query.covering(self, [area(0, 0, 10.3, 0.1)], all), line, '不到一个单位宽的线也碰得到');
+    t.equal(query.covering(self, [area(50, 0, 60, 5), area(0, 39.95, 20, 60)], all), line, '几块里有一块碰到就算');
+    t.equal(query.covering(self, [area(0, 0, 20, 20)], id => id !== line), 0, '不算数的跳过');
+    world.show(line, false);
+    t.equal(query.covering(self, [area(0, 0, 20, 20)], all), 0);
+    t.equal(query.covering(self, [], all), 0);
+    t.end();
+});
+
+test('画笔的账：碰到颜色照账算，擦掉就没了，划掉的用存下的画面', t => {
+    const ink = new Ink.Ink();
+    ink.regrid({left: -240, bottom: -180, width: 480, height: 360});
+    const paper = new Paper.Paper(ink);
+    const out = [0, 0, 0];
+    const at = (x, y) => {
+        const alpha = paper.sample(x, y, out);
+        return alpha > 0 ? [...out.map(Math.round), Math.round(alpha * 100)] : null;
+    };
+    ink.stroke(-50, 0, 50, 0, 10, [1, 0, 0, 1]);
+    t.same(at(0, 4), [255, 0, 0, 100]);
+    t.same(at(-54, 0), [255, 0, 0, 100], '圆头');
+    t.equal(at(-54, 4), null, '圆头的角上没有');
+    t.equal(at(0, 6), null);
+    ink.stroke(0, -20, 0, 20, 4, [0, 0, 1, 0.5]);
+    t.same(at(0, 0), [127, 0, 128, 100], '问过以后再画的也算，半透明叠上去');
+    ink.stroke(-200, -150, 200, 150, 0.2, [0, 1, 0, 1]);
+    t.ok(at(100, 75), '再细的斜线也碰得到');
+    t.equal(at(100, 78), null);
+
+    t.ok(ink.has(0, 0));
+    t.notOk(ink.has(1, 0));
+    ink.stroke(300, 0, 300, 0, 2, [0, 0, 0, 1]);
+    t.ok(ink.has(1, 0), '画到舞台外，那一格也有了');
+
+    const data = new Uint8Array(12 * 12 * 4).fill(255);
+    ink.drop(3, [{box: [-6, -6, 6, 6], width: 12, height: 12, data}]);
+    t.equal(ink.count, 1);
+    t.same(at(0, 0), [255, 255, 255, 100], '划掉的看存下的画面');
+    t.same(at(300, 0), [0, 0, 0, 100], '后面的还在账上');
+    ink.clear();
+    t.equal(at(300, 0), null);
+    t.equal(at(0, 0), null);
+    t.end();
+});
+
+test('画笔的账：图章记着盖下时的样子，图片换了也不变', t => {
+    const images = new Images.Images();
+    const world = new World.World(['sprite']);
+    const info = {width: 10, height: 10, centerX: 5, centerY: 5};
+    const image = images.create({width: 10, height: 10}, info);
+    const id = world.create('sprite');
+    world.wear(id, image);
+    world.move(id, 30, 0);
+    const ink = new Ink.Ink();
+    images.inks.add(ink);
+    ink.stroke(0, 0, 9, 9, 1, [0, 0, 0, 1]);
+    ink.stamp(world, id, images);
+    ink.stamp(world, id, images);
+    ink.stroke(0, 0, 9, 9, 1, [0, 0, 0, 1]);
+    t.same(ink.runs(0).map(({from, count, plain}) => [from, count, plain]), [[0, 1, true], [1, 2, false], [3, 1, true]], '线条和图章分段画');
+    t.same(ink.runs(2).map(({from, count, plain}) => [from, count, plain]), [[2, 1, false], [3, 1, true]]);
+    world.move(id, -30, 0);
+    t.equal(ink.sprites.data[World.SPRITE_WIDTH], 30, '角色挪走，图章还在原处');
+
+    const [spot] = [images.spots[image]];
+    images.update(image, {width: 10, height: 10}, info);
+    const kept = ink.links.data[World.LINK_WIDTH];
+    t.not(kept, image, '原来的图片挪到了新编号');
+    t.equal(images.spots[kept], spot);
+    images.sweep();
+    t.ok(images.spots[kept], '账上还要用，先不放');
+    t.equal(ink.spare, 100);
+    ink.drop(3, []);
+    t.equal(ink.stamps, 0);
+    t.same(ink.runs(0).map(({plain}) => plain), [true]);
+    images.sweep();
+    t.notOk(images.spots[kept], '没人用了就放掉');
     t.end();
 });
 

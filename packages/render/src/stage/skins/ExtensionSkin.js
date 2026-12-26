@@ -24,12 +24,9 @@ export const extensionSkinFor = stage => {
     class ExtensionSkin extends EventEmitter {
         constructor (id) {
             super();
+            // 带下划线的这几个名字，扩展的子类会直接读写
+            Object.assign(this, {_id: id, _renderer: stage, _texture: null, _rotationCenter: [0, 0], _uniforms: {u_skin: null, u_skinSize: [0, 0]}});
             this.setMaxListeners(0);
-            this._id = id;
-            this._rotationCenter = [0, 0];
-            this._texture = null;
-            this._uniforms = {u_skinSize: [0, 0], u_skin: null};
-            this._renderer = stage;
             this.inner = new Bridge(stage, id, this);
         }
 
@@ -46,7 +43,7 @@ export const extensionSkinFor = stage => {
         }
 
         calculateRotationCenter () {
-            return [this.size[0] / 2, this.size[1] / 2];
+            return this.size.map(side => side / 2);
         }
 
         prepare () {}
@@ -58,9 +55,7 @@ export const extensionSkinFor = stage => {
         }
 
         getUniforms (scale) {
-            this._uniforms.u_skin = this.getTexture(scale);
-            this._uniforms.u_skinSize = this.size;
-            return this._uniforms;
+            return Object.assign(this._uniforms, {u_skin: this.getTexture(scale), u_skinSize: this.size});
         }
 
         _setTexture (pixels) {

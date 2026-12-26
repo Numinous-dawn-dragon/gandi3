@@ -112,9 +112,7 @@ const ending = `
     return vec4(c.rgb * c.a, c.a);`;
 
 const FROM_ATLAS = `
-    vec2 texel = clamp(p * rect.zw, vec2(0.5), rect.zw - 0.5);
-    if (mod(info.y, 2.0) > 0.5) texel = clamp(floor(p * rect.zw) + 0.5, vec2(0.5), rect.zw - 0.5);
-    return straight(textureLod(atlas, vec3((rect.xy + texel) / vec2(textureSize(atlas, 0).xy), info.x), 0.0));`;
+    return straight(picked(rect, info.x, p * rect.zw, gStep, mod(info.y, 2.0)));`;
 const FROM_SCREEN = `
     vec2 at = gdm[0].xy + vec2(p.x, gdm[1].z > 0.0 ? 1.0 - p.y : p.y) * gdm[0].zw;
     return straight(textureLod(behindMap, clamp(at, gdm[0].xy + 0.5, gdm[0].xy + gdm[0].zw - 0.5) / vec2(textureSize(behindMap, 0)), 0.0));`;
@@ -133,7 +131,6 @@ vec4 dressed (vec4 color, vec2 at) {
 }
 void main () {
     vec4 color = paint();
-    if (info.x < 0.0) { result = color; return; }
     color = dressed(color / info.z, info.y > 1.5 ? fract(uv) : uv) * info.z;
     ${lighting ? `uint row = link(who).z;
     vec4 a = surface(row, 0);
@@ -170,7 +167,6 @@ ${code}
 void main () {
     mat2 slope = mat2(dFdx(uv), dFdy(uv));
     vec4 color = paint();
-    if (info.x < 0.0) { result = vec4(0); return; }
     grid = inverse(slope);
     origin = uv;
     Surface s = surfaceAt(color / info.z, uv);

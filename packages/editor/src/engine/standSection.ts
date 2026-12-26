@@ -17,7 +17,8 @@ export const installStandSection = (): (() => void) => {
     let off: (() => void) | null = null;
     const {runtime} = engine.vm;
     const check = (): void => {
-        if (!runtime.camera || off) {
+        // 编辑器预览也会用到 runtime.camera，要看扩展装没装
+        if (!engine.vm.extensionManager.isExtensionLoaded('gandiCamera') || off) {
             return;
         }
         off = reg.addObjectSection(PLUGIN, {

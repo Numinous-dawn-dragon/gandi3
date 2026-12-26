@@ -118,6 +118,19 @@ const roundTrip = (blocks, menus = sceneMenus, label = '') => {
         const result = compileOk(`gandiScene.switchTo(${JSON.stringify(ref)});`);
         assert.deepEqual(menuValues(result.blocks), [id], `ref ${ref}`);
     }
+    // 后来加的下拉：以前写的源码、以前存的积木上都没有它
+    const latest = compileOk('gandiScene.showSceneAsCostume("HUD", "none", "play", "hide");');
+    roundTrip(latest.blocks, sceneMenus, 'showSceneAsCostume');
+    const wearing = blocks => Object.values(blocks).find(b => b.opcode === 'gandiScene_showSceneAsCostume');
+    assert.equal(wearing(compileOk('gandiScene.showSceneAsCostume("HUD", "none", "play");').blocks).fields.BACKGROUND.value, 'show', 'an omitted dropdown takes its default');
+    const saved = structuredClone(latest.blocks);
+    delete wearing(saved).fields.BACKGROUND;
+    for (const style of STYLES) {
+        const text = print(saved, style);
+        assert.ok(!text.includes('null'), text);
+        assert.deepEqual(compileOk(text, {baseBlocks: saved}).blocks, saved, `old block stays as it is [${style}]`);
+        assert.equal(wearing(compileOk(text).blocks).fields.BACKGROUND.value, 'show');
+    }
     // 各种场景菜单积木都走同一条解析
     const simple = Object.entries(schema).filter(([opcode, spec]) => opcode.startsWith('gandiScene_') && spec.shape !== 'shadow' &&
         spec.shape !== 'hat' && Object.keys(spec.inputs).join() === 'SCENE' && !spec.variadic && !Object.keys(spec.fields).length);

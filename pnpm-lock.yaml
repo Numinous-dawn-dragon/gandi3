@@ -258,15 +258,9 @@ importers:
       events:
         specifier: 3.3.0
         version: 3.3.0
-      grapheme-breaker:
-        specifier: 0.3.2
-        version: 0.3.2
       linebreak:
         specifier: 0.3.0
         version: 0.3.0
-      minilog:
-        specifier: 3.1.0
-        version: 3.1.0
       scratch-render-fonts:
         specifier: ^1.0.0-prerelease
         version: 1.0.0-prerelease.20210401210003
@@ -2431,9 +2425,6 @@ packages:
 
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
-
-  grapheme-breaker@0.3.2:
-    resolution: {integrity: sha512-mB6rwkw1Z7z4z2RkFFTd/+q6Ug1gnCgjKAervAKgBeNI1mSr8E5EUWoYzFNOZsLHFArLfpk+O8X8qXC7uvuawQ==}
 
   growl@1.10.3:
     resolution: {integrity: sha512-hKlsbA5Vu3xsh1Cg3J7jSmX/WaW6A5oBeqzM88oNbCRQFz+zUaXm6yxS4RVytp1scBoJzSYl4YAEOQIt6O8V1Q==}
@@ -6495,11 +6486,6 @@ snapshots:
   gopd@1.2.0: {}
 
   graceful-fs@4.2.12: {}
-
-  grapheme-breaker@0.3.2:
-    dependencies:
-      brfs: 1.6.1
-      unicode-trie: 0.3.1
 
   growl@1.10.3: {}
 

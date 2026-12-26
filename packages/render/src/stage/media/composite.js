@@ -1,5 +1,4 @@
 import {serializeSvgToString} from 'scratch-svg-renderer';
-import log from '../../util/log';
 import {FramePlayer, VideoPlayer, openGif} from './players';
 
 /** 合成画布里一个舞台单位画几个像素（和高清位图一样是 2）。 */
@@ -145,7 +144,7 @@ export class CompositePlayer {
             }, err => {
                 this.waiting--;
                 this.dirty = true;
-                log.warn('MediaSkin: a slice of the costume could not be drawn', err);
+                console.warn('MediaSkin: a slice of the costume could not be drawn', err);
             });
         });
         this.layers.forEach(layer => {
@@ -156,7 +155,7 @@ export class CompositePlayer {
                 }
                 layer.player = player;
                 this.dirty = true;
-            }, err => log.warn('MediaSkin: embedded media cannot be played', err));
+            }, err => console.warn('MediaSkin: embedded media cannot be played', err));
         });
     }
 

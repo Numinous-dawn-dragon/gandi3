@@ -86,7 +86,7 @@ perf(render): 共用纹理的角色合批绘制
 ## 贡献的许可
 
 提交贡献，即表示你同意以项目的 [MIT 协议](LICENSE) 授权你的贡献。`packages/vm` 下的文件是 MPL-2.0，
-`packages/render` 是 BSD-3-Clause，`packages/blocks` 是 Apache-2.0：对这几个目录的贡献，按你所改文件的许可证授权。
+`packages/blocks` 是 Apache-2.0：对这两个目录的贡献，按你所改文件的许可证授权。
 详见 [COPYRIGHT.md](COPYRIGHT.md)。
 
 ## 行为准则

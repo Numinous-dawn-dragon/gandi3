@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-12E8E0?style=flat-square)](LICENSE) [![GitHub 星标数](https://img.shields.io/github/stars/kukemc/gandi3?style=flat-square&label=Stars&color=FFE600)](https://github.com/kukemc/gandi3/stargazers) [![Fork 数](https://img.shields.io/github/forks/kukemc/gandi3?style=flat-square&label=Forks&color=12E8E0)](https://github.com/kukemc/gandi3/forks) [![开放中的 Issue](https://img.shields.io/github/issues/kukemc/gandi3?style=flat-square)](https://github.com/kukemc/gandi3/issues) [![主分支 CI 状态](https://img.shields.io/github/actions/workflow/status/kukemc/gandi3/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/kukemc/gandi3/actions/workflows/ci.yml) [![最新发布版本](https://img.shields.io/github/v/release/kukemc/gandi3?style=flat-square&label=release&color=646CFF)](https://github.com/kukemc/gandi3/releases/latest) [![PRs welcome](https://img.shields.io/badge/PRs-welcome-FFE600?style=flat-square)](CONTRIBUTING.zh-CN.md)
 <br>
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white) ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black) ![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=flat-square&logo=vite&logoColor=white) ![WebGL](https://img.shields.io/badge/WebGL-2D_渲染-990000?style=flat-square&logo=webgl&logoColor=white) ![pnpm](https://img.shields.io/badge/pnpm-workspace-F69220?style=flat-square&logo=pnpm&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white) ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black) ![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=flat-square&logo=vite&logoColor=white) ![WebGPU](https://img.shields.io/badge/WebGPU-自研渲染引擎-005A9C?style=flat-square&logo=webgpu&logoColor=white) ![pnpm](https://img.shields.io/badge/pnpm-workspace-F69220?style=flat-square&logo=pnpm&logoColor=white)
 
 **[在线体验](https://gandi.kuke.ink/editor/)** · **[功能文档](https://gandi.kuke.ink/docs/)** · [宣传片](https://www.bilibili.com/video/BV1XvyTzqEdG) · [官网](https://gandi.kuke.ink) · [参与贡献](CONTRIBUTING.zh-CN.md) · [更新日志](packages/editor/docs/CHANGELOG.md)
 
@@ -119,12 +119,12 @@ window.MyGandiPlugin = {
 
 ### 编译器、克隆体与底层性能优化
 
-Gandi 3 对 VM 编译器、线程调度、克隆体生命周期、广播分发、WebGL 渲染器与积木工作区进行了全链路底层优化，让大型复杂作品和高密度同屏对象也能稳定流畅运行。以下数据均来自同机优化前后的实测对比，完整方法与数据见 [编辑器性能报告](packages/editor/docs/features/performance-editor.md) 与 [运行时性能报告](packages/editor/docs/features/performance-runtime.md)：
+Gandi 3 对 VM 编译器、线程调度、克隆体生命周期、广播分发、渲染器与积木工作区进行了全链路底层优化，让大型复杂作品和高密度同屏对象也能稳定流畅运行。以下数据均来自同机优化前后的实测对比，完整方法与数据见 [编辑器性能报告](packages/editor/docs/features/performance-editor.md) 与 [运行时性能报告](packages/editor/docs/features/performance-runtime.md)：
 
 - **VM 编译器深度优化**：全工程数值变量拆箱槽、常量折叠、自制积木内联与常量参数特化；无让出（non-yielding）脚本与 `重复执行` 循环体直接编译为普通 JS 函数（免去生成器恢复开销）；扩展积木支持同步直调、固定参数形状与 `compile` 内联模板，扩展密集循环提速 **2–7×**。
 - **万级克隆体与高频建删**：按角色维护线程表与头尾双端索引移除，彻底消除克隆体创建/销毁随数量线性退化的问题——**10,000–11,450 个独立运行脚本的克隆体稳跑 60 fps**，5,000 克隆体粒子高频建删（每帧建删各 100 个）仍保持 **57–60 fps**。
 - **广播索引与高效调度**：按广播名直接缓存接收脚本、增量维护线程表、跨线程复用编译产物并大幅压低短命线程 GC 抖动，使单帧新建 2,700 条线程、调用 3.4 万次扩展积木的广播驱动动作引擎从 **25 fps 跃升至 60–76 fps**。
-- **WebGL 合批渲染与位图碰撞**：多纹理槽 `drawArraysInstanced` 实例化合批（单批最多复用 8 张贴图）、视口外剔除、统一显存预算与上下文丢失原地恢复；碰撞检测改用 1-bit 压缩轮廓与层级占用位图，满屏未命中从 **24.4 ms 降至 93 µs**。
+- **自研 WebGPU 渲染引擎**：渲染引擎为 Gandi 3 从头编写，优先使用 WebGPU，设备不支持时改用 WebGL 2。角色存放在显卡可直接读取的同一张表里，造型共用图集，同一图层相邻的角色一次画完；分屏、小地图与视差背景走同一条绘制路径，显卡设备丢失后舞台自动恢复。
 - **超大规模工作区视口裁剪**：三级 SVG 积木裁剪（整串摘除 / 尾部裁剪 / 上半段清绘）配合增量差分，单角色近两万块积木依然丝滑缩放与平移。
 
 | 测试场景 | 优化前 | Gandi 3 |
@@ -201,7 +201,7 @@ Gandi 3 采用 pnpm Monorepo 架构，按引擎子系统分层组织，跨模块
 packages/
   editor/    编辑器界面：Vite + React + TypeScript
   vm/        运行时：线程、调度、编译器、场景、瓦片地图、动画、输入
-  render/    WebGL 渲染器：造型皮肤、合成、瓦片地图绘制
+  render/    自研渲染引擎（WebGPU / WebGL 2）：角色、瓦片地图、光照、相机、立体画面
   blocks/    积木编辑器，fork 自 scratch-blocks（Blockly）
   fx/        光照、粒子、物理三个引擎扩展
   cli/       面向 AI Agent 的 Gandi CLI（npm 包名 @kukemc/gandi-cli）
@@ -256,7 +256,7 @@ examples/    示例作品
 Gandi 3 的诞生离不开 Scratch 开源生态长期以来的积累与贡献。在此向以下项目及团队致以诚挚的感谢：
 
 - **[Scratch 基金会（Scratch Foundation）](https://scratch.mit.edu)** · [GitHub](https://github.com/scratchfoundation)<br>
-  创造了 Scratch 并开源了核心运行时、渲染器与积木架构，让无数人爱上编程。Gandi 3 的底层直接构建于 [`scratch-vm`](https://github.com/scratchfoundation/scratch-vm)、[`scratch-render`](https://github.com/scratchfoundation/scratch-render)、[`scratch-blocks`](https://github.com/scratchfoundation/scratch-blocks) 与 [`scratch-parser`](https://github.com/scratchfoundation/scratch-parser) 之上。
+  创造了 Scratch 并开源了核心运行时、渲染器与积木架构，让无数人爱上编程。Gandi 3 的底层直接构建于 [`scratch-vm`](https://github.com/scratchfoundation/scratch-vm)、[`scratch-blocks`](https://github.com/scratchfoundation/scratch-blocks) 与 [`scratch-parser`](https://github.com/scratchfoundation/scratch-parser) 之上；早期版本的舞台由 [`scratch-render`](https://github.com/scratchfoundation/scratch-render) 绘制，如今的自研渲染引擎在画面效果上仍与它保持兼容。
 - **[TurboWarp](https://turbowarp.org)** · [GitHub](https://github.com/TurboWarp)<br>
   在 Scratch 编译器与运行时性能优化领域作出了开创性贡献，极大拓宽了 Scratch 作品的性能上限。Gandi 3 的运行时直接受益于 [`TurboWarp/scratch-vm`](https://github.com/TurboWarp/scratch-vm) 及 `@turbowarp/*` 等开源组件。
 - **[Gandi-IDE](https://github.com/Gandi-IDE)**<br>
@@ -270,10 +270,9 @@ Gandi 3 的诞生离不开 Scratch 开源生态长期以来的积累与贡献。
 
 Gandi 3 整体采用 **[MIT 协议](LICENSE)** 开源。
 
-衍生自上述上游项目的子目录保留其原始开源协议：
+渲染引擎（`packages/render`）为自研，同样采用 MIT 协议。衍生自上述上游项目的子目录保留其原始开源协议：
 
 - **运行时**（`packages/vm`）：**[MPL-2.0](packages/vm/LICENSE)**（其中 `scratch-parser` 为 BSD-3-Clause）
-- **渲染器**（`packages/render`）：**[BSD-3-Clause](packages/render/LICENSE)**
 - **积木编辑器**（`packages/blocks`）：**[Apache-2.0](packages/blocks/LICENSE)**
 
 完整的目录级版权归属与内置资源许可请查阅 **[COPYRIGHT.md](COPYRIGHT.md)**。

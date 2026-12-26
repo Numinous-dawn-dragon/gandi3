@@ -115,6 +115,7 @@ export class View {
         this.plain = false; // 不受光：界面
         this.lit = false; // 画进一张图时要不要受光；直接画到屏幕上的总是受光
         this.background = null; // [r, g, b, a]，null 就叠在已有画面上
+        this.without = ''; // 不画哪个图层组
     }
 
     /** 在 width × height 的目标上占哪些像素 [x, y, 宽, 高]，左上角起；一个像素都没有是 null。 */

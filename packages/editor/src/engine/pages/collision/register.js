@@ -360,34 +360,6 @@ const blockers = mode => (mode.items || [])
 
 
 /**
- * 作品里还有几个角色一个碰撞体都没画。
- *
- * 碰撞是成对的：这一个角色画得再好，撞上的那个没画，这一对照样退回逐像素。数据上
- * 完全正常，所以作者看不出来 —— 在这里数一下，告诉他还差谁。
- */
-const othersWithout = (object, runtime) => {
-    const ask = runtime?.getCollisionMode;
-    if (typeof ask !== 'function' || !Array.isArray(runtime.targets)) {
-        return null;
-    }
-    const names = [];
-    for (const t of runtime.targets) {
-        if (t.isStage || t.isOriginal === false || t.id === object.spriteId) {
-            continue;
-        }
-        try {
-            if (ask.call(runtime, t.id)?.mode !== 'shape') {
-                names.push(t.sprite?.name || t.getName?.() || t.id);
-            }
-        } catch {
-            // 问不到就当它不算数，不影响主结论
-        }
-    }
-    return names;
-};
-
-
-/**
  * 这个角色是不是被非等比拉伸了（宽高缩放不一样）。
  *
  * 非等比时圆和胶囊不再是圆和胶囊，得按椭圆当多边形算，大量重叠时明显更贵；
@@ -415,22 +387,13 @@ const statusOf = (object, costume) => {
     const mode = collisionMode(object, runtimeOf(), costume);
     if (mode) {
         if (mode.mode === 'shape') {
-            const runtime2 = runtimeOf();
-            const without = othersWithout(object, runtime2) || [];
-            const tail = without.length
-                ? tr('；作品中还有 {n} 个角色未配置碰撞体（{names}{etc}），与其判定时仍按逐像素', {
-                    n: without.length,
-                    names: without.slice(0, 3).join(tr('、')),
-                    etc: without.length > 3 ? tr(' 等') : ''
-                })
-                : '';
-            const stretch = stretched(object, runtime2)
+            const stretch = stretched(object, runtimeOf())
                 ? tr('；该角色被非等比拉伸，圆和胶囊需按椭圆处理，大量重叠时开销更高（等比缩放无此开销）')
                 : '';
             return {
                 text: tr('{n} 个形状', {n: mode.shapes}),
-                tone: without.length ? undefined : 'ok',
-                hint: tr('「碰到角色?」按这些形状判定') + tail + stretch
+                tone: 'ok',
+                hint: tr('「碰到角色?」按这些形状判定，对方没有碰撞体时按对方的造型') + stretch
             };
         }
         const bad = blockers(mode);

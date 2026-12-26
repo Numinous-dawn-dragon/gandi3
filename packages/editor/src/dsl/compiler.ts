@@ -73,7 +73,9 @@ export interface BlockSpec {
     lambda?: string;
     /** 可变输入组；基础形状（inputs / parameters）不含组里的槽 */
     variadic?: VariadicGroup[];
-    fields: Record<string, {options?: string[]; dynamicOptions?: boolean; variableType?: string; required?: boolean}>;
+    fields: Record<string, {options?: string[]; dynamicOptions?: boolean; variableType?: string; required?: boolean;
+        /** 没写时用它（扩展的下拉）：扩展给积木加了下拉以后，以前写的源码照样能编译 */
+        defaultValue?: string}>;
     /** Field and input slots in their visual order. */
     parameters?: string[];
     text?: {zh?: string; en?: string};
@@ -2001,6 +2003,10 @@ const compileInner = (source: string, options: CompileOptions = {}): CompileResu
             for (const [key, field] of Object.entries(spec.fields)) {
                 // 新积木的每个字段都要给（`data.set()` 缺了变量名，打印出来是 null、编不回去）
                 const absent = !hasOwn(call.args, key) && !hasOwn(block.fields, key);
+                if (absent && !old && !field.required && field.defaultValue !== undefined) {
+                    block.fields[key] = {name: key, value: field.defaultValue};
+                    continue;
+                }
                 if (absent && (field.required || (!old && !call.opcode.startsWith('procedures_')))) {
                     diagnose(call, 'E_MISSING_ARG', `Missing field ${key}`,
                         field.options?.length ? `options: ${field.options.slice(0, 8).join(', ')}` : undefined);

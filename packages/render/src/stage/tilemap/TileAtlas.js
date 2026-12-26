@@ -529,7 +529,7 @@ export class TileAtlas {
         this.picture = null;
         if (this.image) images.destroy(this.image);
         this.image = images.createSurface(canvas.width, canvas.height, {
-            width: canvas.width, height: canvas.height, centerX: 0, centerY: 0, nearest: !this.smooth
+            width: canvas.width, height: canvas.height, centerX: 0, centerY: 0, nearest: !this.smooth, raw: !this.smooth
         });
         images.writeSurface(this.image, canvas);
     }

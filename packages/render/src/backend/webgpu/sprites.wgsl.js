@@ -1,8 +1,10 @@
+import {pickingWGSL} from '../space.glsl';
+
 /**
  * 角色着色器。顶点阶段直接按编号去表里取角色和图片，CPU 不为任何角色算矩阵、填实例。
  * 和 ../webgl2/sprites.glsl.js 逐行对应，改一边必须改另一边。
  */
-const sprites = ({start, take}) => `
+const sprites = ({start, take, meshStart}) => `
 struct View { linear: vec4f, offset: vec2f, mask: u32, unused: u32, background: vec4f, pinned: vec4f, depths: array<vec4f, 64> }
 struct Sprite { place: vec4f, shape: vec4f, tone: vec4f, warp: vec4f, extra: vec4f }
 struct Image { rect: vec4f, info: vec4f, center: vec4f }
@@ -38,26 +40,15 @@ struct Varying {
     @location(3) @interpolate(flat) id: u32,
 }
 
-@vertex fn vertex(@builtin(vertex_index) index: u32, @location(0) id: u32) -> Varying {
+@vertex fn vertex(@builtin(vertex_index) index: u32, @location(0) id: u32) -> Varying { return stand(index, id); }
+fn stand(index: u32, id: u32) -> Varying {
     let link = links[id];
     let s = sprites[id];
     // 看不见的角色收成一个点，光栅化阶段直接丢掉
-    if ((link.y & 1u) == 0u || (link.w & view.mask) == 0u || s.tone.x <= 0.0 || (link.x == 0u && (link.y & 4u) == 0u)) {
+    if ((link.y & 1u) == 0u || (link.w & view.mask) == 0u || s.tone.x <= 0.0 || link.x == 0u) {
         return Varying(vec4f(2, 2, 2, 1), vec2f(0), vec4f(0), vec4f(0), 0u);
     }
     var corner = vec2f(f32(index & 1u), f32(index >> 1u));
-    if ((link.y & 4u) != 0u) {
-        // 线条：uv 是沿线、垂直线的距离，info.x = -1 作记号
-        let span = s.place.zw - s.place.xy;
-        let reach = length(span);
-        let along = select(vec2f(1, 0), span / max(reach, 1e-6), reach > 1e-6);
-        let radius = s.shape.x;
-        let pad = radius + 1.0;
-        let uv = vec2f(mix(-pad, reach + pad, corner.x), mix(-pad, pad, corner.y));
-        let at = s.place.xy + along * uv.x + vec2f(-along.y, along.x) * uv.y;
-        return Varying(project(at, link.y), uv, s.warp,
-            vec4f(-1, reach, radius, 0), id);
-    }
     let image = images[link.x];
     let pivot = s.shape.zw;
     if ((link.y & 192u) != 0u) { // 一直重复到画面外：先看画面四角落在第几份上
@@ -125,15 +116,7 @@ fn tone(rgb: vec3f, t: vec4f, lightness: f32) -> vec3f {
 }
 
 fn looped(uv: vec2f, kind: f32) -> vec2f { return select(uv, fract(uv), kind > 1.5); }
-fn paint(v: Varying) -> vec4f {
-    ${start}
-    let grain = length(vec2f(dpdx(v.uv.y), dpdy(v.uv.y))); // 一个屏幕像素有多大，只有线条用
-    if (v.info.x < 0.0) {
-        let d = length(vec2f(v.uv.x - clamp(v.uv.x, 0.0, v.info.y), v.uv.y));
-        let cover = clamp((v.info.z - d) / grain + 0.5, 0.0, 1.0);
-        if (cover == 0.0) { return vec4f(0); }
-        return v.rect * cover;
-    }
+fn painted(v: Varying) -> vec4f {
     let id = u32(v.info.w);
     var uv = looped(v.uv, v.info.y);
     if (id != 0u) { uv = warp(uv, sprites[id].warp, images[links[id].x].info.yz); }
@@ -149,7 +132,12 @@ fn paint(v: Varying) -> vec4f {
     if (id != 0u) { color = vec4f(tone(color.rgb / color.a, sprites[id].tone, sprites[id].extra.x) * color.a, color.a); }
     return color * v.info.z;
 }
+fn paint(v: Varying) -> vec4f {
+    ${start}
+    return painted(v);
+}
 @fragment fn fragment(v: Varying) -> @location(0) vec4f { return paint(v); }
+
 
 struct Corner { @location(0) id: u32, @location(1) place: vec2f, @location(2) uv: vec2f, @location(3) color: vec4f }
 struct Painted {
@@ -171,16 +159,15 @@ struct Painted {
 fn paintMesh(v: Painted) -> vec4f {
     let id = v.id;
     let l = links[id];
-    var at = v.uv;
-    var page = 0u;
-    if (l.x != 0u) {
-        let image = images[l.x];
-        var spot = clamp(select(v.uv, fract(v.uv), (l.y & 32u) != 0u) * image.rect.zw, vec2f(0.5), image.rect.zw - 0.5);
-        if (image.info.w > 0.0) { spot = floor(spot) + 0.5; }
-        at = (image.rect.xy + spot) / vec2f(textureDimensions(atlas));
-        page = u32(image.info.x);
+    let image = images[l.x];
+    ${meshStart}
+    var color: vec4f;
+    if (l.x == 0u) { color = textureSampleLevel(atlas, smooth_, v.uv, 0, 0.0); }
+    else {
+        let at = select(v.uv, fract(v.uv), (l.y & 32u) != 0u) * image.rect.zw;
+        color = s_picked(image.rect, image.info.x, at, step_, image.info.w);
     }
-    var color = textureSampleLevel(atlas, smooth_, at, page, 0.0) * v.color;
+    color *= v.color;
     if (color.a == 0.0) { return vec4f(0); }
     if ((links[id].y & 2u) != 0u) { color = vec4f(tone(color.rgb / color.a, sprites[id].tone, sprites[id].extra.x) * color.a, color.a); }
     return color * sprites[id].tone.x;
@@ -192,9 +179,84 @@ fn paintMesh(v: Painted) -> vec4f {
 }
 @fragment fn background() -> @location(0) vec4f { return view.background; }
 `;
-export default sprites({start: '', take: `var texel = uv * v.rect.zw;
-    if (v.info.y % 2.0 > 0.5) { texel = floor(texel) + 0.5; }
-    texel = clamp(texel, vec2f(0.5), v.rect.zw - 0.5);
-    var color = textureSampleLevel(atlas, smooth_, (v.rect.xy + texel) / vec2f(textureDimensions(atlas)), u32(v.info.x), 0.0);`});
+/** 平面画面怎么从图集取色。算法和立体画面是同一份，见 ../space.glsl。 */
+const flat = `
+var<private> gStep: vec2f; // 一个屏幕像素跨过几个图上的像素
+fn atlasAt(at: vec2f, page: f32) -> vec4f { return textureSampleLevel(atlas, smooth_, at / vec2f(textureDimensions(atlas)), u32(max(page, 0.0)), 0.0); }
+${pickingWGSL}
+fn stepOf(texel: vec2f) -> vec2f {
+    let x = dpdx(texel);
+    let y = dpdy(texel);
+    // 没转过、正好一比一：照原样一格对一格。落在半个像素上时取平均反而会糊
+    if (abs(x.y) + abs(y.x) < 0.001 && abs(abs(x.x) - 1.0) + abs(abs(y.y) - 1.0) < 0.004) { return vec2f(1e-4); }
+    return max(vec2f(length(vec2f(x.x, y.x)), length(vec2f(x.y, y.y))), vec2f(1e-4));
+}
+`;
+export default sprites({
+    start: 'gStep = stepOf(v.uv * v.rect.zw);',
+    take: 'var color = s_picked(v.rect, v.info.x, uv * v.rect.zw, gStep, v.info.y % 2.0);',
+    meshStart: 'let step_ = stepOf(v.uv * image.rect.zw);'
+}) + flat;
 /** 立体画面取色的办法不一样，见 diorama.wgsl.js。 */
 export const spritesWith = sprites;
+
+/**
+ * 画笔层上的一笔，见 core/Ink。图章照角色画；线条的 info 是 -1、多长、半径、是不是整块方的，uv 是沿线和离线多远。
+ * 横平竖直的线两条边各自对齐到像素：不发灰，一条挨一条铺过去也不漏缝。坐标是整数、只有一个单位粗的，就是舞台上的那几格。
+ * 对齐时多加的 0.501 是让正好落在中间的都往一边去。粗 1 和 3 的和原版一样往右上偏半格，正好盖住舞台的格子。
+ * 像素格（左下角，一格多宽多高）借 view.pinned 传进来。
+ * 只有画笔用，接在 sprites.wgsl.js 后面一起编译。
+ */
+export const ink = `
+@vertex fn inkVertex(@builtin(vertex_index) index: u32, @location(0) ends: vec4f, @location(1) radius: f32, @location(2) detail: u32) -> Varying {
+    if (radius < 0.0) { return stand(index, detail); }
+    return lineAt(index, ends, radius, detail);
+}
+/** 这一段只有线条时用轻的那种。大片的线条叠着画时，核显上差好几倍。 */
+@vertex fn lineVertex(@builtin(vertex_index) index: u32, @location(0) ends: vec4f, @location(1) radius: f32, @location(2) detail: u32) -> Varying {
+    return lineAt(index, ends, radius, detail);
+}
+fn lineAt(index: u32, ends: vec4f, radius: f32, detail: u32) -> Varying {
+    let tint = unpack4x8unorm(detail);
+    let color = vec4f(tint.rgb * tint.a, tint.a);
+    let corner = vec2f(f32(index & 1u), f32(index >> 1u));
+    let cells = view.pinned;
+    let nudge = select(0.0, 0.5, radius == 0.5 || radius == 1.5);
+    var from_ = ends.xy + nudge;
+    let span = ends.zw - ends.xy;
+    let straight = span.x == 0.0 || span.y == 0.0;
+    if (straight && radius <= 0.5 && all(fract(ends) == vec4f(0))) {
+        let low = floor((min(ends.xy, ends.zw) + nudge - radius - cells.xy) / cells.zw + 0.501);
+        let high = max(low + 1.0, floor((max(ends.xy, ends.zw) + nudge + radius - cells.xy) / cells.zw + 0.501));
+        return Varying(project(cells.xy + mix(low, high, corner) * cells.zw, 0u), vec2f(0), color, vec4f(-1, 0, 0, 1), 0u);
+    }
+    var r = radius;
+    let reach = length(span);
+    let along = select(vec2f(1, 0), span / max(reach, 1e-6), reach > 1e-6);
+    if (straight && reach > 8.0 * cells.z) {
+        let side = abs(along.yx);
+        let cell = dot(cells.zw, side);
+        let middle = dot(from_ - cells.xy, side) / cell;
+        let low = floor(middle - r / cell + 0.501);
+        let high = max(low + 1.0, floor(middle + r / cell + 0.501));
+        from_ += side * ((low + high) * 0.5 - middle) * cell;
+        r = (high - low) * 0.5 * cell;
+    }
+    let pad = r + max(cells.z, cells.w);
+    let uv = vec2f(mix(-pad, reach + pad, corner.x), mix(-pad, pad, corner.y));
+    return Varying(project(from_ + along * uv.x + vec2f(-along.y, along.x) * uv.y, 0u), uv, color, vec4f(-1, reach, r, 0), 0u);
+}
+@fragment fn inkFragment(v: Varying) -> @location(0) vec4f {
+    let grain = length(vec2f(dpdx(v.uv.y), dpdy(v.uv.y))); // 一个像素有多大
+    gStep = stepOf(v.uv * v.rect.zw);
+    if (v.info.x >= 0.0) { return painted(v); }
+    return lineColor(v, grain);
+}
+@fragment fn lineFragment(v: Varying) -> @location(0) vec4f {
+    return lineColor(v, length(vec2f(dpdx(v.uv.y), dpdy(v.uv.y))));
+}
+fn lineColor(v: Varying, grain: f32) -> vec4f {
+    let d = length(vec2f(v.uv.x - clamp(v.uv.x, 0.0, v.info.y), v.uv.y));
+    return v.rect * select(clamp((v.info.z - d) / grain + 0.5, 0.0, 1.0), 1.0, v.info.w > 0.5);
+}
+`;

@@ -24,11 +24,10 @@ export interface ProjectSettings {
     turbo: boolean;
     /** 编译模式：脚本编译成 JavaScript 再跑。 */
     compiled: boolean;
-/**
-     * 高清画笔：画笔层按画布的真实分辨率画，而不是固定 480×360。
+    /**
+     * 高清画布：「高级画笔」这类扩展自己开的画布按屏幕分辨率开，而不是和舞台一样大。
      *
-     * 它只管画笔。角色坐标的小数位以前也挂在这个开关上，现在是一直保留的（渲染器里
-     * 那段四舍五入删掉了），和这里无关。
+     * 自带的画笔不看它，总是高清的。新作品默认开；以前的作品可能按像素读写画布，照它自己存的来。
      */
     hq: boolean;
     /** 角色围栏：角色不能整个跑到舞台外面。默认关，开了就是原版那种手感。 */
@@ -126,7 +125,7 @@ export const setProjectSetting = <K extends keyof ProjectSettings>(key: K, value
         break;
     case 'hq':
         machine.renderer?.setUseHighQualityRender(Boolean(value));
-        // 画笔类扩展自己那张底图不归渲染器管，得单独说一声（见 canvasExtensionHq）
+        // 扩展自己那张底图不归渲染器管，得单独说一声（见 canvasExtensionHq）
         applyHqToCanvasExtensions(machine, Boolean(value));
         break;
     case 'interpolation':

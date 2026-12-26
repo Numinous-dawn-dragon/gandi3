@@ -9,7 +9,7 @@ packages/
   fx-core/     三个扩展共用：注册表、GL 状态、造型来源、克隆体引用、
                host.js（物体数据怎么读）、rig-sync.js（物体 → 运行时每帧同步）、
                scene-sync.js（场景设置 → 运行时）、script/（粒子脚本）
-  lighting/    光照：画光的是渲染器（scratch-render 的 src/lighting/），这里只有
+  lighting/    光照：画光的是渲染器（packages/render），这里只有
                runtime.js（每步把灯、材质、场景设置交给 renderer.lighting）、
                occluders.js（碰撞体 → 挡光多边形）、rig.js、styles.js（画面风格）、
                blocks.js、editor.js

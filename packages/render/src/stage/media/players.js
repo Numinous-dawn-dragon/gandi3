@@ -1,4 +1,3 @@
-import log from '../../util/log';
 
 /** GIF 里写 0 或者小得不像话的帧延时，浏览器都按 100 毫秒放。 */
 const gifDelay = ms => (ms > 10 ? ms : 100);
@@ -65,7 +64,7 @@ export class FramePlayer {
                 slot.frame = frame;
             }
         }, err => {
-            log.warn('MediaSkin: frame decode failed', index, err);
+            console.warn('MediaSkin: frame decode failed', index, err);
             if (!asCurrent && this.next === slot) this.next = null;
         });
     }

@@ -28,6 +28,7 @@ export class Engine {
         this.views = [];
         this.backend = null;
         this.images = new Images();
+        this.images.flush = ink => this._drawInk(ink);
         this.drawn = '';
         this.closed = false;
         this.failures = 0;
@@ -64,7 +65,9 @@ export class Engine {
     /** @returns {boolean} 这一帧真的画了没有；世界、镜头、图片都没变就不画。 */
     draw () {
         if (!this.backend) return false;
+        this.images.send();
         // 先画各张图，再画屏幕：穿着它们的角色要用这一帧的内容
+        for (const ink of this.images.inks) this._drawInk(ink);
         for (const surface of this.images.surfaces.values()) this._drawSurface(surface);
         const state = this._state(this.views);
         const changed = state !== this.drawn;
@@ -79,6 +82,10 @@ export class Engine {
         this.views = this.views.filter(view => view.world !== world);
     }
 
+    releaseInk (ink) {
+        if (this.backend) this.backend.releaseInk(ink);
+    }
+
     destroy () {
         this.closed = true;
         if (this.backend) this.backend.destroy();
@@ -87,24 +94,71 @@ export class Engine {
 
     _drawSurface (surface) {
         if (surface.views.length === 0 || surface.held) return;
-        // 画笔这种只往上添的，没有新东西就什么都不用做
-        if (surface.keep && !surface.fresh && surface.views.every(view => view.world.count === 0)) return;
         const state = this._state(surface.views, surface.id);
         if (state === surface.drawn && !surface.fresh) return;
         this.backend.draw(surface.views, this.images, surface);
         surface.fresh = false;
         surface.drawn = state;
         surface.revision++;
-        if (surface.onDrawn) surface.onDrawn();
+    }
+
+    /** 把画笔层新添的几笔补到它的每张图上。 */
+    _drawInk (ink) {
+        const {backend, images} = this;
+        if (!backend) return;
+        ink.prepare();
+        const jobs = [];
+        for (const sheet of ink.sheets.values()) {
+            const surface = images.surfaces.get(sheet.image);
+            if (surface.fresh) {
+                const picture = sheet.under ? null : ink.under(sheet);
+                if (sheet.under) {
+                    backend.draw([sheet.under], images, surface);
+                    this.releaseWorld(sheet.under.world);
+                } else if (picture) backend.writeSurface(surface.id, picture, surface.width, surface.height);
+                if (sheet.under || picture) {
+                    surface.fresh = false;
+                    surface.revision++;
+                }
+                sheet.under = null;
+            }
+            if (surface.fresh || sheet.inked < ink.count) jobs.push({sheet, surface, from: sheet.inked, clear: surface.fresh});
+        }
+        if (jobs.length > 0) backend.drawInk(ink, jobs, images);
+        for (const {sheet, surface} of jobs) {
+            sheet.inked = ink.count;
+            surface.fresh = false;
+            surface.revision++;
+        }
+        if (ink.sheets.size === 0) return;
+        ink.settled();
+        if (ink.crowded && !ink.reading) this._fold(ink);
+    }
+
+    /** 账太长了：把画好的几张图读回来存着，前面的就不用记了。读回来要等几帧，不卡住绘制。 */
+    async _fold (ink) {
+        const {backend, images} = this;
+        const {count, epoch} = ink;
+        ink.reading = true;
+        try {
+            const pictures = await Promise.all([...ink.sheets.values()].filter(({cx, cy}) => ink.has(cx, cy)).map(async ({image, box}) => {
+                const {width, height} = images.surfaces.get(image);
+                return {box, width, height, data: await backend.readSurface(image, width, height)};
+            }));
+            if (ink.epoch === epoch) ink.drop(count, pictures);
+        } catch (error) {
+            // 读的时候显卡断开了，下次再说
+        }
+        ink.reading = false;
     }
 
     /** 决定画面长什么样的一切。self 是正在画的那张图，穿着它自己的角色不画，也就不看它。 */
     _state (views, self = 0) {
         const parts = [this.images.version];
         for (const view of views) {
-            const {world, camera, rect, background} = view;
+            const {world, camera, rect, background, without} = view;
             if (world.lighting && world.lighting.enabled) parts.push(world.lighting.version);
-            parts.push(world.version, camera.mask, camera.transform(), rect, background);
+            parts.push(world.version, camera.mask, camera.transform(), rect, background, without);
             if (camera.tilted) {
                 const {tilt, fov, z, blur, mist, fade, keep} = camera;
                 // 水面、正在变透的墙每帧都在动
@@ -115,7 +169,13 @@ export class Engine {
                 const surface = this.images.surfaces.get(world.imageOf(id));
                 if (surface && surface.id !== self) parts.push(surface.revision);
             }
-            for (const pieces of world.parts.values()) for (const {mesh, cloud} of pieces) parts.push((mesh || cloud).version);
+            for (const pieces of world.parts.values()) {
+                for (const {mesh, cloud, image} of pieces) {
+                    parts.push((mesh || cloud).version);
+                    const surface = image && this.images.surfaces.get(image);
+                    if (surface && surface.id !== self) parts.push(surface.revision);
+                }
+            }
         }
         return parts.join();
     }

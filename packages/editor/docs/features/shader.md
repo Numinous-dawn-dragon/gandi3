@@ -442,6 +442,33 @@ vec4 shade(Surface s) {
 
 `deform` 对瓦片的四个顶点分别执行，返回地图单位的偏移，右下为正。它看到的是这组变形之前的坐标，多个偏移相加后横向限于两格宽、纵向限于两格高。`shade` 读取变形后的坐标。顶点入口不能取样纹理，`s.color` 为白色，运算写在函数内部。希望中间产生更多弯曲细节时可在片元里按高度改变取样 UV。
 
+#### 给单个瓦片描外边
+
+`shade` 只能画在瓦片自己的方框里，要画到外面，先用 `deform` 把四个角往外推，再在 `shade` 里把图缩回原来的大小。
+把下面的内容存成 `外描边.glsl`，用「给 [景物] 层的 [瓦片] [金币] 加上 [外描边.glsl] 叫 [描边]」挂上。
+
+```glsl
+uniform vec3 p_color; // @颜色 #ff2020
+uniform float p_width; // @宽度 2
+uniform float p_size; // @格宽 16
+vec2 deform(Surface s) {
+    return (s.corner * 2. - 1.) * p_width;
+}
+vec4 shade(Surface s) {
+    vec2 uv = (s.uv - .5) * (1. + 2. * p_width / p_size) + .5;
+    float a = 0.;
+    for (int i=0; i<16; i++) {
+        float t = float(i) * .3926991;
+        a = max(a, sampleSource(uv + vec2(cos(t), sin(t)) * p_width / p_size).a);
+    }
+    vec4 c = sampleSource(uv);
+    return vec4(mix(p_color, c.rgb, c.a), max(a, c.a));
+}
+```
+
+「格宽」填地图一格的宽度，「宽度」用同样的单位。这份写法适合方格地图里占一格的瓦片。
+同一层的瓦片从左到右、从上到下画，紧挨着的右边和下边的瓦片会盖住描边。需要完整的一圈时，把要描边的瓦片放到上面单独一层。
+
 只修改参数不会重新编译。相邻角色在纹理尺寸、着色器、参数和时间一致且无需采样背景时可以合批。不同材质交错时会按原顺序分批。背景采样还需要复制当前画面的一部分，静止的效果用完后宜移除。
 
 ## 倾斜画面里的位置、深度和光

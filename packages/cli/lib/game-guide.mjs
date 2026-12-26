@@ -72,6 +72,7 @@ export const gameGuide = `Build a whole game from nothing. The project is a fold
   装配/@角色/碰撞体.json [{"name":"body","on":true,"source":"box","width":22,"height":44,"dy":-22}]
     dx/dy offset the box centre from the costume's rotation centre, y DOWN: with the rotation centre at the feet,
     dy = -height/2 puts the bottom of the box at the feet (check: standing on flat ground, y = ground surface).
+    sensing.touchingobject("Name") uses the same boxes: a sprite with a box is tested by its box, one without by its costume.
   Stage 场景设置/物理世界.json {"gravityY":-1500}  and 场景设置/场景.json {"view":"side"} (or "topdown")
   main.js:
     const dir = sprite.variable("dir", 0);

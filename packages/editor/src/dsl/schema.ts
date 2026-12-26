@@ -331,7 +331,9 @@ export const exportSchema = (library: BlockLibrary, extensions: ExtensionInfo[] 
                 if (!inGroup && !parameters.includes(name)) parameters.push(name);
                 const {menu, values, options} = menuValues(argument.menu ?? '');
                 if (argument.menu && menu?.acceptReporters !== true) {
-                    fields[name] = {...(options ? {options} : {}), ...(!values ? {dynamicOptions: true} : {})};
+                    fields[name] = {...(options ? {options} : {}), ...(!values ? {dynamicOptions: true} : {}),
+                        ...(typeof argument.defaultValue === 'string' && (options ? options.includes(argument.defaultValue) : argument.defaultValue) ?
+                            {defaultValue: argument.defaultValue} : {})};
                     continue;
                 }
                 const shadow = extensionShadows[argumentType];

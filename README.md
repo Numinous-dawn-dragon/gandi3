@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-12E8E0?style=flat-square)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/kukemc/gandi3?style=flat-square&label=Stars&color=FFE600)](https://github.com/kukemc/gandi3/stargazers) [![Forks](https://img.shields.io/github/forks/kukemc/gandi3?style=flat-square&label=Forks&color=12E8E0)](https://github.com/kukemc/gandi3/forks) [![Open issues](https://img.shields.io/github/issues/kukemc/gandi3?style=flat-square)](https://github.com/kukemc/gandi3/issues) [![CI status on main](https://img.shields.io/github/actions/workflow/status/kukemc/gandi3/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/kukemc/gandi3/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/kukemc/gandi3?style=flat-square&label=release&color=646CFF)](https://github.com/kukemc/gandi3/releases/latest) [![PRs welcome](https://img.shields.io/badge/PRs-welcome-FFE600?style=flat-square)](CONTRIBUTING.md)
 <br>
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white) ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black) ![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=flat-square&logo=vite&logoColor=white) ![WebGL](https://img.shields.io/badge/WebGL-2D_renderer-990000?style=flat-square&logo=webgl&logoColor=white) ![pnpm](https://img.shields.io/badge/pnpm-workspace-F69220?style=flat-square&logo=pnpm&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white) ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black) ![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=flat-square&logo=vite&logoColor=white) ![WebGPU](https://img.shields.io/badge/WebGPU-in--house_renderer-005A9C?style=flat-square&logo=webgpu&logoColor=white) ![pnpm](https://img.shields.io/badge/pnpm-workspace-F69220?style=flat-square&logo=pnpm&logoColor=white)
 
 **[Launch Editor](https://gandi.kuke.ink/editor/)** · **[Documentation](https://gandi.kuke.ink/docs/)** · [Trailer](https://www.bilibili.com/video/BV1XvyTzqEdG) · [Website](https://gandi.kuke.ink) · [Contributing](CONTRIBUTING.md) · [Changelog](packages/editor/docs/CHANGELOG.md)
 
@@ -124,7 +124,7 @@ Gandi 3 deeply re-engineered the VM compiler, thread scheduler, clone lifecycle,
 - **Deep VM Compiler Optimizations:** Project-wide unboxed numeric variable slots, constant folding, custom-block inlining, and constant-argument specialization; non-yielding scripts and `forever` loop bodies compile into plain JS functions (eliminating generator resume overhead); synchronous direct calls, monomorphic argument shapes, and inline `compile` templates accelerate extension-heavy loops by **2–7×**.
 - **10,000+ Clones & High-Churn Particle Loops:** Per-sprite thread tracking and two-ended removal eliminate O(N) full-table scans when spawning or deleting clones—over **10,000–11,450 active clones** run at a locked **60 fps**, and 5,000-clone particle churn (100 spawned & deleted per frame) stays at **57–60 fps**.
 - **Indexed Broadcasts & Zero-Churn Scheduling:** Per-broadcast receiver caching, incremental thread-table maintenance, compiled-artifact reuse across threads, and reduced short-lived GC pressure lift a broadcast-driven action engine (2,700 new threads and 34,000 extension calls per frame) from **25 fps to 60–76 fps**.
-- **WebGPU Renderer with WebGL 2 Fallback:** Sprites live in one GPU-readable table and share a costume atlas, so neighbouring sprites on a layer draw in a single call; split screens, minimaps and parallax run through the same path, and the stage recovers by itself after the GPU device is lost.
+- **In-House WebGPU Renderer with WebGL 2 Fallback:** The rendering engine is written from the ground up for Gandi 3. Sprites live in one GPU-readable table and share a costume atlas, so neighbouring sprites on a layer draw in a single call; split screens, minimaps and parallax run through the same path, and the stage recovers by itself after the GPU device is lost.
 - **Large-Workspace Viewport Culling:** Three-tier SVG block culling with hysteresis and incremental DOM diffing keeps a single **19,899-block** sprite smooth to pan and zoom.
 
 | Benchmark | Before | Gandi 3 |
@@ -201,7 +201,7 @@ Gandi 3 uses a pnpm monorepo organized by engine subsystem so cross-cutting chan
 packages/
   editor/    Editor UI: Vite + React + TypeScript
   vm/        Runtime: threads, scheduler, compiler, scenes, tile maps, animation, input
-  render/    WebGPU / WebGL 2 renderer: sprites, tile maps, lighting, cameras
+  render/    In-house WebGPU / WebGL 2 rendering engine: sprites, tile maps, lighting, cameras, tilted 3D view
   blocks/    Block editor, forked from scratch-blocks (Blockly)
   fx/        Lighting, particle, and physics engine extensions
   cli/       Gandi CLI for AI agents (published to npm as @kukemc/gandi-cli)
@@ -256,7 +256,7 @@ Thanks to everyone who has contributed to Gandi 3!
 Gandi 3 stands on the shoulders of the open-source Scratch ecosystem. Our sincere thanks to the projects and teams that made this possible:
 
 - **[Scratch Foundation](https://scratch.mit.edu)** · [GitHub](https://github.com/scratchfoundation)<br>
-  For creating Scratch and open-sourcing its runtime, renderer, and block architecture—inspiring millions of creators around the world. Gandi 3 builds directly upon [`scratch-vm`](https://github.com/scratchfoundation/scratch-vm), [`scratch-render`](https://github.com/scratchfoundation/scratch-render), [`scratch-blocks`](https://github.com/scratchfoundation/scratch-blocks), and [`scratch-parser`](https://github.com/scratchfoundation/scratch-parser).
+  For creating Scratch and open-sourcing its runtime, renderer, and block architecture—inspiring millions of creators around the world. Gandi 3 builds directly upon [`scratch-vm`](https://github.com/scratchfoundation/scratch-vm), [`scratch-blocks`](https://github.com/scratchfoundation/scratch-blocks), and [`scratch-parser`](https://github.com/scratchfoundation/scratch-parser). Its early versions drew the stage with [`scratch-render`](https://github.com/scratchfoundation/scratch-render), whose behavior our own renderer still follows for compatibility.
 - **[TurboWarp](https://turbowarp.org)** · [GitHub](https://github.com/TurboWarp)<br>
   For pioneering the Scratch compiler and runtime optimizations that dramatically expanded what Scratch projects can run. Gandi 3's runtime draws directly on [`TurboWarp/scratch-vm`](https://github.com/TurboWarp/scratch-vm) and `@turbowarp/*` packages.
 - **[Gandi-IDE](https://github.com/Gandi-IDE)**<br>
@@ -270,10 +270,9 @@ We are also grateful to the broader open-source community and every contributor 
 
 Gandi 3 is open-sourced under the **[MIT License](LICENSE)**.
 
-Directories derived from upstream projects retain their original open-source licenses:
+This includes the rendering engine (`packages/render`), which is developed in-house. Directories derived from upstream projects retain their original open-source licenses:
 
 - **Runtime** (`packages/vm`): **[MPL-2.0](packages/vm/LICENSE)** (`scratch-parser` under BSD-3-Clause)
-- **Renderer** (`packages/render`): **[BSD-3-Clause](packages/render/LICENSE)**
 - **Block Editor** (`packages/blocks`): **[Apache-2.0](packages/blocks/LICENSE)**
 
 See **[COPYRIGHT.md](COPYRIGHT.md)** for full directory-level attributions and bundled asset licenses.

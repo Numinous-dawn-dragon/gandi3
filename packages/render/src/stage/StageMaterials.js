@@ -69,6 +69,7 @@ class Filter {
             world.wear(sprite, this.image, true);
         }
         images.writeSurface(this.image, source);
+        images.send();
         const material = new Material(layers);
         material.pictures = this.pictures.find;
         world.materials.set(sprite, material);

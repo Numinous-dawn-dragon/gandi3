@@ -1,5 +1,5 @@
 /**
- * 让画布类扩展跟上「高清画笔」这个开关。
+ * 让画布类扩展跟上「高清画布」这个开关。
  *
  * 这是一层**针对性的兼容代码**，专为「高级画笔 v2」（CCWCanvasV2）这类自己开一张
  * `<canvas>` 画画的扩展。它们本来就支持高分辨率——底图按「舞台画布有多宽 ÷ 480」开大，
@@ -38,7 +38,7 @@ const tell = (runtime: Any, enabled: boolean): void => {
             try {
                 ext._onUseHighQualityRenderChanged(enabled);
             } catch (err) {
-                console.error('[高清画笔] 扩展处理开关时出错', err);
+                console.error('[高清画布] 扩展处理开关时出错', err);
             }
         }
     }
@@ -63,7 +63,7 @@ const rebuild = (runtime: Any, renderer: Any, highResolution?: boolean): void =>
             runtime?.requestRedraw?.();
         }
     } catch (err) {
-        console.error('[高清画笔] 重开画布分辨率时出错', err);
+        console.error('[高清画布] 重开画布分辨率时出错', err);
     }
 };
 
@@ -79,8 +79,7 @@ let lastBufferWidth = 0;
 /**
  * 舞台分辨率变了（面板拖大、进全屏、改舞台尺寸），把画布跟着重建一遍。
  *
- * 内置画笔层每次 resize 都会收到新的倍数（渲染器的 _updateRenderQuality），所以它永远
- * 跟舞台一样清晰；画布类扩展只在「建这张画布的那一刻」读一次分辨率，舞台一放大它就停在
+ * 自带的画笔层总是按屏幕像素画；画布类扩展只在「建这张画布的那一刻」读一次分辨率，舞台一放大它就停在
  * 旧的那档上 —— 同一幅画，画笔是清的、它是糊的，差别就在这里。
  *
  * 缓冲尺寸本身是节流过的（见 engine 的 setStageDisplaySize），拖分隔条不会每帧重建。
@@ -100,12 +99,14 @@ export const syncCanvasExtensionsToStage = (vm: Any): void => {
 /**
  * 打开作品、装上扩展之后补一次通知。
  *
- * 作品自己带着「高清画笔：开」的时候，渲染器在加载时就打开了，可扩展是之后才装上的，
+ * 作品自己带着「高清画布：开」的时候，渲染器在加载时就打开了，可扩展是之后才装上的，
  * 它并不知道。不补这一下，作品重开一次照样是糊的。
+ *
+ * 装扩展的事件在它挂到运行期的 `ext_<id>` 之前就发了，当场去找是找不到的，所以晚一步再说。
  */
 export const watchHqForCanvasExtensions = (vm: Any): (() => void) => {
     const again = (): void => {
-        tell(vm?.runtime, Boolean(vm?.renderer?.useHighQualityRender));
+        queueMicrotask(() => tell(vm?.runtime, Boolean(vm?.renderer?.useHighQualityRender)));
     };
     const events = ['PROJECT_LOADED', 'EXTENSION_ADDED', 'extensionAdded'];
     for (const event of events) {

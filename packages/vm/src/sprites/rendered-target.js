@@ -5,7 +5,7 @@ const Clone = require('../util/clone');
 const Target = require('../engine/target');
 const StageLayering = require('../engine/stage-layering');
 const {hasStore} = require('../engine/collision-shapes');
-const {FALLBACK, PIXEL_SUBSET} = require('../engine/collision-index');
+const {FALLBACK} = require('../engine/collision-index');
 const interpolate = require('../engine/tw-interpolate');
 const {indexOfFromEnds} = require('../util/ordered-array');
 
@@ -1663,13 +1663,9 @@ class RenderedTarget extends Target {
         // by other sprites while it is being dragged. This matches Scratch 2.0 behavior.
         // 作者画过碰撞体的角色走形状判定：问格子要邻居，**不摊候选表**。
         // 原来这一行 filter().map().filter() 在 800 只克隆体时占整次查询的 15%。
-        if (hasStore(this)) {
-            const index = this.runtime.getCollisionIndex();
-            const answer = index.touchingSprite(this, firstClone.sprite);
-            if (answer === PIXEL_SUBSET) {
-                // 混着来的那几对（一边有形状一边没有）按像素判 —— 形状那一半上面已经判完了
-                return this.renderer.isTouchingDrawables(this.drawableID, index.pendingIds);
-            }
+        // 只有一边画了也算：那一边按碰撞体，另一边按造型。
+        if (hasStore(this) || hasStore(firstClone)) {
+            const answer = this.runtime.getCollisionIndex().touchingSprite(this, firstClone.sprite);
             if (answer !== FALLBACK) return answer;
         }
         // 对方全部克隆体的 drawable id 一趟收齐交给渲染器，「谁在附近」由渲染器的空间网格筛

@@ -133,7 +133,6 @@ fn turned(id: u32, n: vec3f) -> vec3f {
 
 @fragment fn litFragment(v: Varying) -> @location(0) vec4f {
     let color = paint(v);
-    if (v.info.x < 0.0) { return color; }
     let row = surfaces[links[v.id].z];
     let bevel = select(row[1].x, mood.surface.y, row[1].x < 0.0);
     let normal = reliefOf(looped(v.uv, v.info.y), v.rect, u32(v.info.x), v.id, abs(row[0].y) * mood.surface.x, bevel, row[0].y < 0.0);

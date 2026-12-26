@@ -12,15 +12,24 @@ Files keep that license even if they are later moved to another directory.
 |:--|:--|:--|
 | [`packages/vm`](packages/vm) | [scratch-vm](https://github.com/scratchfoundation/scratch-vm) © Massachusetts Institute of Technology, via [TurboWarp](https://github.com/TurboWarp/scratch-vm) and [Gandi-IDE](https://github.com/Gandi-IDE/scratch-vm) | [MPL-2.0](packages/vm/LICENSE) |
 | [`packages/vm/src/third-party/scratch-parser`](packages/vm/src/third-party/scratch-parser) | [scratch-parser](https://github.com/scratchfoundation/scratch-parser) © Massachusetts Institute of Technology | [BSD-3-Clause](packages/vm/src/third-party/scratch-parser/LICENSE) |
-| [`packages/render`](packages/render) | [scratch-render](https://github.com/scratchfoundation/scratch-render) © Massachusetts Institute of Technology, via [Gandi-IDE](https://github.com/Gandi-IDE/scratch-render) | [BSD-3-Clause](packages/render/LICENSE) |
 | [`packages/blocks`](packages/blocks) | [scratch-blocks](https://github.com/scratchfoundation/scratch-blocks) / [Blockly](https://github.com/google/blockly) © Google LLC and Massachusetts Institute of Technology | [Apache-2.0](packages/blocks/LICENSE) |
 
 MPL-2.0 is a file-level copyleft. Changes to files in `packages/vm` must stay under MPL-2.0, while the rest of the
 project, which only uses the runtime, can stay under MIT.
 
-The upstream Scratch Foundation repositories for scratch-render and scratch-paint have since been relicensed to
-AGPL-3.0. Gandi 3's copies were forked before that change and are BSD-3-Clause. **Don't merge newer code from those
-upstream repositories**, or the affected files would become AGPL.
+## The rendering engine
+
+[`packages/render`](packages/render) is an in-house engine written for Gandi 3 and released under the MIT License. It
+reproduces the look of Scratch's effects and speech bubbles for compatibility, and uses the npm package
+[scratch-svg-renderer](https://github.com/scratchfoundation/scratch-svg-renderer) (BSD-3-Clause, © Massachusetts
+Institute of Technology) to normalize SVG costumes.
+
+Until December 2026 this directory held a fork of
+[scratch-render](https://github.com/scratchfoundation/scratch-render) © Massachusetts Institute of Technology, via
+[Gandi-IDE](https://github.com/Gandi-IDE/scratch-render). Those revisions remain in the Git history under BSD-3-Clause.
+
+The upstream repositories for scratch-render and scratch-paint have since been relicensed to AGPL-3.0. **Don't copy
+code from them into this project**, or the affected files would become AGPL.
 
 ## Ported code
 

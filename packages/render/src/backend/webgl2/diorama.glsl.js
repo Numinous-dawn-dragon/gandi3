@@ -120,8 +120,8 @@ vec2 grainOf (vec2 texel) {
 `;
 
 const paintActor = painting({
-    head: lighting, start: 'vec2 step_ = grainOf(uv * rect.zw);',
-    take: 'vec4 color = picked(rect, info.x, at * rect.zw, step_, mod(info.y, 2.0));'
+    head: `${lighting}vec2 gStep;`, start: 'gStep = grainOf(uv * rect.zw);',
+    take: 'vec4 color = picked(rect, info.x, at * rect.zw, gStep, mod(info.y, 2.0));'
 });
 export const actorFragment = `${paintActor}${embossed}
 void main () {

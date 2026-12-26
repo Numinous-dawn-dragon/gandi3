@@ -199,4 +199,32 @@ const composite = (ui, ctx, n, layer, frame, draw) => {
     ctx.drawImage(!masked && filter || tmp.canvas, 0, 0, n.w, n.h);
 };
 
-module.exports = {context, test, clipFill, composite, alphaAt, imageAlpha, cuts};
+// Tint a button made of its children. The copy is as large as the canvas and uses the same transform,
+// so nothing is resampled and whatever sticks out of the button stays visible.
+const overlay = (ui, ctx, n, sx, sy, layer, frame, draw, color) => {
+    const {width, height} = ctx.canvas;
+    const level = frame?.level || 0;
+    if (!ui.buffers) ui.buffers = [];
+    const tmp = ui.buffers[level] || (ui.buffers[level] = context(width, height));
+    if (!tmp) return;
+    if (tmp.canvas.width !== width) tmp.canvas.width = width;
+    if (tmp.canvas.height !== height) tmp.canvas.height = height;
+    tmp.setTransform(1, 0, 0, 1, 0, 0);
+    tmp.clearRect(0, 0, width, height);
+    draw(ui, tmp, n, sx, sy, layer, {inverse: frame?.inverse || [1, 0, 0, 1, -(ui.view?.x || 0), -(ui.view?.y || 0)],
+        masked: n, level: level + 1, subtree: !frame || frame.subtree});
+    const m = ctx.getTransform();
+    tmp.save();
+    tmp.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+    tmp.globalCompositeOperation = 'source-atop';
+    tmp.fillStyle = 'transparent';
+    tmp.fillStyle = color;
+    tmp.fillRect(0, 0, n.w, n.h);
+    tmp.restore();
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(tmp.canvas, 0, 0);
+    ctx.restore();
+};
+
+module.exports = {context, test, clipFill, composite, overlay, alphaAt, imageAlpha, cuts};

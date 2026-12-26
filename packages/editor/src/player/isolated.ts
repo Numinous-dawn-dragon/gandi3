@@ -26,7 +26,7 @@ const workerSession = (
 ) => {
     if (typeof Worker === 'undefined' || !HTMLCanvasElement.prototype.transferControlToOffscreen ||
         typeof OffscreenCanvas === 'undefined' || !OffscreenCanvas.prototype.convertToBlob) {
-        throw new Unsupported('This browser requires compatibility mode (OffscreenCanvas)');
+        throw new Unsupported('This browser does not support the Worker player (OffscreenCanvas)');
     }
     const worker = new Worker(new URL('./worker/runtime.ts', import.meta.url), {type: 'module'});
     const {port1, port2} = new MessageChannel();
@@ -271,30 +271,8 @@ export const startIsolatedPlayer = (el: HTMLElement, options: MountReleaseOption
                     session.post({type: 'username', username});
                     return;
                 } catch (error) {
-                    if (current !== attempt || !(error instanceof Unsupported) ||
-                        options.allowCompatibility?.(error.message) !== true) throw error;
+                    throw error;
                 }
-                session = undefined;
-                // Install the legacy bridge only after explicit host approval.
-                const {assetHost, extensionServiceURLs, extensionApi, extensionServices, extensionHosts,
-                    onExtensionContextChanged} = options;
-                setPlayerBridge({assetHost, extensionServiceURLs, extensionApi, extensionServices, extensionHosts,
-                    onExtensionContextChanged});
-                const {startReleasePlayer} = await import('./mount');
-                if (current !== attempt) throw new Error('Playback canceled');
-                const player = await startReleasePlayer(el, {...options, trustedRelease: trusted});
-                if (current !== attempt) {
-                    player.destroy();
-                    throw new Error('Playback canceled');
-                }
-                compat = player;
-                const events: Array<keyof ReleaseEvents> = [
-                    'ready', 'state', 'progress', 'greenFlag', 'activity', 'missingExtension', 'logLevel'
-                ];
-                for (const event of events) player.controls.on(event, value => emit(event, value));
-                player.setUsername(username);
-                player.controls.setMuted(muted);
-                await player.load(data);
             } catch (error) {
                 if (current === attempt) {
                     close();

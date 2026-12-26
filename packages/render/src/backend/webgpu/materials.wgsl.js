@@ -130,10 +130,7 @@ fn dressed(color: vec4f, at: vec2f) -> vec4f {
 }`;
 
 const FROM_ATLAS = `
-    var texel = p * gRect.zw;
-    if (gInfo.y % 2.0 > 0.5) { texel = floor(texel) + 0.5; }
-    texel = clamp(texel, vec2f(0.5), gRect.zw - 0.5);
-    return straight(textureSampleLevel(atlas, smooth_, (gRect.xy + texel) / vec2f(textureDimensions(atlas)), u32(max(gInfo.x, 0.0)), 0.0));`;
+    return straight(s_picked(gRect, gInfo.x, p * gRect.zw, gStep, gInfo.y % 2.0));`;
 const FROM_SCREEN = `
     let at = gdm[0].xy + vec2f(p.x, select(p.y, 1.0 - p.y, gdm[1].z > 0.0)) * gdm[0].zw;
     return straight(textureSampleLevel(behindMap, behindSampler, clamp(at, gdm[0].xy + 0.5, gdm[0].xy + gdm[0].zw - 0.5) / vec2f(textureDimensions(behindMap)), 0.0));`;
@@ -148,7 +145,6 @@ export const spriteMaterial = (written, lighting, hasMaterial) => `${shell(FROM_
     gRect = v.rect;
     gInfo = v.info;
     var color = paint(v);
-    if (v.info.x < 0.0) { return color; }
     color = dressed(color / v.info.z, looped(v.uv, v.info.y)) * v.info.z;
     ${lighting ? `let row = surfaces[links[v.id].z];
     ${hasMaterial ? 'return shineMaterial(color, v.id, turned(v.id, m.normal), v.position.xy, row, m);' : `let bevel = select(row[1].x, mood.surface.y, row[1].x < 0.0);
@@ -179,7 +175,6 @@ ${code}
     gInfo = v.info;
     m = Material(vec3f(0, 0, 1), vec3f(0), 0.5, 0.0, 1.0, 0.0);
     let color = paint(v);
-    if (v.info.x < 0.0) { return vec4f(0); }
     grid = mat2x2f(slope[1].y, -slope[0].y, -slope[1].x, slope[0].x) * (1.0 / determinant(slope));
     origin = v.uv;
     var s = surfaceAt(color / v.info.z, v.uv);

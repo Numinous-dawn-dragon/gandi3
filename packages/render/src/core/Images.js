@@ -62,6 +62,9 @@ export class Images {
         this.table = new Table('f32', IMAGE_WIDTH);
         this.pages = [];
         this.surfaces = new Map();
+        this.unsent = new Set(); // 换了内容、还没传给显卡的，画之前一起传
+        this.inks = new Set(); // 画笔层的账：上面的图章还要用的图片不能放，见 Ink
+        this.flush = () => {}; // 叫画笔层现在就把账上的画完
         this.doomed = new Set(); // 删掉了但这一帧还可能要画（图章）的，画完再放
         this.spots = [null];
         this.sources = [null]; // 换设备后要重传
@@ -84,6 +87,11 @@ export class Images {
 
     update (id, source, info) {
         const {width, height} = source;
+        for (const ink of this.inks) {
+            if (!ink.uses.has(id)) continue;
+            this._keep(id);
+            break;
+        }
         const old = this.spots[id];
         const same = old && old.pixelWidth === width && old.pixelHeight === height;
         const spot = same ? old : this._place(width, height);
@@ -103,15 +111,15 @@ export class Images {
      * 一张能往里画的图：画笔层、场景画面、小地图。有自己的纹理，不进图集。
      * @param {number} width 像素宽。
      * @param {number} height 像素高。
-     * @param {object} info 和 create 一样，外加 views（每次重画要画的画面）、keep（重画前不清空）。
+     * @param {object} info 和 create 一样，外加 views（每次重画要画的画面）、raw（着色器不管边缘清不清楚，由显卡取最近的一格）。
      */
     createSurface (width, height, info) {
         const id = this.free.length > 0 ? this.free.pop() : this.spots.length;
         this.table.grow(id + 1);
         this.spots[id] = this.sources[id] = null;
-        const surface = {id, width, height, views: info.views || [], keep: Boolean(info.keep), nearest: Boolean(info.nearest), fresh: true, drawn: '', revision: 0};
+        const surface = {id, width, height, views: info.views || [], nearest: Boolean(info.nearest), raw: Boolean(info.raw), fresh: true, drawn: '', revision: 0};
         this.surfaces.set(id, surface);
-        if (this.backend) this.backend.makeSurface(id, width, height, surface.nearest);
+        if (this.backend) this.backend.makeSurface(id, width, height, surface.raw);
         this.table.data.set([
             0, 0, width, height, 0, info.width, info.height, info.nearest ? 1 : 0, info.centerX, info.centerY, info.normal || 0, 0
         ], id * IMAGE_WIDTH);
@@ -119,19 +127,33 @@ export class Images {
         return id;
     }
 
-    /** 把画布整张放进一张 surface（扩展自己画的画布、视频）。 */
+    /** 把画布整张放进一张 surface（扩展自己画的画布、视频）。一帧里写多少次都只在画之前传一次。 */
     writeSurface (id, source) {
         const surface = this.surfaces.get(id);
+        for (const ink of this.inks) {
+            if (!this.backend || !ink.uses.has(id)) continue;
+            // 盖下的图章用着原来的内容：先画下来
+            this.flush(ink);
+            ink.forget(id);
+        }
         if (surface.width !== source.width || surface.height !== source.height) {
             surface.width = source.width;
             surface.height = source.height;
-            if (this.backend) this.backend.makeSurface(id, source.width, source.height, surface.nearest);
+            if (this.backend) this.backend.makeSurface(id, source.width, source.height, surface.raw);
             this.table.data[id * IMAGE_WIDTH + 2] = source.width;
             this.table.data[id * IMAGE_WIDTH + 3] = source.height;
         }
         this.sources[id] = source;
-        if (this.backend) this.backend.writeSurface(id, source);
+        this.unsent.add(id);
         this._changed(id);
+    }
+
+    /** 把攒着没传的传给显卡，画之前叫。给了 id 就只传那一张。 */
+    send (id = 0) {
+        if (!this.backend || this.unsent.size === 0) return;
+        for (const one of id ? [id] : [...this.unsent]) {
+            if (this.unsent.delete(one)) this.backend.writeSurface(one, this.sources[one]);
+        }
     }
 
     /** 给一张图片配上（或摘掉）法线贴图。法线贴图要在图集里。 */
@@ -151,10 +173,35 @@ export class Images {
         return pixels * 4;
     }
 
-    /** 一帧画完时由 Engine 调用。 */
+    /** 一帧画完时由 Engine 调用。图章还要用的先留着。 */
     sweep () {
-        for (const id of this.doomed) this._release(id);
-        this.doomed.clear();
+        for (const ink of this.inks) ink.spare = 0;
+        for (const id of this.doomed) {
+            let wanted = false;
+            for (const ink of this.inks) {
+                if (!ink.uses.has(id)) continue;
+                wanted = true;
+                ink.spare += this.table.data[id * IMAGE_WIDTH + 2] * this.table.data[id * IMAGE_WIDTH + 3];
+            }
+            if (wanted) continue;
+            this.doomed.delete(id);
+            this._release(id);
+        }
+    }
+
+    /** 图片要换内容了，盖下的图章还要用原来的：原来的挪到新编号上，图章跟过去。 */
+    _keep (id) {
+        const kept = this.free.length > 0 ? this.free.pop() : this.spots.length;
+        this.table.grow(kept + 1);
+        const {data} = this.table;
+        data.copyWithin(kept * IMAGE_WIDTH, id * IMAGE_WIDTH, (id + 1) * IMAGE_WIDTH);
+        this.table.touch(kept);
+        this.spots[kept] = this.spots[id];
+        this.sources[kept] = this.sources[id];
+        this.revisions[kept] = this.revisions[id];
+        this.spots[id] = null;
+        for (const ink of this.inks) ink.follow(id, kept);
+        this.doomed.add(kept);
     }
 
     _release (id) {
@@ -163,6 +210,7 @@ export class Images {
         if (!spot && !surface) return;
         if (surface) {
             this.surfaces.delete(id);
+            this.unsent.delete(id);
             if (this.backend) this.backend.dropSurface(id);
         } else this.pages[spot.page].release(spot);
         this.spots[id] = this.sources[id] = null;
@@ -180,16 +228,16 @@ export class Images {
             if (spot) backend.writeImage(spot.page, spot.x, spot.y, this.sources[id]);
         });
         for (const surface of this.surfaces.values()) {
-            backend.makeSurface(surface.id, surface.width, surface.height, surface.nearest);
+            backend.makeSurface(surface.id, surface.width, surface.height, surface.raw);
             surface.fresh = true;
             surface.drawn = '';
-            // 画笔层：还没上过显卡的，笔迹都还在等着画，不用传；上过的从 CPU 那份账恢复
-            const source = surface.read ? surface.revision > 0 && surface.read() : this.sources[surface.id];
+            const source = this.sources[surface.id];
             if (!source) continue;
             backend.writeSurface(surface.id, source, surface.width, surface.height);
             surface.fresh = false;
-            if (surface.onDrawn) surface.onDrawn();
         }
+        this.unsent.clear();
+        for (const ink of this.inks) ink.restart();
     }
 
     _changed (id) {

@@ -341,6 +341,8 @@ const cut = (text, names, keep) => {
 export const placing = cut(source, VERTEX_ONLY, true);
 /** 只要世界到画面那一步。 */
 export const projecting = cut(source, ['projected'], true);
+/** 只要从图集取色，平面画面用。 */
+export const picking = cut(source, ['picked'], true);
 /** 片元着色器要的：取色和光照。 */
 export const shading = cut(source, VERTEX_ONLY, false);
 
@@ -391,6 +393,7 @@ const wgsl = (code, outside) => {
 };
 export const placingWGSL = wgsl(placing, OUTSIDE);
 export const projectingWGSL = wgsl(projecting, OUTSIDE);
+export const pickingWGSL = wgsl(picking, OUTSIDE);
 export const shadingWGSL = `${helpers}\n${wgsl(shading, OUTSIDE)}`;
 const reachWGSL = code => {
     const text = wgsl(code, {values: OUTSIDE.values, functions: {...OUTSIDE.functions, projected: 'vec4', deepAt: 'float', herePlace: 'vec3'}}).replace(/\bprojected\(/g, 's_projected(');

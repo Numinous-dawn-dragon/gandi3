@@ -1063,8 +1063,10 @@ class Blocks {
              * Blockly 里没有事件（只有值变了才有），所以这条 change 事件是它到
              * VM 的唯一入口 —— 没有就按名字补一个。不补的话编辑器上明明选着
              * `>`，VM 还按默认值算，而且不报错。
+             * 扩展给积木新加的下拉也一样：以前存的作品里没有这个字段，头一次改它时补上。
              */
-            if (!block.fields[args.name] && isOperatorField(block, args.name)) {
+            if (!block.fields[args.name] &&
+                (isOperatorField(block, args.name) || this.runtime.hasExtensionField(block.opcode, args.name))) {
                 block.fields[args.name] = {name: args.name, value: args.value};
             }
             // Update block value

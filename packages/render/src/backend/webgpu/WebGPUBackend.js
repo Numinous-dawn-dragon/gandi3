@@ -1,4 +1,5 @@
 import {PAGE_SIZE} from '../../core/Images';
+import {MARK_WIDTH} from '../../core/Ink';
 import {VERTEX_WIDTH} from '../../core/Mesh';
 import {MeshPool, quadIndices} from '../meshes';
 import {fit} from '../fit';
@@ -10,7 +11,7 @@ import {Dresser} from './Dresser';
 import {Diorama} from './Diorama';
 import {reduced, startingTier} from '../../core/Staging';
 import {lit} from './lighting.wgsl';
-import code from './sprites.wgsl';
+import code, {ink} from './sprites.wgsl';
 import {clouds} from './clouds.wgsl';
 import {PARTICLE_WIDTH, LOOK_WIDTH, RICH_WIDTH} from '../../core/Cloud';
 import {BLENDS, blendOf} from '../blends';
@@ -75,6 +76,37 @@ class OrderMirror {
     }
 }
 
+/** 画笔层的账。只传新添的几笔。 */
+class MarkMirror {
+    constructor (device) {
+        this.device = device;
+        this.buffer = null;
+        this.written = 0;
+        this.epoch = -1;
+    }
+
+    sync ({marks, count, epoch}) {
+        const {device} = this;
+        if (!this.buffer || this.buffer.size !== marks.byteLength) {
+            this.destroy();
+            this.buffer = device.createBuffer({size: marks.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST});
+            this.written = 0;
+        }
+        if (this.epoch !== epoch) {
+            this.epoch = epoch;
+            this.written = 0;
+        }
+        if (count <= this.written) return;
+        const from = this.written * MARK_WIDTH;
+        device.queue.writeBuffer(this.buffer, from * 4, marks, from, count * MARK_WIDTH - from);
+        this.written = count;
+    }
+
+    destroy () {
+        if (this.buffer) this.buffer.destroy();
+    }
+}
+
 export class WebGPUBackend {
     static async create (canvas, options = {}) {
         if (typeof navigator === 'undefined' || !navigator.gpu) return null;
@@ -99,6 +131,8 @@ export class WebGPUBackend {
         this.device = device;
         this.lost = device.lost;
         this.surfaces = new Map();
+        this.inks = new Map();
+        this.maxSide = device.limits.maxTextureDimension2D;
         this.waiting = 0;
         this.spent = 0; // 显卡做一帧大约几毫秒
         this.finished = 0;
@@ -108,7 +142,7 @@ export class WebGPUBackend {
             device, format: this.format, alphaMode: 'premultiplied', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC
         });
 
-        const module = device.createShaderModule({code: code + lit + clouds});
+        const module = device.createShaderModule({code: code + ink + lit + clouds});
         const {VERTEX, FRAGMENT} = GPUShaderStage;
         const storage = {type: 'read-only-storage'};
         const layout = entries => device.createBindGroupLayout({
@@ -174,6 +208,11 @@ export class WebGPUBackend {
                 'cloudVertexMain', 'cloudFragment', motes, 'triangle-strip');
             this.fillPipelines[format] = pipeline(format, [this.viewLayout], 'fill', 'background', [], 'triangle-list');
         }
+
+        this.inkPipelines = ['ink', 'line'].map(kind => pipeline(ATLAS_FORMAT, [this.viewLayout, this.worldLayout, this.imageLayout], `${kind}Vertex`, `${kind}Fragment`,
+            [{arrayStride: MARK_WIDTH * 4, stepMode: 'instance', attributes: [
+                {shaderLocation: 0, offset: 0, format: 'float32x4'}, {shaderLocation: 1, offset: 16, format: 'float32'}, {shaderLocation: 2, offset: 20, format: 'uint32'}
+            ]}], 'triangle-strip'));
 
         this.sampler = device.createSampler({magFilter: 'linear', minFilter: 'linear'});
         this.glow = null;
@@ -258,7 +297,7 @@ export class WebGPUBackend {
         this.dresser.tick();
         let encoder = device.createCommandEncoder();
         let brush = null;
-        let loadOp = surface && surface.keep && !surface.fresh ? 'load' : 'clear';
+        let loadOp = 'clear';
         const start = () => {
             brush = new Brush(encoder, target, loadOp);
             loadOp = 'load';
@@ -323,7 +362,7 @@ export class WebGPUBackend {
                 brush.pass.draw(3);
             }
             const {[target.format]: sprite} = this.spritePipelines;
-            this._drawWorld(brush, view.world, {sprite, mesh: this.meshPipelines[target.format], cloud: this.cloudPipelines[target.format]}, surface);
+            this._drawView(brush, view, {sprite, mesh: this.meshPipelines[target.format], cloud: this.cloudPipelines[target.format]}, surface);
             this.dresser.finish(brush, view);
         });
         if (!brush) start();
@@ -338,6 +377,69 @@ export class WebGPUBackend {
             this.finished = now;
         };
         device.queue.onSubmittedWorkDone().then(done, done);
+    }
+
+    /** 参数和 WebGL2Backend.drawInk 一样。 */
+    drawInk (ink, jobs, images) {
+        const {device} = this;
+        this._syncImages(images);
+        let mirror = this.inks.get(ink);
+        if (!mirror) {
+            mirror = {sprites: new Mirror(device, GPUBufferUsage.STORAGE), links: new Mirror(device, GPUBufferUsage.STORAGE), marks: new MarkMirror(device), group: null};
+            this.inks.set(ink, mirror);
+        }
+        const sprites = mirror.sprites.sync(ink.sprites);
+        const links = mirror.links.sync(ink.links);
+        if (sprites || links) mirror.group = this._group(this.worldLayout, [{buffer: mirror.sprites.buffer}, {buffer: mirror.links.buffer}]);
+        mirror.marks.sync(ink);
+        this._reserveViews(jobs.length);
+        jobs.forEach(({sheet: {matrix, box, gap}}, i) => {
+            const floats = new Float32Array(this.viewData, i * VIEW_STRIDE, 16);
+            floats.set(matrix);
+            new Uint32Array(this.viewData, i * VIEW_STRIDE, 12)[6] = 0xffffffff;
+            floats.set([box[0], box[1], gap[0], gap[1]], 12); // 像素格，见 inkVertex
+        });
+        device.queue.writeBuffer(this.viewBuffer, 0, this.viewData, 0, jobs.length * VIEW_STRIDE);
+        const encoder = device.createCommandEncoder();
+        jobs.forEach(({surface, from, clear}, i) => {
+            const pass = encoder.beginRenderPass({colorAttachments: [{
+                view: this.surfaces.get(surface.id).texture.createView(), loadOp: clear ? 'clear' : 'load', storeOp: 'store', clearValue: [0, 0, 0, 0]
+            }]});
+            pass.setBindGroup(0, this.viewGroup, [i * VIEW_STRIDE]);
+            pass.setBindGroup(1, mirror.group);
+            pass.setVertexBuffer(0, mirror.marks.buffer);
+            for (const {from: at, count, solo, plain} of ink.runs(from)) {
+                if (solo && !this.surfaces.has(solo)) continue;
+                pass.setPipeline(this.inkPipelines[plain ? 1 : 0]);
+                pass.setBindGroup(2, solo ? this._surfaceGroup(solo) : this.imageGroup);
+                pass.draw(4, count, 0, at);
+            }
+            pass.end();
+        });
+        device.queue.submit([encoder.finish()]);
+    }
+
+    releaseInk (ink) {
+        const mirror = this.inks.get(ink);
+        if (!mirror) return;
+        for (const part of [mirror.sprites, mirror.links, mirror.marks]) part.destroy();
+        this.inks.delete(ink);
+    }
+
+    /** 读回一张图的像素：预乘的 rgba8，从上往下。显卡做完才有，不等在那儿。 */
+    async readSurface (id, width, height) {
+        const {device} = this;
+        const stride = Math.ceil(width * 4 / 256) * 256;
+        const buffer = device.createBuffer({size: stride * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
+        const encoder = device.createCommandEncoder();
+        encoder.copyTextureToBuffer({texture: this.surfaces.get(id).texture}, {buffer, bytesPerRow: stride}, [width, height]);
+        device.queue.submit([encoder.finish()]);
+        await buffer.mapAsync(GPUMapMode.READ);
+        const rows = new Uint8Array(buffer.getMappedRange());
+        const data = new Uint8Array(width * height * 4);
+        for (let y = 0; y < height; y++) data.set(rows.subarray(y * stride, y * stride + width * 4), y * width * 4);
+        buffer.destroy();
+        return data;
     }
 
     /** 交出去的画面显卡还有几帧没做完。 */
@@ -359,7 +461,8 @@ export class WebGPUBackend {
         return Boolean(stage && stage.staging.busy);
     }
 
-    _drawWorld (brush, world, pipelines, surface) {
+    _drawView (brush, view, pipelines, surface) {
+        const {world} = view;
         const mirror = this.worlds.get(world);
         const {setup} = brush;
         brush.use(pass => {
@@ -367,11 +470,11 @@ export class WebGPUBackend {
             pass.setBindGroup(1, mirror.group);
         });
         for (const [name, {order, runs}] of mirror.plans) {
-            if (order.count === 0) continue;
+            if (order.count === 0 || name === view.without) continue;
             const owners = mirror.orders.get(name).buffer;
             for (const run of runs) this._drawRun(brush, run, pipelines, surface, owners, world);
         }
-        this.dresser.uncover(brush, world, mirror);
+        this.dresser.uncover(brush, view, mirror);
     }
 
     /** 斜着看的画面，见 Diorama。受光时画进 Glow 的场景图，由它泛光、调色。 */
@@ -428,7 +531,7 @@ export class WebGPUBackend {
             pass.setBindGroup(2, this.imageGroup);
             pass.draw(3);
         }
-        this._drawWorld(brush, view.world, litPipelines, null);
+        this._drawView(brush, view, litPipelines, null);
         brush.end();
         glow.drawBloom(encoder);
     }

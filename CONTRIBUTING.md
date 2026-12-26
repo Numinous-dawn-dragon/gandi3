@@ -94,8 +94,7 @@ English or Chinese.
 ## Licensing of contributions
 
 By contributing, you agree that your contribution is licensed under the project's [MIT License](LICENSE). Files in
-`packages/vm` are MPL-2.0, `packages/render` is BSD-3-Clause and `packages/blocks` is Apache-2.0; contributions to
-those directories are licensed under the license of the file you're changing. See [COPYRIGHT.md](COPYRIGHT.md).
+`packages/vm` are MPL-2.0 and `packages/blocks` is Apache-2.0; contributions to those directories are licensed under the license of the file you're changing. See [COPYRIGHT.md](COPYRIGHT.md).
 
 ## Code of Conduct
 

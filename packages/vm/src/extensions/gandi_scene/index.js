@@ -315,8 +315,8 @@ const STRINGS = [
     ['clock.realDelta', '实际帧时长（秒）', 'unscaled frame duration (s)'],
     ['clock.rate', '世界速度 %', 'world speed %'],
     ['clock.remaining', '剩余定格时间（秒）', 'freeze remaining (s)'],
-    ['showSceneAsCostume', '把我的造型设为场景 [SCENE] 的画面 [MASK] [INPUT]',
-        'show scene [SCENE] as my costume [MASK] [INPUT]'],
+    ['showSceneAsCostume', '把我的造型设为场景 [SCENE] 的画面 [MASK] [INPUT] [BACKGROUND]',
+        'show scene [SCENE] as my costume [MASK] [INPUT] [BACKGROUND]'],
     ['showSceneAsCostume.tooltip',
         '小地图、画中画、传送门。场景未运行时自动启动（同绿旗）；点停止后换回原来的造型',
         'For minimaps, picture-in-picture or portals. If that scene is not running it starts as if its green flag ' +
@@ -334,7 +334,9 @@ const STRINGS = [
     ['menu.mask', '按造型裁切', 'clipped to costume'],
     ['menu.noMask', '不裁切', 'unclipped'],
     ['menu.view', '只看画面', 'view only'],
-    ['menu.play', '可以操作', 'playable']
+    ['menu.play', '可以操作', 'playable'],
+    ['menu.background', '显示背景', 'with backdrop'],
+    ['menu.noBackground', '隐藏背景', 'without backdrop']
 ];
 
 /**
@@ -1174,6 +1176,11 @@ class GandiSceneBlocks {
                             type: ArgumentType.STRING,
                             menu: 'viewInput',
                             defaultValue: 'view'
+                        },
+                        BACKGROUND: {
+                            type: ArgumentType.STRING,
+                            menu: 'viewBackground',
+                            defaultValue: 'show'
                         }
                     }
                 },
@@ -1243,6 +1250,10 @@ class GandiSceneBlocks {
                 viewInput: {
                     acceptReporters: true,
                     items: 'getViewInputMenuItems'
+                },
+                viewBackground: {
+                    acceptReporters: false,
+                    items: 'getViewBackgroundMenuItems'
                 },
                 runMode: {
                     acceptReporters: false,
@@ -2067,6 +2078,16 @@ class GandiSceneBlocks {
     }
 
     /**
+     * @returns {Array<{text: string, value: string}>} 「显示背景 / 隐藏背景」
+     */
+    getViewBackgroundMenuItems () {
+        return [
+            {text: this.t('menu.background'), value: 'show'},
+            {text: this.t('menu.noBackground'), value: 'hide'}
+        ];
+    }
+
+    /**
      * @returns {?object} scenes.views；管理器还没有时 null（只警告一次）
      */
     _views () {
@@ -2106,7 +2127,9 @@ class GandiSceneBlocks {
         }
         views.show(util.target, scene.id, {
             mask: Cast.toString(args.MASK) === 'mask',
-            input: this._viewInputOf(args.INPUT)
+            input: this._viewInputOf(args.INPUT),
+            // 以前的作品没有这个参数：照旧画背景
+            background: Cast.toString(args.BACKGROUND) !== 'hide'
         });
     }
 

@@ -430,7 +430,7 @@ const ExportDialog: React.FC<{
                                 <div className="settings-group">{t('运行选项')}</div>
                                 <Row label={t('加速模式')}><Toggle on={settings.turbo} onChange={turbo => set({turbo})} /></Row>
                                 <Row label={t('角色插值')}><Toggle on={settings.interpolation} onChange={interpolation => set({interpolation})} /></Row>
-                                <Row label={t('高质量画笔')}><Toggle on={settings.highQualityPen} onChange={highQualityPen => set({highQualityPen})} /></Row>
+                                <Row label={t('高清画布')} hint={t('「高级画笔」等扩展的画布按屏幕分辨率绘制')}><Toggle on={settings.highQualityPen} onChange={highQualityPen => set({highQualityPen})} /></Row>
                                 <Row label={t('无限克隆体')}>
                                     <Toggle on={settings.maxClones >= ALMOST_INFINITY} onChange={on => set({maxClones: on ? ALMOST_INFINITY : 300})} />
                                 </Row>

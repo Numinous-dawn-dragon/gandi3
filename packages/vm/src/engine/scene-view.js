@@ -32,7 +32,7 @@ class SceneViews {
          */
         this.viewers = new Set();
         /**
-         * 共用的画面皮肤：`场景id|x|y|zoom` → {skinId, users, sceneId}。
+         * 共用的画面皮肤：`场景id|x|y|zoom|画不画背景` → {skinId, users, sceneId}。
          * @type {Map.<string, {skinId: ?number, users: number, sceneId: string}>}
          */
         this._shared = new Map();
@@ -120,7 +120,8 @@ class SceneViews {
      * 穿上某个场景的画面。已经在看别的场景就换过去；镜头保留（换场景不重置镜头）。
      * @param {RenderedTarget} target 角色或克隆体（不能是舞台）
      * @param {string} sceneId 场景 id
-     * @param {{mask: boolean, input: string}} options mask：按造型裁切；input：'view' | 'play'
+     * @param {{mask: boolean, input: string, background: boolean}} options mask：按造型裁切；input：'view' | 'play'；
+     *     background：画不画那个场景的舞台背景，不给就画
      */
     show (target, sceneId, options) {
         if (!target || target.isStage || !this.scenes.get(sceneId)) return;
@@ -132,6 +133,7 @@ class SceneViews {
             sceneId,
             mask: Boolean(opts.mask),
             input: opts.input === 'play' ? 'play' : 'view',
+            background: opts.background !== false,
             camera: {x: camera.x, y: camera.y, zoom: camera.zoom},
             sharedKey: null,
             skinId: null,
@@ -262,6 +264,7 @@ class SceneViews {
             sceneId: view.sceneId,
             mask: view.mask,
             input: view.input,
+            background: view.background,
             camera: {x: view.camera.x, y: view.camera.y, zoom: view.camera.zoom},
             sharedKey: null,
             skinId: null,
@@ -297,7 +300,7 @@ class SceneViews {
      * @returns {string} 共用皮肤的钥匙
      */
     _sharedKeyOf (view) {
-        return `${view.sceneId}|${view.camera.x}|${view.camera.y}|${view.camera.zoom}`;
+        return `${view.sceneId}|${view.camera.x}|${view.camera.y}|${view.camera.zoom}|${view.background}`;
     }
 
     _acquireShared (view) {
@@ -306,7 +309,8 @@ class SceneViews {
         if (!entry) {
             const renderer = this.renderer;
             const skinId = renderer ? renderer.createSceneSkin(this._renderKey(view.sceneId), {
-                camera: {x: view.camera.x, y: view.camera.y, zoom: view.camera.zoom}
+                camera: {x: view.camera.x, y: view.camera.y, zoom: view.camera.zoom},
+                background: view.background
             }) : null;
             entry = {skinId, users: 0, sceneId: view.sceneId};
             this._shared.set(key, entry);

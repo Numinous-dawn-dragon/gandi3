@@ -1,5 +1,4 @@
 import {serializeSvgToString} from 'scratch-svg-renderer';
-import log from '../../util/log';
 import {parseSvg, peekViewBox} from '../svg';
 import {loadSlices, mayComposite, planSlices} from '../../composite/svgSlices';
 import {PAGE_SIZE} from '../../core/Images';
@@ -132,7 +131,7 @@ export class VectorSkin extends Skin {
         };
         this.loading = start().catch(error => {
             if (generation !== this.generation) return;
-            log.warn('矢量造型转图失败', error);
+            console.warn('矢量造型转图失败', error);
             this.failed = true;
             this._dropLevels();
         }).then(() => {

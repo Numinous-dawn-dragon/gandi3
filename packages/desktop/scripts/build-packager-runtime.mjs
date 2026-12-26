@@ -122,7 +122,7 @@ const aliases = {
 };
 
 function embedUnicodeTables(code, filename) {
-    if (!/[\\/](linebreak|grapheme-breaker)[\\/]/.test(filename)) return code;
+    if (!/[\\/]linebreak[\\/]/.test(filename)) return code;
     return code.replace(
         /\b\w+\.readFileSync\(\s*__dirname\s*\+\s*(['"])([^'"]+)\1\s*(?:,\s*['"](base64|utf8)['"]\s*)?\)/g,
         (_, _quote, relative, encoding) => {
@@ -166,10 +166,6 @@ async function workerCode(filename) {
                     name: 'runtime-worker-imports',
                     setup(build) {
                         build.onLoad(
-                            {filter: /[\\/](?:scratch-render|packages[\\/]render)[\\/]src[\\/]util[\\/]text-wrapper\.js$/},
-                            args => ({contents: normalizeLegacyImports(readFileSync(args.path, 'utf8')), loader: 'js'})
-                        );
-                        build.onLoad(
                             {filter: /[\\/]@turbowarp[\\/]scratch-svg-renderer[\\/]src[\\/]tw-svg-sandbox\.js$/},
                             args => ({contents: patchOpaqueSvgSandbox(readFileSync(args.path, 'utf8')), loader: 'js'})
                         );
@@ -182,7 +178,7 @@ async function workerCode(filename) {
                             async args => ({contents: await loaderModule(args.pluginData, args.path), loader: 'js', resolveDir: path.dirname(args.path)})
                         );
                         build.onLoad(
-                            {filter: /[\\/](linebreak|grapheme-breaker)[\\/].*\.js$/},
+                            {filter: /[\\/]linebreak[\\/].*\.js$/},
                             args => ({contents: embedUnicodeTables(readFileSync(args.path, 'utf8'), args.path), loader: 'js'})
                         );
                     }

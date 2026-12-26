@@ -1,4 +1,3 @@
-import log from '../../util/log';
 import {FramePlayer, VideoPlayer, framesSource, gifSize, openGif} from '../media/players';
 import {CompositePlayer, openSvgMedia} from '../media/composite';
 import {Skin, makeCanvas} from './Skin';
@@ -39,7 +38,7 @@ export class MediaSkin extends Skin {
             return {width: this.pixels[0], height: this.pixels[1]};
         });
         this.ready.catch(error => {
-            if (generation === this.generation) log.warn('媒体造型放不了', source.kind, error);
+            if (generation === this.generation) console.warn('媒体造型放不了', source.kind, error);
         });
     }
 

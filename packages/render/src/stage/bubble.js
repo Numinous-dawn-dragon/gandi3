@@ -1,208 +1,138 @@
-import CanvasMeasurementProvider from '../util/canvas-measurement-provider';
-import TextWrapper from '../util/text-wrapper';
+import {wrapText} from './wrap';
 
-const BubbleStyle = {
-    MAX_LINE_WIDTH: 170, // Maximum width, in Scratch pixels, of a single line of text
-
-    MIN_WIDTH: 50, // Minimum width, in Scratch pixels, of a text bubble
-    STROKE_WIDTH: 4, // Thickness of the stroke around the bubble. Only half's visible because it's drawn under the fill
-    PADDING: 10, // Padding around the text area
-    CORNER_RADIUS: 16, // Radius of the rounded corners
-    TAIL_HEIGHT: 12, // Height of the speech bubble's "tail". Probably should be a constant.
-
-    FONT: 'Helvetica', // Font to render the text with
-    FONT_SIZE: 14, // Font size, in Scratch pixels
-    FONT_HEIGHT_RATIO: 0.9, // Height, in Scratch pixels, of the text, as a proportion of the font's size
-    LINE_HEIGHT: 16, // Spacing between each line of text
-
-    COLORS: {
-        BUBBLE_FILL: 'white',
-        BUBBLE_STROKE: 'rgba(0, 0, 0, 0.15)',
-        TEXT_FILL: '#575E75'
-    }
-};
+/** 尺寸都是舞台单位。气泡多大会影响作品里的摆放和碰到边缘的判断，不要随手改。 */
+const TEXT = {font: '14px Helvetica, sans-serif', widest: 170, narrowest: 50, line: 16, baseline: 12.6, margin: 10};
+const BORDER = 4; // 描边有一半压在底色下面
+const CORNER = 16;
+const TAIL = 12;
+/** 尾巴在底边上占多宽。 */
+const ROOT = 16;
 
 /**
- * 对话框的几种预设（「将对话框样式设为 [ ]」）。
- *
- * radius 是圆角半径；null 表示半高（胶囊形）。stroke 为 null 时不描边。颜色都能被
- * 「将对话框 [背景/文字/边框] 颜色设为」单独覆盖。
+ * 气泡的几种样式（「将对话框样式设为 [ ]」）。corner 是圆角半径，半圆的写 Infinity；border 是 null 就不描边。
+ * 颜色都能被「将对话框 [背景/文字/边框] 颜色设为」单独换掉。
  */
-const BUBBLE_PRESETS = {
-    default: {radius: BubbleStyle.CORNER_RADIUS, fill: 'white', stroke: 'rgba(0, 0, 0, 0.15)', text: '#575E75'},
-    rounded: {radius: null, fill: 'white', stroke: 'rgba(0, 0, 0, 0.15)', text: '#575E75'},
-    square: {radius: 0, fill: 'white', stroke: 'rgba(0, 0, 0, 0.15)', text: '#575E75'},
-    borderless: {radius: BubbleStyle.CORNER_RADIUS, fill: 'white', stroke: null, text: '#575E75'},
-    dark: {radius: BubbleStyle.CORNER_RADIUS, fill: '#2b2f3a', stroke: 'rgba(255, 255, 255, 0.2)', text: '#ffffff'}
+const LOOKS = {
+    default: {corner: CORNER, fill: 'white', border: 'rgba(0, 0, 0, 0.15)', ink: '#575E75'},
+    rounded: {corner: Infinity, fill: 'white', border: 'rgba(0, 0, 0, 0.15)', ink: '#575E75'},
+    square: {corner: 0, fill: 'white', border: 'rgba(0, 0, 0, 0.15)', ink: '#575E75'},
+    borderless: {corner: CORNER, fill: 'white', border: null, ink: '#575E75'},
+    dark: {corner: CORNER, fill: '#2b2f3a', border: 'rgba(255, 255, 255, 0.2)', ink: '#ffffff'}
 };
-/** 说话和思考的气泡：排版和画到画布上。 */
+
+let ruler = null;
+const widths = new Map();
+/** 量过的记着：作品常常每一帧都说同样的话。 */
+const widthOf = text => {
+    let width = widths.get(text);
+    if (width === undefined) {
+        if (!ruler) {
+            ruler = new OffscreenCanvas(1, 1).getContext('2d');
+            ruler.font = TEXT.font;
+        }
+        width = ruler.measureText(text).width;
+        if (widths.size > 4000) widths.clear();
+        widths.set(text, width);
+    }
+    return width;
+};
+
+/** 说话的尾巴：从 (x, y) 往下伸出一个朝右的尖，再收回到左边。 */
+const speechTail = (path, x, y) => {
+    path.quadraticCurveTo(x + 0.4, y + 6, x + 3.6, y + 9);
+    path.quadraticCurveTo(x + 5.8, y + TAIL, x + 1.8, y + TAIL);
+    path.quadraticCurveTo(x - 9.6, y + TAIL - 1, x - ROOT, y);
+};
+/** 思考的尾巴：底边上鼓出一个小包，两个越来越小的泡泡另外画。 */
+const thoughtTail = (path, x, y) => path.arc(x - ROOT, y, 4, 0, Math.PI);
+const thoughtDots = (path, x, y) => {
+    for (const [dx, dy, r] of [[-9, 7.2, 2.3], [-2, 9.6, 1.6]]) {
+        path.moveTo(x + dx + r, y + dy);
+        path.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+    }
+};
+
+/** 尾巴朝右的气泡外形，从左上角顺时针一圈。 */
+const outline = (width, height, corner, thinking) => {
+    const path = new Path2D();
+    // 底边至少留出尾巴那么宽的一段平的，又高又窄的气泡尾巴才接得上
+    const r = Math.min(corner, (width - ROOT) / 2, height / 2);
+    // 直角的气泡没有圆角可以挂，尾巴照样往里收，不从角上长出来
+    const root = width - Math.max(r, CORNER);
+    path.arc(r, r, r, Math.PI, Math.PI * 1.5);
+    path.arc(width - r, r, r, Math.PI * 1.5, Math.PI * 2);
+    path.arc(width - r, height - r, r, 0, Math.PI / 2);
+    path.lineTo(root, height);
+    (thinking ? thoughtTail : speechTail)(path, root, height);
+    path.arc(r, height - r, r, Math.PI / 2, Math.PI);
+    path.closePath();
+    if (thinking) thoughtDots(path, root, height);
+    return path;
+};
+
+/** 说话和思考的气泡：排文字，画到自己的画布上。 */
 export class Bubble {
     constructor () {
-        this._canvas = new OffscreenCanvas(1, 1);
-        this._size = [0, 0];
-        this._lines = [];
-        this._textAreaSize = {width: 0, height: 0};
-        this._textDirty = true;
-        this._style = {preset: 'default', fill: null, text: null, stroke: null};
-        this.measurementProvider = new CanvasMeasurementProvider(this._canvas.getContext('2d'));
-        this.textWrapper = new TextWrapper(this.measurementProvider);
-        this._restyleCanvas();
+        this.canvas = new OffscreenCanvas(1, 1);
+        this.said = null;
+        this.style = {preset: 'default', fill: null, text: null, stroke: null};
+        this.lines = [''];
+        this.width = 0;
+        this.height = 0;
     }
 
+    /** @returns {boolean} 真的变了。 */
     set (type, text, pointsLeft) {
-        this._text = text;
-        this._bubbleType = type;
-        this._pointsLeft = pointsLeft;
-        this._textDirty = true;
+        const said = {thinking: type !== 'say', text: String(text), left: Boolean(pointsLeft)};
+        if (this.said && Object.keys(said).every(key => said[key] === this.said[key])) return false;
+        if (!this.said || this.said.text !== said.text) {
+            this.lines = wrapText(said.text, TEXT.widest, widthOf);
+            this.width = this.lines.reduce((most, line) => Math.max(most, widthOf(line)), TEXT.narrowest) + TEXT.margin * 2;
+            this.height = this.lines.length * TEXT.line + TEXT.margin * 2;
+        }
+        this.said = said;
+        return true;
     }
 
     /** @returns {boolean} 样式真的变了。 */
     restyle (style) {
-        const next = style || {};
-        const fresh = {
-            preset: BUBBLE_PRESETS[next.preset] ? next.preset : 'default',
-            fill: next.fill || null, text: next.text || null, stroke: next.stroke || null
-        };
-        if (Object.keys(fresh).every(key => fresh[key] === this._style[key])) return false;
-        this._style = fresh;
+        const {preset, fill, text, stroke} = style || {};
+        const next = {preset: LOOKS[preset] ? preset : 'default', fill: fill || null, text: text || null, stroke: stroke || null};
+        if (Object.keys(next).every(key => next[key] === this.style[key])) return false;
+        this.style = next;
         return true;
     }
 
     get size () {
-        if (this._textDirty) this._reflowLines();
-        return this._size;
+        return [this.width + BORDER, this.height + BORDER + TAIL];
     }
 
+    /** 一个舞台单位画成 scale 个像素。 */
     draw (scale) {
-        this._renderTextBubble(scale);
-        return this._canvas;
-    }
+        const {canvas, style, width, height, lines} = this;
+        const {thinking, left} = this.said || {thinking: false, left: false};
+        const look = LOOKS[style.preset];
+        [canvas.width, canvas.height] = this.size.map(n => Math.ceil(n * scale));
+        const context = canvas.getContext('2d');
+        const edge = BORDER / 2 * scale;
 
-    _restyleCanvas () {
-        this._canvas.getContext('2d').font = `${BubbleStyle.FONT_SIZE}px ${BubbleStyle.FONT}, sans-serif`;
-    }
-
-    _reflowLines () {
-        this._lines = this.textWrapper.wrapText(BubbleStyle.MAX_LINE_WIDTH, this._text);
-
-        // Measure width of longest line to avoid extra-wide bubbles
-        let longestLineWidth = 0;
-        for (const line of this._lines) {
-            longestLineWidth = Math.max(longestLineWidth, this.measurementProvider.measureText(line));
+        // 尾巴朝左就是左右翻过来
+        if (left) context.setTransform(-scale, 0, 0, scale, width * scale + edge, edge);
+        else context.setTransform(scale, 0, 0, scale, edge, edge);
+        const shape = outline(width, height, look.corner, thinking);
+        const border = style.stroke || look.border;
+        if (border) {
+            context.strokeStyle = border;
+            context.lineWidth = BORDER;
+            context.stroke(shape);
         }
+        context.fillStyle = style.fill || look.fill;
+        context.fill(shape);
 
-        // Calculate the canvas-space sizes of the padded text area and full text bubble
-        const paddedWidth = Math.max(longestLineWidth, BubbleStyle.MIN_WIDTH) + (BubbleStyle.PADDING * 2);
-        const paddedHeight = (BubbleStyle.LINE_HEIGHT * this._lines.length) + (BubbleStyle.PADDING * 2);
-
-        this._textAreaSize.width = paddedWidth;
-        this._textAreaSize.height = paddedHeight;
-
-        this._size[0] = paddedWidth + BubbleStyle.STROKE_WIDTH;
-        this._size[1] = paddedHeight + BubbleStyle.STROKE_WIDTH + BubbleStyle.TAIL_HEIGHT;
-
-        this._textDirty = false;
-    }
-
-    _renderTextBubble (scale) {
-        const ctx = this._canvas.getContext('2d');
-
-        if (this._textDirty) {
-            this._reflowLines();
-        }
-
-        // Calculate the canvas-space sizes of the padded text area and full text bubble
-        const paddedWidth = this._textAreaSize.width;
-        const paddedHeight = this._textAreaSize.height;
-
-        // Resize the canvas to the correct screen-space size
-        this._canvas.width = Math.ceil(this._size[0] * scale);
-        this._canvas.height = Math.ceil(this._size[1] * scale);
-        this._restyleCanvas();
-
-        // Reset the transform before clearing to ensure 100% clearage
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
-
-        ctx.scale(scale, scale);
-        ctx.translate(BubbleStyle.STROKE_WIDTH * 0.5, BubbleStyle.STROKE_WIDTH * 0.5);
-
-        // If the text bubble points leftward, flip the canvas
-        ctx.save();
-        if (this._pointsLeft) {
-            ctx.scale(-1, 1);
-            ctx.translate(-paddedWidth, 0);
-        }
-
-        const preset = BUBBLE_PRESETS[this._style.preset] || BUBBLE_PRESETS.default;
-        const radius = preset.radius === null ? paddedHeight / 2 : preset.radius;
-        // 尾巴挂在右下角那段圆角的起点上；直角时没有这段圆角，尾巴要往里收一点，
-        // 不然贴着边看起来是从角上长出来的
-        const tailInset = Math.max(radius, BubbleStyle.CORNER_RADIUS);
-
-        // Draw the bubble's rounded borders
-        ctx.beginPath();
-        ctx.moveTo(radius, paddedHeight);
-        ctx.arcTo(0, paddedHeight, 0, paddedHeight - radius, radius);
-        ctx.arcTo(0, 0, paddedWidth, 0, radius);
-        ctx.arcTo(paddedWidth, 0, paddedWidth, paddedHeight, radius);
-        ctx.arcTo(paddedWidth, paddedHeight, paddedWidth - radius, paddedHeight, radius);
-        ctx.lineTo(paddedWidth - tailInset, paddedHeight);
-
-        // Translate the canvas so we don't have to do a bunch of width/height arithmetic
-        ctx.save();
-        ctx.translate(paddedWidth - tailInset, paddedHeight);
-
-        // Draw the bubble's "tail"
-        if (this._bubbleType === 'say') {
-            // For a speech bubble, draw one swoopy thing
-            ctx.bezierCurveTo(0, 4, 4, 8, 4, 10);
-            ctx.arcTo(4, 12, 2, 12, 2);
-            ctx.bezierCurveTo(-1, 12, -11, 8, -16, 0);
-
-            ctx.closePath();
-        } else {
-            // For a thinking bubble, draw a partial circle attached to the bubble...
-            ctx.arc(-16, 0, 4, 0, Math.PI);
-
-            ctx.closePath();
-
-            // and two circles detached from it
-            ctx.moveTo(-7, 7.25);
-            ctx.arc(-9.25, 7.25, 2.25, 0, Math.PI * 2);
-
-            ctx.moveTo(0, 9.5);
-            ctx.arc(-1.5, 9.5, 1.5, 0, Math.PI * 2);
-        }
-
-        // Un-translate the canvas and fill + stroke the text bubble
-        ctx.restore();
-
-        const stroke = this._style.stroke || preset.stroke;
-        ctx.fillStyle = this._style.fill || preset.fill;
-        if (stroke) {
-            ctx.strokeStyle = stroke;
-            ctx.lineWidth = BubbleStyle.STROKE_WIDTH;
-            ctx.stroke();
-        }
-        ctx.fill();
-
-        // Un-flip the canvas if it was flipped
-        ctx.restore();
-
-        // Draw each line of text
-        ctx.fillStyle = this._style.text || preset.text;
-        ctx.font = `${BubbleStyle.FONT_SIZE}px ${BubbleStyle.FONT}, sans-serif`;
-        const lines = this._lines;
-        for (let lineNumber = 0; lineNumber < lines.length; lineNumber++) {
-            const line = lines[lineNumber];
-            ctx.fillText(
-                line,
-                BubbleStyle.PADDING,
-                BubbleStyle.PADDING + (BubbleStyle.LINE_HEIGHT * lineNumber) +
-                    (BubbleStyle.FONT_HEIGHT_RATIO * BubbleStyle.FONT_SIZE)
-            );
-        }
-
+        context.setTransform(scale, 0, 0, scale, edge, edge);
+        context.fillStyle = style.text || look.ink;
+        context.font = TEXT.font;
+        lines.forEach((line, i) => context.fillText(line, TEXT.margin, TEXT.margin + TEXT.baseline + i * TEXT.line));
+        return canvas;
     }
 }

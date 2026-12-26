@@ -242,7 +242,7 @@ const AboutPane: React.FC = () => {
             <Row label={t('浏览器')} value={browser} />
 
             <div className="about-credit">
-                {t('基于 Scratch 的 scratch-vm、scratch-render 与 Blockly。字标字体 D-DIN，图标 Lucide。')}
+                {t('渲染引擎自研，运行时与积木基于 scratch-vm、scratch-blocks 与 Blockly。字标字体 D-DIN，图标 Lucide。')}
             </div>
         </>
     );

@@ -130,6 +130,7 @@ const makeRenderer = () => {
             const opts = options || {};
             skins.set(id, {key, camera: Object.assign({x: 0, y: 0, zoom: 1}, opts.camera || {}),
                 source: typeof opts.source === 'number' ? opts.source : null,
+                background: opts.background !== false,
                 maskSkinId: typeof opts.maskSkinId === 'number' ? opts.maskSkinId : null});
             return id;
         },
@@ -446,6 +447,8 @@ test('积木：四块世界控制在「场景画面」组前面，组里四块�
     t.equal(show.arguments.INPUT.defaultValue, 'view', '默认只看画面');
     t.same(ext.getViewInputMenuItems().map(i => i.value), ['view', 'play']);
     t.same(ext.getViewMaskMenuItems().map(i => i.value), ['none', 'mask']);
+    t.equal(show.arguments.BACKGROUND.defaultValue, 'show', '默认显示背景');
+    t.same(ext.getViewBackgroundMenuItems().map(i => i.value), ['show', 'hide']);
 
     const util = {target: screen};
     ext.showSceneAsCostume({SCENE: sceneB, MASK: 'mask', INPUT: 'view'}, util);
@@ -469,6 +472,34 @@ test('积木：四块世界控制在「场景画面」组前面，组里四块�
     t.equal(stage._sceneView || null, null, '舞台不能穿');
     t.equal(views.viewers.size, 0);
     t.equal(renderer.skins.size, 0);
+    t.end();
+});
+
+test('隐藏背景：和显示背景的不共用一张皮肤，克隆体照抄，老积木没有这个参数就显示', async t => {
+    const {vm, ext, views, renderer, sceneB, screen} = await makeFixture();
+    vm.startScene(sceneB, {fireHats: false});
+    const wearing = target => renderer.skins.get(target._sceneView.skinId);
+    const clone = screen.makeClone();
+    vm.runtime.addTarget(clone);
+    ext.showSceneAsCostume({SCENE: sceneB, MASK: 'none', INPUT: 'view', BACKGROUND: 'hide'}, {target: screen});
+    ext.showSceneAsCostume({SCENE: sceneB, MASK: 'none', INPUT: 'view'}, {target: clone});
+    t.equal(wearing(screen).background, false, '隐藏背景');
+    t.equal(wearing(clone).background, true, '没有这个参数：显示背景');
+    t.equal(renderer.skins.size, 2, '各用各的皮肤');
+    const copy = screen.makeClone();
+    t.equal(wearing(copy).background, false, '克隆体照抄');
+    ext.setSceneViewCamera({X: 5, Y: 0, ZOOM: 100}, {target: screen});
+    t.equal(wearing(screen).background, false, '换镜头还是隐藏');
+
+    const {blocks} = screen;
+    blocks.createBlock({id: 'old', opcode: 'gandiScene_showSceneAsCostume', topLevel: true, parent: null, next: null,
+        shadow: false, inputs: {}, fields: {MASK: {name: 'MASK', value: 'none'}}});
+    blocks.changeBlock({element: 'field', id: 'old', name: 'BACKGROUND', value: 'hide'});
+    t.equal(blocks.getBlock('old').fields.BACKGROUND.value, 'hide', '老积木头一次改新下拉也存得下');
+    blocks.changeBlock({element: 'field', id: 'old', name: 'INPUT', value: 'play'});
+    blocks.changeBlock({element: 'field', id: 'old', name: '没有这个', value: 'x'});
+    t.same(Object.keys(blocks.getBlock('old').fields), ['MASK', 'BACKGROUND'], '能塞积木的、不认识的不添');
+    views.restoreAll();
     t.end();
 });
 

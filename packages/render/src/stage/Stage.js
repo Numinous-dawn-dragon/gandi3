@@ -1,6 +1,6 @@
 import EventEmitter from 'events';
 import {Engine} from '../core/Engine';
-import {EVERY_VIEW, MAX_DEPTHS, World} from '../core/World';
+import {EVERY_VIEW, MAX_DEPTHS, SCALE_X, SCALE_Y, World} from '../core/World';
 import {Camera, View, invert} from '../core/Camera';
 import {Query} from '../core/Query';
 import {Mesh, packColor} from '../core/Mesh';
@@ -132,7 +132,7 @@ export class Stage extends EventEmitter {
         return [Math.abs(right - left), Math.abs(top - bottom)];
     }
 
-    /** 高清开着时画笔、画布按屏幕像素开，关着就是一格一个像素。 */
+    /** 高清开着时扩展的画布按屏幕像素开，关着就是一格一个像素。画笔层不看这个，总是按屏幕像素画。 */
     getRenderQuality () {
         return this.useHighQualityRender ? Math.max(1, this.canvas.width / this.getNativeSize()[0]) : 1;
     }
@@ -271,7 +271,9 @@ export class Stage extends EventEmitter {
     }
 
     resizeCanvasSkins (sharp) {
-        for (const skin of this.surfaces) if (skin instanceof CanvasSkin) skin.setResolution(sharp);
+        let changed = false;
+        for (const skin of this.surfaces) if (skin instanceof CanvasSkin && skin.setResolution(sharp)) changed = true;
+        return changed;
     }
 
     getEmptySkinId () {
@@ -516,7 +518,7 @@ export class Stage extends EventEmitter {
     /** 给网格单独造一张有自己纹理的图。canvas 变了就再 write 一次。 */
     createTexture (canvas, nearest = false) {
         const {width, height} = canvas;
-        const id = this.images.createSurface(width, height, {width, height, centerX: 0, centerY: 0, nearest});
+        const id = this.images.createSurface(width, height, {width, height, centerX: 0, centerY: 0, nearest, raw: nearest});
         this.images.writeSurface(id, canvas);
         return id;
     }
@@ -696,12 +698,16 @@ export class Stage extends EventEmitter {
         if (skin instanceof SceneSkin) skin.configure(changes);
     }
 
-    /** 舞台上的一点落在某个穿着场景画面的角色上时，对着那个场景里的哪里。 */
+    /**
+     * 舞台上的一点对着某个穿着场景画面的角色里的哪里。
+     * @returns {?{x: number, y: number, inside: boolean}} 那个场景的舞台坐标；inside 是在不在画面里。没穿场景画面是 null。
+     */
     sceneSkinPoint (id, x, y) {
         const drawable = this.drawables[id];
         if (!drawable || !(drawable.skin instanceof SceneSkin)) return null;
         const [u, v] = drawable.world.query.toLocal(drawable.row, x, y);
-        return drawable.skin.toScene(u, v);
+        const [sx, sy] = drawable.skin.toScene(u, v);
+        return {x: sx, y: sy, inside: drawable.visible && drawable.skin.contains(u, v)};
     }
 
     pickOffstage (key, x, y) {
@@ -761,6 +767,19 @@ export class Stage extends EventEmitter {
         if (!candidates) return world.query.touching(row, () => true) !== 0;
         const wanted = new Set(candidates);
         return world.query.touching(row, other => wanted.has(world.owners[other].id)) !== 0;
+    }
+
+    /**
+     * 给 id 画的碰撞体（不看它的造型）有没有压在别的角色的造型上。
+     * @param {number} id 碰撞体是谁的。
+     * @param {Array<object>} regions 一块块凸的区域，见 Query.covering。
+     * @param {{has: function(number): boolean}} wanted 哪些可画对象算数。
+     */
+    isTouchingRegions (id, regions, wanted) {
+        const drawable = this.drawables[id];
+        if (!drawable) return false;
+        const {world, row} = drawable;
+        return world.query.covering(row, regions, other => wanted.has(world.owners[other].id)) !== 0;
     }
 
     /**
@@ -1011,11 +1030,30 @@ export class Stage extends EventEmitter {
     /** 镜头盖住的那些世界坐标的点，几个画面的都算。row 给了就按那个角色所在的层算。 */
     corners (world = this.world, row = 0) {
         const cameras = this.frames.active ? this.frames.list.map(frame => frame.camera) : [this.camera];
-        return cameras.flatMap(camera => {
-            if (camera.tilted && !(row && (world.isPinned(row) || world.depthOf(row)))) return new Space(camera, true, false).corners();
-            const matrix = row ? camera.through(world, row, false) : camera.transform(false);
-            return [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([u, v]) => invert(matrix, u, v));
-        });
+        return cameras.flatMap(camera => this._cornersOf(camera, world, row));
+    }
+
+    _cornersOf (camera, world, row) {
+        if (camera.tilted && !(row && (world.isPinned(row) || world.depthOf(row)))) return new Space(camera, true, false).corners();
+        const matrix = row ? camera.through(world, row, false) : camera.transform(false);
+        return [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([u, v]) => invert(matrix, u, v));
+    }
+
+    /**
+     * 正看着 world 的每个镜头，盖住 row 自己坐标里的哪一片、放大了几倍。
+     * @returns {Array<{zoom: number, box: Array<number>, middle: Array<number>}>} box 是 [左, 下, 右, 上]。
+     */
+    sightsOf (world, row) {
+        const cameras = [...this.scenes].map(skin => skin.lensOn(world)).filter(Boolean);
+        if (world === this.world) cameras.unshift(...(this.frames.active ? this.frames.list.map(({camera}) => camera) : [this.camera]));
+        const scale = Math.max(Math.abs(world.get(row, SCALE_X)), Math.abs(world.get(row, SCALE_Y)));
+        return cameras.map(camera => {
+            const points = this._cornersOf(camera, world, row).map(([x, y]) => world.query.toLocal(row, x, y));
+            const xs = points.map(([x]) => x);
+            const ys = points.map(([, y]) => y);
+            const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+            return {zoom: camera.pose().zoom * scale, box, middle: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]};
+        }).filter(({box}) => box.every(Number.isFinite));
     }
 
     /** 盖在最上面的一张画布：物理的调试线条。null 是撤掉。 */

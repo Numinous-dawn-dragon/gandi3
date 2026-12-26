@@ -255,3 +255,46 @@ test('积木：参数换算、鼠标坐标、形状', t => {
     }
     t.end();
 });
+
+test('编辑器借镜头斜着看：不留下痕迹，不动作品的相机', t => {
+    const runtime = makeRuntime();
+    const manager = new CameraManager(runtime);
+    const look = {x: 30, y: -10, z: 20, zoom: 2, tilt: 52};
+    manager.peek(null);
+    t.equal(manager.active, false);
+    manager.peek(look);
+    run(manager, 1);
+    t.equal(runtime.sent.length, 1);
+    t.match(runtime.sent[0].camera, {x: 30, y: -10, z: 20, zoom: 2});
+    t.ok(Math.abs(runtime.sent[0].camera.tilt - 52 * Math.PI / 180) < 1e-6);
+    manager.peek({...look, x: 50});
+    run(manager, 0.02);
+    t.ok(runtime.sent[0].camera.tilt > 0.9, '换个地方看不用从头倒下来');
+    manager.peek(null);
+    t.equal(runtime.sent, null);
+    t.equal(manager.active, false);
+
+    // 作品自己在用相机：还回去以后还是它的
+    manager.rig(MAIN).x = 77;
+    manager.peek(look);
+    run(manager, 0.1);
+    t.equal(runtime.sent[0].camera.x, 30);
+    manager.peek(null);
+    run(manager, 0.1);
+    t.equal(runtime.sent[0].camera.x, 77);
+    t.equal(runtime.sent[0].camera.tilt, 0);
+
+    // 预览时作品开始用相机：收起预览不清掉它
+    manager.reset();
+    manager.peek(look);
+    manager.rig(MAIN).x = 12;
+    manager.peek(null);
+    run(manager, 0.1);
+    t.equal(runtime.sent[0].camera.x, 12);
+
+    // 一运行就收起
+    manager.peek(look);
+    runtime.emit('PROJECT_START');
+    t.equal(manager.peeking, null);
+    t.end();
+});

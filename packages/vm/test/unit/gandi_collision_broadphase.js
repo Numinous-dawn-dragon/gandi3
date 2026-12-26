@@ -1,7 +1,7 @@
 const test = require('tap').test;
-const {CollisionIndex, FALLBACK, PIXEL_SUBSET} = require('../../src/engine/collision-index');
+const {CollisionIndex, FALLBACK} = require('../../src/engine/collision-index');
 const {localShapesOf, CIRCLE, CAPSULE, POLY} = require('../../src/engine/collision-shapes');
-const {pointSegDist2} = require('../../src/engine/collision-narrow');
+const {pointSegDist2, spanOf, shapeHasPoint} = require('../../src/engine/collision-narrow');
 
 /*
  * 宽相（格子）和「本地 → 舞台」那一步。
@@ -154,7 +154,6 @@ test('格子不会漏掉任何一对（随机布局对照暴力枚举）', t => 
                     const self = targets[i];
                     const fast = index.touchingSprite(self, sprite);
                     t.notEqual(fast, FALLBACK, '都有形状，不该退回像素');
-                    t.notEqual(fast, PIXEL_SUBSET, '都有形状，不该有混着来的一半');
                     const slow = brute(index, self, sprite);
                     checked++;
                     if (slow) hits++;
@@ -367,32 +366,136 @@ test('克隆体删了要从格子里摘掉', t => {
     t.end();
 });
 
-test('混着来的一对退回像素', t => {
-    // 一个物体有碰撞体、一个没有；b 穿的造型落在没有碰撞体的那个物体下面
+/**
+ * 一边画了碰撞体、一边没画。造型在这里都是 40 × 40 的实心方块，假渲染器按它回答。
+ * 角色按名字分，costumes 决定这一只有没有碰撞体。
+ */
+const makeMixed = hull => {
     const runtime = {stageWidth: 480, stageHeight: 360, collisionIndex: null};
-    const store = {marks: ['有', '没有'], objects: {有: {items: {hull: [{source: 'box', width: 40, height: 40}]}}}};
-    const sprite = {name: 'S', clones: [], costumes: [{name: '有//c'}, {name: '没有//c'}]};
-    const index = new CollisionIndex(runtime);
-    runtime.collisionIndex = index;
-    const spawn = (x, ci) => {
-        const tt = {
-            sprite, runtime, isOriginal: sprite.clones.length === 0,
-            currentCostume: ci, drawableID: sprite.clones.length,
-            x, y: 0, direction: 90, size: 100, rotationStyle: 'all around',
-            visible: true, dragging: false,
-            extensionStorage: sprite.clones.length === 0 ? {'gandi3.engine': store} : {}
-        };
-        sprite.clones.push(tt);
-        index.onCloneAdded(sprite);
-        return tt;
+    const index = runtime.collisionIndex = new CollisionIndex(runtime);
+    const all = [];
+    const inside = (t, x, y) => Math.abs(x - t.x) <= 20 && Math.abs(y - t.y) <= 20;
+    const box = id => ({left: all[id].x - 20, right: all[id].x + 20, bottom: all[id].y - 20, top: all[id].y + 20});
+    runtime.renderer = {
+        asked: 0,
+        getBounds: box,
+        isTouchingDrawables: (id, ids) => all[id].visible && ids.some(k => all[k].visible && k !== id &&
+            Math.abs(all[id].x - all[k].x) <= 40 && Math.abs(all[id].y - all[k].y) <= 40),
+        isTouchingRegions (id, regions, wanted) {
+            this.asked++;
+            const row = [0, 0];
+            return all.some((t, k) => k !== id && wanted.has(k) && t.visible && regions.some(r => {
+                for (let y = Math.ceil(r.bottom); y <= r.top; y++) {
+                    if (!r.span(y, row)) continue;
+                    for (let x = Math.ceil(row[0]); x <= row[1]; x++) if (inside(t, x, y)) return true;
+                }
+                return false;
+            }));
+        }
     };
-    const a = spawn(0, 0);
-    const b = spawn(20, 1);
-    t.equal(index.touchingSprite(a, sprite), PIXEL_SUBSET, '形状那一半判完，剩下的交回像素');
-    t.same(index.pendingIds, [b.drawableID], '交回去的正好是没有形状的那只');
-    a.currentCostume = 1;
-    index.markMoved(a);
-    t.equal(index.touchingSprite(a, sprite), FALLBACK, '自己没形状 → 整问走老路');
+    const sprite = name => ({name, clones: [], costumes: [{name: '有//c'}, {name: '没有//c'}]});
+    const spawn = (own, x, y, drawn) => {
+        const first = own.clones.length === 0;
+        const t = {
+            sprite: own, runtime, isOriginal: first, currentCostume: drawn ? 0 : 1, drawableID: all.length,
+            x, y, direction: 90, size: 100, rotationStyle: 'all around', visible: true, dragging: false,
+            extensionStorage: first ? {'gandi3.engine': {marks: ['有', '没有'], objects: {有: {items: {hull}}}}} : {}
+        };
+        own.clones.push(t);
+        all.push(t);
+        index.onCloneAdded(own);
+        return t;
+    };
+    const both = (x, y) => {
+        const one = index.touchingSprite(x, y.sprite);
+        const other = index.touchingSprite(y, x.sprite);
+        return one === other ? one : `不一致 ${one} ${other}`;
+    };
+    const move = (t, x, y) => {
+        t.x = x;
+        t.y = y;
+        index.markMoved(t);
+    };
+    return {runtime, index, sprite, spawn, both, move};
+};
+
+test('只有一边画了碰撞体：那边按碰撞体，另一边按造型，谁问都一样', t => {
+    // 只在脚下画了一条
+    const {index, sprite, spawn, both, move} = makeMixed([{source: 'box', dy: 15, width: 30, height: 10}]);
+    const man = spawn(sprite('人物'), 0, 0, true);
+    const fence = spawn(sprite('围栏'), 0, 30, false);
+    t.equal(both(man, fence), false, '头碰到围栏，脚没碰到');
+    move(fence, 0, -30);
+    t.equal(both(man, fence), true, '脚碰到了');
+    move(fence, 200, -30);
+    t.equal(both(man, fence), false, '挪远了');
+    move(fence, 0, -30);
+    fence.visible = false;
+    index.markMoved(fence);
+    t.equal(both(man, fence), false, '看不见的碰不到');
+    fence.visible = true;
+    fence.dragging = true;
+    t.equal(index.touchingSprite(man, fence.sprite), false, '正在拖的不被碰到');
+    t.equal(index.touchingSprite(fence, man.sprite), true, '它自己仍能碰到别人');
+    fence.dragging = false;
+    man.currentCostume = 1;
+    index.markMoved(man);
+    t.equal(both(man, fence), FALLBACK, '两边都没画，整问走像素');
+    t.end();
+});
+
+test('同一个角色里有的画了有的没画：每一对各按各的', t => {
+    const {index, sprite, spawn, move} = makeMixed([{source: 'box', dy: 15, width: 30, height: 10}]);
+    const self = spawn(sprite('自己'), 0, 0, false);
+    const others = sprite('别人');
+    const drawn = spawn(others, 0, -30, true);
+    const plain = spawn(others, 200, 0, false);
+    t.equal(index.touchingSprite(self, others), false, '画了的那只脚在更下面');
+    move(plain, 30, 0);
+    t.equal(index.touchingSprite(self, others), true, '没画的那只按造型碰到了');
+    move(plain, 200, 0);
+    move(drawn, 0, 30);
+    t.equal(index.touchingSprite(self, others), true, '画了的那只脚踩上来了');
+    t.end();
+});
+
+test('场景休眠又醒来，没画碰撞体的那只换了 drawable 也认得', t => {
+    const {index, sprite, spawn, both} = makeMixed([{source: 'circle', radius: 18}]);
+    const a = spawn(sprite('甲'), 0, 0, true);
+    const b = spawn(sprite('乙'), 0, 0, false);
+    const spare = spawn(sprite('丙'), 0, 0, false);
+    t.equal(both(a, b), true);
+    const was = b.drawableID;
+    b.drawableID = null;
+    index.onDrawableChanged(b);
+    t.equal(both(a, b), false, '休眠的碰不到');
+    b.drawableID = spare.drawableID;
+    index.onDrawableChanged(b);
+    t.equal(both(a, b), true, `从 ${was} 换到了 ${b.drawableID}`);
+    t.end();
+});
+
+test('形状一行一行的范围和「点在不在里面」一致', t => {
+    const random = mulberry(11);
+    const near = n => (random() - 0.5) * n;
+    const row = [0, 0];
+    let wrong = 0;
+    for (let k = 0; k < 300; k++) {
+        const kind = k % 3;
+        const turn = random() * 7;
+        const shape = kind === 0 ? {t: CIRCLE, x: near(40), y: near(40), r: random() * 30} :
+            kind === 1 ? {t: CAPSULE, x0: near(60), y0: near(60), x1: near(60), y1: near(60), r: random() * 15} :
+                {t: POLY, pts: Array.from({length: 5}, (_, i) => [Math.cos(turn + i * 1.256) * 30, Math.sin(turn + i * 1.256) * 18]).flat()};
+        for (let i = 0; i < 40; i++) {
+            const y = near(100);
+            const x = near(100);
+            const has = spanOf(shape, y, row);
+            // 紧贴着边的那一点两种算法会差在小数上
+            if (has && (Math.abs(x - row[0]) < 1e-6 || Math.abs(x - row[1]) < 1e-6)) continue;
+            if ((has && x >= row[0] && x <= row[1]) !== shapeHasPoint(shape, x, y)) wrong++;
+        }
+    }
+    t.equal(wrong, 0);
     t.end();
 });
 

@@ -4525,6 +4525,16 @@ class Runtime extends EventEmitter {
         this.resetRunId();
     }
 
+    /** 编辑器斜着看舞台，没装相机扩展也行。spec 见 CameraManager.peek。 */
+    peekCamera (spec) {
+        if (!this.camera) {
+            if (!spec) return;
+            const {CameraManager} = require('./camera/manager');
+            this.camera = new CameraManager(this);
+        }
+        this.camera.peek(spec);
+    }
+
     // 镜头扩展挂在这里，与角色共用同一次采样的进度。分别读取时钟可能刚好跨过一毫秒。
     _interpolateTargets (progressInFrame) {
         interpolate.interpolate(this, progressInFrame);
@@ -5776,6 +5786,7 @@ class Runtime extends EventEmitter {
      */
     _targetDrawableChanged (target) {
         if (this._lookup !== null && this._targetSet.has(target)) this._lookup = null;
+        if (this.collisionIndex !== null) this.collisionIndex.onDrawableChanged(target);
     }
 
     /**
@@ -6266,6 +6277,23 @@ class Runtime extends EventEmitter {
             category: 'extension', // This assumes that all extensions have the same monitor color.
             label: `${categoryInfo.name}: ${block.info.text}`
         };
+    }
+
+    /**
+     * 这块扩展积木现在有没有这样一个下拉。积木后来加了下拉，以前存的作品里就没有它的字段。
+     * @param {string} opcode 完整的 opcode
+     * @param {string} name 参数名
+     * @returns {boolean} 有，而且是不能塞积木的那种（存成字段）
+     */
+    hasExtensionField (opcode, name) {
+        for (const {id, blocks, menuInfo} of this._blockInfo) {
+            if (!opcode.startsWith(`${id}_`)) continue;
+            const block = blocks.find(({info}) => info.opcode === opcode.slice(id.length + 1));
+            const argument = block && block.info.arguments && block.info.arguments[name];
+            const menu = argument && argument.menu && menuInfo[argument.menu];
+            if (menu) return !menu.acceptReporters;
+        }
+        return false;
     }
 
     /**

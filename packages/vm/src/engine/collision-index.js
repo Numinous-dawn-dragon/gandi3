@@ -18,14 +18,14 @@
  *   - 候选不可见 / 正在被拖 → 跳过；
  *   - 自己不算自己。
  *
- * 语义上**故意**和像素版不同的地方：判定的是作者画的形状，不是造型的不透明像素。
- * 这是这条路的全部意义。所以只有**两边都有形状**的一对才走这里，有一边没有就整对
- * 退回像素 —— 绝不能出现「A 碰到 B 但 B 没碰到 A」。
+ * 语义上**故意**和像素版不同的地方：画了碰撞体的那只，判定用的是作者画的形状，不是造型。
+ * 对方没画也一样，这时拿形状去碰对方造型的不透明像素。所以一对里有几边画了就有几边按形状，
+ * 两边谁问谁都是同一个答案。两边都没画才整个交回像素判定。
  */
 
 const {CIRCLE, CAPSULE, POLY, localShapesOf, scaleOf, isIsotropic, degenerateAniso, hostVersion} =
     require('./collision-shapes');
-const {shapesTouch, shapeHasPoint} = require('./collision-narrow');
+const {shapesTouch, shapeHasPoint, spanOf} = require('./collision-narrow');
 
 /** 格子边长（舞台单位）。480×360 的舞台是 10×8 格。 */
 const CELL = 48;
@@ -34,10 +34,35 @@ const MAX_CELLS = 64;
 // 密集桶额外维护一个实际包围盒。普通桶仍走原来的逐对短路。
 const DENSE_BUCKET = 128;
 
-/** 查询结果：这一对（或这一问）走不了快路径，交回像素判定。 */
+/** 查询结果：两边都没画碰撞体，交回像素判定。 */
 const FALLBACK = -1;
-/** 查询结果：快路径这一半已经判完（没碰到），剩下混着来的那几只要交给像素判定。 */
-const PIXEL_SUBSET = -2;
+
+/** 舞台上的一个形状，换成渲染器认的样子（见渲染器的 isTouchingRegions）。 */
+class Region {
+    constructor (shape) {
+        this.shape = shape;
+        this.left = this.bottom = this.right = this.top = 0;
+    }
+
+    /** 形状是原地改的，动过以后外框要重新量。 */
+    measure () {
+        const s = this.shape;
+        const r = s.t === POLY ? 0 : s.r;
+        const pts = s.t === CIRCLE ? [s.x, s.y] : s.t === CAPSULE ? [s.x0, s.y0, s.x1, s.y1] : s.pts;
+        this.left = this.bottom = Infinity;
+        this.right = this.top = -Infinity;
+        for (let i = 0; i < pts.length; i += 2) {
+            this.left = Math.min(this.left, pts[i] - r);
+            this.right = Math.max(this.right, pts[i] + r);
+            this.bottom = Math.min(this.bottom, pts[i + 1] - r);
+            this.top = Math.max(this.top, pts[i + 1] + r);
+        }
+    }
+
+    span (y, out) {
+        return spanOf(this.shape, y, out);
+    }
+}
 
 class Entry {
     /**
@@ -57,6 +82,10 @@ class Entry {
         this.anisoSy = NaN;
         /** 舞台坐标下的形状，原地复用，不每帧新建。 */
         this.world = [];
+        /** 同一批形状交给渲染器时的样子，要和像素比时才做。 */
+        this.regions = null;
+        this.regionsOf = null;
+        this.regionsAt = 0;
         this.m = null;
         this.revision = 0;
         this.lastOtherRevision = 0;
@@ -102,10 +131,16 @@ class SpriteRec {
         /** 和 buckets 一一对应：桶里每个条目是它自己的第几个格子（反向索引的另一半）。 */
         this.bucketK = null;
         this.large = [];
-        /** 走不了快路径的克隆体数；为 0 时连数组都不用建。 */
+        /** 没画碰撞体的克隆体数。 */
         this.slowCount = 0;
-        this.slowIds = [];
         this.slowStale = true;
+        /** 它们的 drawableID → 角色。 */
+        this.slow = new Map();
+        /** 问渲染器时说哪些算数：正在拖的不算。 */
+        this.slowWanted = {has: id => {
+            const target = this.slow.get(id);
+            return target !== undefined && !target.dragging && target.drawableID === id;
+        }};
     }
 }
 
@@ -129,8 +164,6 @@ class CollisionIndex {
         this.stageH = 0;
         this.minX = 0;
         this.minY = 0;
-        /** PIXEL_SUBSET 时要交给像素判定的那几个 drawableID。 */
-        this.pendingIds = null;
         /** 上次对过的编辑器装配版本号；见 flush。 */
         this.hostStamp = 0;
         /** 探针读这几个数判断这一层值不值，产品代码不读。 */
@@ -220,6 +253,14 @@ class CollisionIndex {
         e.rec.slowStale = true;
         this.entries.delete(target);
         this.entryCount--;
+    }
+
+    /** 角色换了 drawable（场景休眠、醒来）。
+     * @param {object} target RenderedTarget。
+     */
+    onDrawableChanged (target) {
+        const e = this.entries.get(target);
+        if (e !== undefined) e.rec.slowStale = true;
     }
 
     /* ------------------------------------------------------ 位姿 → 舞台形状 */
@@ -620,10 +661,10 @@ class CollisionIndex {
     /* ------------------------------------------------------------ 查询 */
 
     /**
-     * 自己有没有碰到这个角色的任何一只克隆体。
+     * 自己有没有碰到这个角色的任何一只克隆体。画了碰撞体的那边按碰撞体，没画的按造型像素。
      * @param {object} self 提问方。
      * @param {object} sprite 被问的角色。
-     * @returns {number|boolean} true/false，或 FALLBACK（这一问交回像素判定）。
+     * @returns {number|boolean} true/false，或 FALLBACK（两边都没画，这一问交回像素判定）。
      */
     touchingSprite (self, sprite) {
         this.stats.queries++;
@@ -631,64 +672,115 @@ class CollisionIndex {
         const rec = this.recOf(sprite);
         this.ensure(rec);
         this.flush();
-        if (!se.fast) {
+        const slow = rec.slowCount > 0;
+        if (!se.fast && rec.slowCount === rec.entries.size) {
             this.stats.fallbacks++;
             return FALLBACK;
         }
         // 自己不可见就碰不到任何东西 —— 和像素版一致
         if (self.visible === false) return false;
-        if (se.n === 0 && rec.slowCount === 0) return false;
         this.stats.fastQueries++;
+        const {renderer} = this.runtime;
+        if (!se.fast) {
+            if (!renderer) return false;
+            return this.pixelsTouchShapes(self, rec, renderer) || (slow &&
+                renderer.isTouchingDrawables(self.drawableID, [...this.slowOf(rec).keys()].filter(id => rec.slowWanted.has(id))));
+        }
+        if (se.n === 0) return false;
+        if (this.near(rec, se, e => this.pairTouches(se, e))) return true;
+        if (!slow || !renderer || typeof self.drawableID !== 'number') return false;
+        this.slowOf(rec);
+        return renderer.isTouchingRegions(self.drawableID, this.regionsIn(se), rec.slowWanted);
+    }
+
+    /**
+     * 自己没画碰撞体：拿造型的像素去碰对方的碰撞体。
+     * @param {object} self 提问方。
+     * @param {SpriteRec} rec 被问的角色。
+     * @param {object} renderer 渲染器。
+     * @returns {boolean} 碰到了。
+     */
+    pixelsTouchShapes (self, rec, renderer) {
+        const ids = new Set(this.drawablesOf(self));
+        const hits = e => e.fast && e.n !== 0 && e.target !== self && !e.target.dragging && e.target.visible !== false &&
+            typeof e.target.drawableID === 'number' && renderer.isTouchingRegions(e.target.drawableID, this.regionsIn(e), ids);
+        for (const id of ids) {
+            const box = renderer.getBounds(id);
+            if (this.near(rec, box, e => e.left <= box.right && e.right >= box.left && e.bottom <= box.top && e.top >= box.bottom && hits(e))) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 外框附近的条目里有没有一个满足 test。
+     * @param {SpriteRec} rec 在哪个角色里找。
+     * @param {{left: number, right: number, bottom: number, top: number}} box 外框。
+     * @param {function(Entry): boolean} test 判定。
+     * @returns {boolean} 有。
+     */
+    near (rec, box, test) {
         const stamp = ++this.stamp;
         const cols = this.cols;
         const rows = this.rows;
-        let cx0 = Math.floor((se.left - this.minX) / this.cell);
-        let cx1 = Math.floor((se.right - this.minX) / this.cell);
-        let cy0 = Math.floor((se.bottom - this.minY) / this.cell);
-        let cy1 = Math.floor((se.top - this.minY) / this.cell);
-        if (cx0 < 0) cx0 = 0;
-        if (cy0 < 0) cy0 = 0;
-        if (cx1 > cols - 1) cx1 = cols - 1;
-        if (cy1 > rows - 1) cy1 = rows - 1;
-        // 与 rebucket 一样，舞台外的查询也要检查最近的边格。
-        if (cx1 < cx0) cx1 = cx0 = Math.min(cols - 1, Math.max(0, cx0));
-        if (cy1 < cy0) cy1 = cy0 = Math.min(rows - 1, Math.max(0, cy0));
+        // 舞台外的查询夹到最近的边格，与 rebucket 一样
+        const clampX = v => Math.min(cols - 1, Math.max(0, Math.floor((v - this.minX) / this.cell)));
+        const clampY = v => Math.min(rows - 1, Math.max(0, Math.floor((v - this.minY) / this.cell)));
+        const cx0 = clampX(box.left);
+        const cx1 = clampX(box.right);
+        const cy0 = clampY(box.bottom);
+        const cy1 = clampY(box.top);
         const buckets = rec.buckets;
-        if (buckets !== null && se.n !== 0) {
+        if (buckets !== null) {
             for (let cy = cy0; cy <= cy1; cy++) {
                 const row = cy * cols;
                 for (let cx = cx0; cx <= cx1; cx++) {
                     const bucket = buckets[row + cx];
                     if (bucket === undefined || bucket.length === 0) continue;
                     this.stats.cellVisits++;
-                    if (bucket.length >= DENSE_BUCKET && this.outsideBucket(rec, row + cx, bucket, se)) continue;
+                    if (bucket.length >= DENSE_BUCKET && this.outsideBucket(rec, row + cx, bucket, box)) continue;
                     for (let i = 0; i < bucket.length; i++) {
                         const e = bucket[i];
                         if (e.stamp === stamp) continue;
                         e.stamp = stamp;
-                        if (this.pairTouches(se, e)) return true;
+                        if (test(e)) return true;
                     }
                 }
             }
         }
         const large = rec.large;
-        if (se.n !== 0) {
-            for (let i = 0; i < large.length; i++) {
-                const e = large[i];
-                if (e.stamp === stamp) continue;
-                e.stamp = stamp;
-                if (this.pairTouches(se, e)) return true;
-            }
-        }
-        // 混着来的一对（一边有形状一边没有）不能用形状判 —— 那几只交回像素路径
-        if (rec.slowCount > 0) {
-            const ids = this.slowIdsOf(rec);
-            if (ids.length !== 0) {
-                this.pendingIds = ids;
-                return PIXEL_SUBSET;
-            }
+        for (let i = 0; i < large.length; i++) {
+            const e = large[i];
+            if (e.stamp === stamp) continue;
+            e.stamp = stamp;
+            if (test(e)) return true;
         }
         return false;
+    }
+
+    /** 这只角色的形状，交给渲染器去和像素比。
+     * @param {Entry} e 条目。
+     * @returns {Array<Region>} 区域表。
+     */
+    regionsIn (e) {
+        if (e.regionsOf !== e.world) {
+            e.regionsOf = e.world;
+            e.regions = e.world.map(shape => new Region(shape));
+            e.regionsAt = 0;
+        }
+        if (e.regionsAt !== e.revision) {
+            e.regionsAt = e.revision;
+            for (const region of e.regions) region.measure();
+        }
+        return e.regions;
+    }
+
+    /** 角色画在哪几个 drawable 上：地图一层一个。
+     * @param {object} target RenderedTarget。
+     * @returns {Array<number>} drawableID 表。
+     */
+    drawablesOf (target) {
+        if (target.sprite.tilemap) return this.runtime.tilemaps.drawableIdsOf(target);
+        return typeof target.drawableID === 'number' ? [target.drawableID] : [];
     }
 
     // 当大量小物件挤在同一格的一侧，先用实体范围剔除擦边查询。
@@ -719,23 +811,22 @@ class CollisionIndex {
     }
 
     /**
-     * 这个角色里走不了快路径的那几只的 drawableID。
+     * 这个角色里没画碰撞体的那几只。
      * @param {SpriteRec} rec 记录。
-     * @returns {Array<number>} drawableID 表。
+     * @returns {Map<number, object>} drawableID → 角色。
      */
-    slowIdsOf (rec) {
-        if (rec.slowStale) {
+    slowOf (rec) {
+        // 地图的层随时会增减，每次现查
+        const map = Boolean(rec.sprite.tilemap);
+        if (rec.slowStale || map) {
             rec.slowStale = false;
-            const ids = rec.slowIds;
-            ids.length = 0;
+            rec.slow.clear();
             for (const e of rec.entries.values()) {
                 if (e.fast) continue;
-                const t = e.target;
-                if (t.dragging || t.drawableID === null || t.drawableID === undefined) continue;
-                ids.push(t.drawableID);
+                for (const id of this.drawablesOf(e.target)) rec.slow.set(id, map ? {dragging: e.target.dragging, drawableID: id} : e.target);
             }
         }
-        return rec.slowIds;
+        return rec.slow;
     }
 
     /**
@@ -834,4 +925,4 @@ class CollisionIndex {
     }
 }
 
-module.exports = {CollisionIndex, FALLBACK, PIXEL_SUBSET, CELL, MAX_CELLS};
+module.exports = {CollisionIndex, FALLBACK, CELL, MAX_CELLS};

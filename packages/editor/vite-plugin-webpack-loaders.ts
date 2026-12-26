@@ -16,19 +16,19 @@ import type {Plugin} from 'vite';
  * edit, so they are translated here into what Vite already does natively.
  */
 /**
- * brfs, for the two packages that were written expecting it.
+ * brfs, for the one package that was written expecting it.
  *
- * `grapheme-breaker` and `linebreak` read their Unicode tables with
+ * `linebreak` reads its Unicode table with
  *
  *     fs.readFileSync(__dirname + '/classes.trie')
  *
- * and ship that source as it is, because browserify's brfs transform replaces
+ * and ships that source as it is, because browserify's brfs transform replaces
  * the call with the file's contents when the bundle is built.  Nothing here
  * runs brfs, so the built page opens on "__dirname is not defined" -- the one
  * line that kills the whole editor.
  *
  * So the same substitution is made here: the call becomes the bytes.  Only
- * this shape is handled, which is the only shape those two packages use; a
+ * this shape is handled, which is the only shape that package uses; a
  * readFileSync of anything else is left alone rather than quietly turned into
  * something that is not what it says.
  */
@@ -236,9 +236,9 @@ export const webpackLoaderCompatEsbuild = (): any => ({
          * transform.  So on the dev server `linebreak` kept its `__dirname` and
          * threw on first use -- and its first use is a sprite saying something,
          * where the throw escapes through stepThreads and stops every other
-         * thread for that frame.  Same substitution, same two packages.
+         * thread for that frame.  Same substitution, same package.
          */
-        build.onLoad({filter: /[\\/](linebreak|grapheme-breaker)[\\/].*\.js$/}, (args: {path: string}) => {
+        build.onLoad({filter: /[\\/]linebreak[\\/].*\.js$/}, (args: {path: string}) => {
             const code = fs.readFileSync(args.path, 'utf8');
             const inlined = inlineReadFileSync(code, args.path);
             return inlined === null ? null : {contents: inlined, loader: 'js'};

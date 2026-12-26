@@ -7,7 +7,8 @@ import {UNITS} from './units';
 import {MeshPool, quadIndices} from '../meshes';
 import {BLENDS, GL_FACTORS, blendOf} from '../blends';
 import {PARTICLE_WIDTH, RICH_WIDTH} from '../../core/Cloud';
-import {vertex, fragment, meshVertex, meshFragment} from './sprites.glsl';
+import {MARK_WIDTH} from '../../core/Ink';
+import {vertex, fragment, meshVertex, meshFragment, inkVertex, inkFragment} from './sprites.glsl';
 import {cloudVertex, cloudFragment} from './clouds.glsl';
 import {Dresser} from './Dresser';
 import {Diorama} from './Diorama';
@@ -94,6 +95,57 @@ class OrderMirror {
     }
 }
 
+/** 画笔层的账。只传新添的几笔。 */
+class MarkMirror {
+    constructor (gl) {
+        this.gl = gl;
+        this.buffer = gl.createBuffer();
+        this.array = gl.createVertexArray();
+        this.size = 0;
+        this.written = 0;
+        this.epoch = -1;
+        gl.bindVertexArray(this.array);
+        for (const at of [0, 1, 2]) {
+            gl.enableVertexAttribArray(at);
+            gl.vertexAttribDivisor(at, 1);
+        }
+        gl.bindVertexArray(null);
+    }
+
+    sync ({marks, count, epoch}) {
+        const {gl} = this;
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+        if (this.size !== marks.length || this.epoch !== epoch) {
+            // 从头写起时换一块新的，不等显卡用完上一帧的
+            this.size = marks.length;
+            this.epoch = epoch;
+            this.written = 0;
+            gl.bufferData(gl.ARRAY_BUFFER, marks.byteLength, gl.DYNAMIC_DRAW);
+        }
+        if (count > this.written) {
+            const from = this.written * MARK_WIDTH;
+            gl.bufferSubData(gl.ARRAY_BUFFER, from * 4, marks, from, count * MARK_WIDTH - from);
+            this.written = count;
+        }
+    }
+
+    draw (from, count) {
+        const {gl} = this;
+        const stride = MARK_WIDTH * 4;
+        gl.bindVertexArray(this.array);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+        gl.vertexAttribPointer(0, 4, gl.FLOAT, false, stride, from * stride);
+        gl.vertexAttribPointer(1, 1, gl.FLOAT, false, stride, from * stride + 16);
+        gl.vertexAttribIPointer(2, 1, gl.UNSIGNED_INT, stride, from * stride + 20);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    }
+
+    destroy () {
+        this.gl.deleteBuffer(this.buffer);
+        this.gl.deleteVertexArray(this.array);
+    }
+}
+
 export class WebGL2Backend {
     static async create (canvas, options = {}) {
         const gl = canvas.getContext('webgl2', {
@@ -115,7 +167,7 @@ export class WebGL2Backend {
         this.restored = new Promise(resolve => {
             canvas.addEventListener('webglcontextrestored', resolve, {once: true});
         });
-        this.programs = {sprite: this._program(vertex, fragment), mesh: this._program(meshVertex, meshFragment), cloud: this._program(cloudVertex, cloudFragment)};
+        this.programs = {sprite: this._program(vertex, fragment), mesh: this._program(meshVertex, meshFragment), cloud: this._program(cloudVertex, cloudFragment), ink: this._program(inkVertex(false), inkFragment(false)), line: this._program(inkVertex(true), inkFragment(true))};
         // 光照要能往浮点图里画
         this.loser = gl.getExtension('WEBGL_lose_context');
         this.canGlow = Boolean(gl.getExtension('EXT_color_buffer_float'));
@@ -140,6 +192,8 @@ export class WebGL2Backend {
         gl.enable(gl.SCISSOR_TEST);
         this.images = new Mirror(gl);
         this.worlds = new Map();
+        this.inks = new Map();
+        this.maxSide = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE));
         this.surfaces = new Map();
         this.fences = []; // 每帧末尾一个记号，显卡做到那儿就亮
         this.spent = 0; // 显卡做一帧大约几毫秒
@@ -196,10 +250,8 @@ export class WebGL2Backend {
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, surface ? target.framebuffer : null);
         gl.scissor(0, 0, target.width, target.height);
-        if (!surface || !surface.keep || surface.fresh) {
-            gl.clearColor(0, 0, 0, 0);
-            gl.clear(gl.COLOR_BUFFER_BIT);
-        }
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
         this.meshes.tick();
         this.clouds.tick();
         if (this.diorama) this.diorama.tick();
@@ -248,6 +300,79 @@ export class WebGL2Backend {
         gl.flush();
         // 没人来问也不能越攒越多
         if (this.fences.length > 8) gl.deleteSync(this.fences.shift().sync);
+    }
+
+    /** 往画笔层的几张图上补几笔。jobs 是 [{sheet, surface, from: 从第几笔起, clear: 先擦干净}]。 */
+    drawInk (ink, jobs, images) {
+        const {gl} = this;
+        const {ink: mixed, line} = this.programs;
+        let mirror = this.inks.get(ink);
+        if (!mirror) this.inks.set(ink, mirror = {sprites: new Mirror(gl), links: new Mirror(gl), marks: new MarkMirror(gl)});
+        for (const [unit, table, own] of [[UNITS.images, images.table, this.images], [UNITS.sprites, ink.sprites, mirror.sprites], [UNITS.links, ink.links, mirror.links]]) {
+            gl.activeTexture(gl.TEXTURE0 + unit);
+            own.sync(table);
+            gl.bindTexture(gl.TEXTURE_2D, own.texture);
+        }
+        gl.activeTexture(gl.TEXTURE0 + UNITS.masks);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.atlas);
+        mirror.marks.sync(ink);
+        gl.useProgram(mixed.program);
+        gl.uniform1ui(mixed.uniforms.mask, 0xffffffff);
+        for (const {sheet: {matrix, box, gap}, surface, from, clear} of jobs) {
+            const {framebuffer, width, height} = this.surfaces.get(surface.id);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+            gl.viewport(0, 0, width, height);
+            gl.scissor(0, 0, width, height);
+            if (clear) {
+                gl.clearColor(0, 0, 0, 0);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+            }
+            // 图是从上往下存的，见 draw
+            for (const {program, uniforms} of [mixed, line]) {
+                gl.useProgram(program);
+                gl.uniform4f(uniforms.linear, matrix[0], 0, 0, -matrix[3]);
+                gl.uniform2f(uniforms.offset, matrix[4], -matrix[5]);
+                gl.uniform4f(uniforms.cells, box[0], box[1], gap[0], gap[1]);
+            }
+            for (const {from: at, count, solo, plain} of ink.runs(from)) {
+                if (solo && !this.surfaces.has(solo)) continue;
+                gl.useProgram((plain ? line : mixed).program);
+                if (!plain) this._bindArray(solo ? this.surfaces.get(solo).texture : this.atlas);
+                mirror.marks.draw(at, count);
+            }
+        }
+        gl.bindVertexArray(null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+
+    releaseInk (ink) {
+        const mirror = this.inks.get(ink);
+        if (!mirror) return;
+        for (const part of Object.values(mirror)) part.destroy();
+        this.inks.delete(ink);
+    }
+
+    /** 读回一张图的像素：预乘的 rgba8，从上往下。显卡做完才有，不等在那儿。 */
+    async readSurface (id, width, height) {
+        const {gl} = this;
+        const buffer = gl.createBuffer();
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+        gl.bufferData(gl.PIXEL_PACK_BUFFER, width * height * 4, gl.STREAM_READ);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.surfaces.get(id).framebuffer);
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        while (gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.UNSIGNALED) await new Promise(resolve => setTimeout(resolve, 4));
+        if (gl.isContextLost()) throw new Error('显卡断开了');
+        gl.deleteSync(sync);
+        const data = new Uint8Array(width * height * 4);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, data);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        gl.deleteBuffer(buffer);
+        return data;
     }
 
     /** 交出去的画面显卡还有几帧没做完。 */
@@ -346,10 +471,10 @@ export class WebGL2Backend {
         this._aimView(view, programs, flip);
         const mirror = this._bindWorld(view.world);
         for (const [name, {order, runs}] of mirror.plans) {
-            if (order.count === 0) continue;
+            if (order.count === 0 || name === view.without) continue;
             for (const run of runs) this._drawRun(mirror.orders.get(name), run, programs, surface, view.world);
         }
-        this.dresser.uncover(view.world, mirror, programs);
+        this.dresser.uncover(view, mirror, programs);
     }
 
     /** 受光的画面先画进浮点图，再调色画到屏幕上。 */
@@ -382,8 +507,27 @@ export class WebGL2Backend {
         this.surfaces.set(id, {texture, framebuffer, width, height});
     }
 
+    /** 画布直接往纹理数组里传，浏览器会先整张读回内存。先传到一张普通纹理上再搬过去，全程在显卡上，快好几倍。 */
     writeSurface (id, source, width, height) {
-        this._upload(this.surfaces.get(id).texture, 0, 0, 0, fit(source, width, height));
+        const {gl} = this;
+        const image = fit(source, width, height);
+        if (!this.stop) this.stop = {texture: gl.createTexture(), framebuffer: gl.createFramebuffer(), width: 0, height: 0};
+        const {stop} = this;
+        gl.activeTexture(gl.TEXTURE0 + UNITS.atlas);
+        gl.bindTexture(gl.TEXTURE_2D, stop.texture);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        if (stop.width === image.width && stop.height === image.height) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, image);
+        else {
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+            [stop.width, stop.height] = [image.width, image.height];
+        }
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, stop.framebuffer);
+        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, stop.texture, 0);
+        this._bindArray(this.surfaces.get(id).texture);
+        gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 0, 0, image.width, image.height);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        gl.bindTexture(gl.TEXTURE_2D, null);
     }
 
     dropSurface (id) {
@@ -593,6 +737,7 @@ export class WebGL2Backend {
 
     destroy () {
         for (const world of [...this.worlds.keys()]) this.releaseWorld(world);
+        for (const ink of [...this.inks.keys()]) this.releaseInk(ink);
         this.images.destroy();
         this.gl.deleteTexture(this.atlas);
         for (const {program} of Object.values(this.programs)) this.gl.deleteProgram(program);
@@ -645,7 +790,7 @@ export class WebGL2Backend {
         gl.useProgram(program);
         for (const [name, unit] of Object.entries(UNITS)) gl.uniform1i(gl.getUniformLocation(program, name), unit);
         const uniforms = {};
-        for (const name of ['linear', 'offset', 'mask', 'pinned', 'mood', 'look', 'background', 'origin', 'gdm', 'firstLamp', 'depths', 'flip', 'space', 'lens']) uniforms[name] = gl.getUniformLocation(program, name);
+        for (const name of ['linear', 'offset', 'mask', 'pinned', 'mood', 'look', 'background', 'origin', 'gdm', 'firstLamp', 'depths', 'flip', 'space', 'lens', 'cells']) uniforms[name] = gl.getUniformLocation(program, name);
         return {program, uniforms};
     }
 }

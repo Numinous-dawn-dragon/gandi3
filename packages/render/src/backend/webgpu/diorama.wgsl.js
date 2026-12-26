@@ -7,10 +7,12 @@ import {clouds} from './clouds.wgsl';
 
 /** 立体画面。摆放、取色、光照在 ../space.glsl（自动翻译过来），这里只是接口。和 ../webgl2/diorama.glsl.js 对应。 */
 const sprites = spritesWith({
-    start: 'let step_ = grainOf(v.uv * v.rect.zw);',
-    take: 'var color = s_picked(v.rect, v.info.x, uv * v.rect.zw, step_, v.info.y % 2.0);'
+    start: 'gStep = grainOf(v.uv * v.rect.zw);',
+    take: 'var color = s_picked(v.rect, v.info.x, uv * v.rect.zw, gStep, v.info.y % 2.0);',
+    meshStart: 'let step_ = grainOf(v.uv * image.rect.zw);'
 }).replace('@group(0) @binding(0) var<uniform> view: View;', `@group(0) @binding(0) var<uniform> space: array<vec4f, ${SPACE_ROWS}>;
-var<private> view: View;`);
+var<private> view: View;
+var<private> gStep: vec2f;`);
 
 /** wear、bend、light 是作者的着色器插进来的地方，见 dressed。 */
 const solidWith = ({name = 'solidFragment', wear = '', bend = '', light = 's_shaded(color, v.here, n, face, vec4f(0), row[0], row[1])'}) => `@fragment fn ${name}(v: Block) -> @location(0) vec4f {

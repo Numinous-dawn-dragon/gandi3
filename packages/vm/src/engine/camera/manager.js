@@ -169,6 +169,30 @@ class CameraManager {
         this.stress = 0;
         this.time = 0;
         this.scene = null;
+        this.peeking = null;
+        this.borrowed = false;
+    }
+
+    /**
+     * 编辑器借主画面斜着看一眼：不碰作品的相机，还回去或者一运行就恢复。
+     * @param {?{x: number, y: number, z: number, zoom: number, tilt: number}} spec 看哪里、倾斜几度，null 是还回去。
+     */
+    peek (spec) {
+        if (!this.supported) return;
+        if (!spec) {
+            const {borrowed} = this;
+            this.peeking = null;
+            this.borrowed = false;
+            if (borrowed) this.reset();
+            this.runtime.requestRedraw();
+            return;
+        }
+        if (!this.active) {
+            this._wake();
+            this.borrowed = true;
+        }
+        this.peeking = {...spec, t: this.peeking ? this.peeking.t : 0, sent: ''};
+        this.runtime.requestRedraw();
     }
 
     // ---- 相机
@@ -176,6 +200,8 @@ class CameraManager {
     /** 叫这个名字的相机，没有就建一个，停在主画面现在看的地方。 */
     rig (name) {
         const key = String(name).trim() || MAIN;
+        // 先醒：醒的时候会放好主相机，晚了会把刚建的那个顶掉
+        this._wake();
         let rig = this.rigs.get(key);
         if (!rig) {
             rig = new Rig(key);
@@ -183,7 +209,6 @@ class CameraManager {
             if (main) Object.assign(rig, {x: main.still.x, y: main.still.y, zoom: main.still.zoom});
             this.rigs.set(key, rig);
         }
-        this._wake();
         return rig;
     }
 
@@ -343,7 +368,8 @@ class CameraManager {
         if (this.supported) {
             this._sendDepths();
             this._sendSeen();
-            if ([...this.screens.values()].some(({still}) => still.tilt > 0)) this._stand(dt);
+            if (this.peeking) this.peeking.t += dt;
+            if (this.peeking || [...this.screens.values()].some(({still}) => still.tilt > 0)) this._stand(dt);
             this.present(1);
         }
         for (const {id, live} of changed) {
@@ -388,6 +414,10 @@ class CameraManager {
     /** 交给渲染器画。f 是补帧的进度。 */
     present (f) {
         if (!this.active || !this.supported) return;
+        if (this.peeking) {
+            this._presentPeek();
+            return;
+        }
         const force = this.stress * this.stress;
         const t = this.time * 18;
         const shown = [...this.screens.values()].filter(screen => screen.live && !screen.asleep).sort((a, b) => a.order - b.order);
@@ -406,6 +436,26 @@ class CameraManager {
                 }
             };
         }));
+    }
+
+    _presentPeek () {
+        const {renderer} = this.runtime;
+        const [w, h] = this._stageSize();
+        const {x, y, z, zoom, tilt, t} = this.peeking;
+        // 从平面慢慢倒下来，看得出是镜头在动
+        const k = clamp(t / 0.6, 0, 1);
+        const ground = renderer.groundAt ? renderer.groundAt(x, y + 0.05) : 0;
+        // 停住以后不用每帧交一次，不然编辑时舞台一直在重画
+        const sent = `${k},${ground},${w},${h}`;
+        if (sent === this.peeking.sent) return;
+        this.peeking.sent = sent;
+        renderer.setViews([{
+            id: MAIN, bit: 0, x: 0, y: 0, w, h, shape: 'rect', points: null, radius: 0, maskSkin: null, opacity: 1, border: 0, borderColor: '#ffffff',
+            camera: {
+                x, y, zoom, rotation: 0, shakeX: 0, shakeY: 0, tilt: tilt * k * k * (3 - 2 * k) * Math.PI / 180, fov: 27 * Math.PI / 180, z: z + ground,
+                blur: 0, mist: 0, fade: 0, keep: []
+            }
+        }]);
     }
 
     _maskSkin ({maskOf}) {
@@ -500,6 +550,8 @@ class CameraManager {
 
     /** 第一次用到相机：主画面配上主相机，看着原来的地方。 */
     _wake () {
+        // 作品自己用上了，预览收起时不能把它的相机一起清掉
+        this.borrowed = false;
         if (this.active) return;
         this.active = true;
         this.scene = this.runtime.scenes && this.runtime.scenes.currentId;

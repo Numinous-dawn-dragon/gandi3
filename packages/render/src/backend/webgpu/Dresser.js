@@ -103,9 +103,9 @@ export class Dresser {
      * 有 overlay 的角色：把盖在它上面的东西单独画一遍，看哪里挡住了它，再照作者的意思补一层。
      * 从最前面的往后做，前景只添不减，每样东西最多多画一遍。
      */
-    uncover (brush, world, mirror) {
+    uncover (brush, {world, without}, mirror) {
         const runs = [];
-        for (const [name, plan] of mirror.plans) for (const run of plan.runs) runs.push([run, mirror.orders.get(name).buffer]);
+        for (const [name, plan] of mirror.plans) if (name !== without) for (const run of plan.runs) runs.push([run, mirror.orders.get(name).buffer]);
         const subjects = runs.map(([{material, parts, id}], i) => (material && material.overlay && !parts && world.isVisible(id) ? i : -1)).filter(i => i >= 0);
         if (subjects.length === 0) return;
         const {backend} = this;

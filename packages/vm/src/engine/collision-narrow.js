@@ -231,9 +231,59 @@ const shapeHasPoint = (s, px, py) => {
     return pointInConvex(s.pts, px, py);
 };
 
+/** 线段在高度 y 上占的那一段并进 out。 */
+const widen = (out, y, ax, ay, bx, by) => {
+    if (y < Math.min(ay, by) || y > Math.max(ay, by)) return;
+    const a = ay === by ? ax : ax + ((y - ay) * (bx - ax) / (by - ay));
+    const b = ay === by ? bx : a;
+    if (Math.min(a, b) < out[0]) out[0] = Math.min(a, b);
+    if (Math.max(a, b) > out[1]) out[1] = Math.max(a, b);
+};
+/** 圆在高度 y 上占的那一段并进 out。 */
+const widenRound = (out, y, cx, cy, r) => {
+    const h = y - cy;
+    if (Math.abs(h) > r) return;
+    const half = Math.sqrt((r * r) - (h * h));
+    if (cx - half < out[0]) out[0] = cx - half;
+    if (cx + half > out[1]) out[1] = cx + half;
+};
+
+/**
+ * 形状在高度 y 这一行从哪到哪。形状都是凸的，一行只有一段。
+ * @param {object} s 形状。
+ * @param {number} y 舞台 y。
+ * @param {Array<number>} out 写进 [左, 右]。
+ * @returns {boolean} 这一行有没有。
+ */
+const spanOf = (s, y, out) => {
+    out[0] = Infinity;
+    out[1] = -Infinity;
+    if (s.t === CIRCLE) widenRound(out, y, s.x, s.y, s.r);
+    else if (s.t === CAPSULE) {
+        widenRound(out, y, s.x0, s.y0, s.r);
+        widenRound(out, y, s.x1, s.y1, s.r);
+        // 两个圆之间的那截
+        const dx = s.x1 - s.x0;
+        const dy = s.y1 - s.y0;
+        const k = s.r / (Math.hypot(dx, dy) || 1);
+        const nx = -dy * k;
+        const ny = dx * k;
+        widen(out, y, s.x0 + nx, s.y0 + ny, s.x1 + nx, s.y1 + ny);
+        widen(out, y, s.x0 - nx, s.y0 - ny, s.x1 - nx, s.y1 - ny);
+    } else {
+        const {pts} = s;
+        for (let i = 0; i < pts.length; i += 2) {
+            const j = (i + 2) % pts.length;
+            widen(out, y, pts[i], pts[i + 1], pts[j], pts[j + 1]);
+        }
+    }
+    return out[0] <= out[1];
+};
+
 module.exports = {
     shapesTouch,
     shapeHasPoint,
+    spanOf,
     pointSegDist2,
     segSegDist2,
     pointInConvex,

@@ -55,7 +55,7 @@ export const setStageFullscreen = (next: boolean): void => {
     }
 };
 
-// 嵌在别人页面里的播放器（player/mount.tsx）：没有编辑器，整页都是在玩。
+// 嵌在别人页面里的播放器：没有编辑器，整页都是在玩。
 let playerOnly = false;
 
 export const markPlayerOnly = (): void => {

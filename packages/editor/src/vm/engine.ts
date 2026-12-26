@@ -208,7 +208,7 @@ class Engine {
 
     constructor() {
         this.vm = new VM();
-        // 作品打开、扩展装上之后，把「高清画笔」再说给画布类扩展听一遍：作品自己带着这个
+        // 作品打开、扩展装上之后，把「高清画布」再说给画布类扩展听一遍：作品自己带着这个
         // 开关时渲染器在加载时就开了，而扩展是之后才装上的，它并不知道。
         watchHqForCanvasExtensions(this.vm);
         // 默认开着的编译模式得真的传给 VM —— 光把字段设成 true 只是让按钮亮着。
@@ -1254,6 +1254,8 @@ class Engine {
          * 也不能不管：上一个作品留下的 60 会漏给下一个。
          */
         this.vm.setFramerate(LEGACY_FRAMERATE);
+        // 高清画布同理：新作品默认开着，别漏给没写这一项的老作品
+        this.renderer?.setUseHighQualityRender(false);
         // 素材先要起来，VM 校验、反序列化的那一秒多网络不闲着，见 vm/prefetch
         const prefetch = await prefetchProjectAssets(data, this.storage);
         try {
@@ -1371,6 +1373,7 @@ class Engine {
         if (getSettings().enhancedBlocksByDefault) {
             this.vm.runtime.setEnhancedBlocks?.(true);
         }
+        this.renderer?.setUseHighQualityRender(true);
     }
 
     /**

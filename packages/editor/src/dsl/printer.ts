@@ -1377,7 +1377,11 @@ const printCore = (blocks: BlockTable, comments: CommentTable, frames: FrameTabl
             if (callback) parts.push(callbackText(hatAliases ?? undefined));
             return `${opcode}(${guardFirst(parts).join(', ')})`;
         }
-        const args = (positional ? names : actual).map(name => positional ? slot(name) :
+        // 扩展后来给积木加的下拉，以前存的积木上没有：排在最后的就不写，编译时没写的字段原样留着
+        const written = positional ? [...names] : actual;
+        while (positional && written.length && spec.fields[written[written.length - 1]] && !block.fields[written[written.length - 1]] &&
+            !block.inputs[written[written.length - 1]]) written.pop();
+        const args = written.map(name => positional ? slot(name) :
             `${validateName(name) ? name : scalar(name)}: ${slot(name)}`);
         const callbackRaw = callback ? callbackText() : null;
         // 回调不能塞进 `{...}` 里：具名写法写成 call({...}, () => {...})（parser 认第二个参数）

@@ -2,30 +2,42 @@ const {font, inputBox} = require('./layout');
 const {clamp} = require('./schema');
 const coverage = require('./coverage');
 
-// Tint the source before fitting or slicing it. On the stage, source-atop
-// would also pick up opaque pixels from the layers behind the button.
+// Hover and pressed colors go on a copy that has exactly the pixels the stage would get, so edges
+// stay as sharp as they are at rest. On the stage itself source-atop would also tint what is behind.
 let tintBuffer;
-const tint = (src, color) => {
-    const w = src.naturalWidth || src.width;
-    const h = src.naturalHeight || src.height;
-    if (!w || !h || !color) return src;
-    const scale = Math.min(1, 2048 / Math.max(w, h));
-    const width = Math.ceil(w * scale);
-    const height = Math.ceil(h * scale);
+const tinted = (ctx, w, h, color, paint) => {
+    const m = ctx.getTransform();
+    const xs = [m.e, m.e + m.a * w, m.e + m.c * h, m.e + m.a * w + m.c * h];
+    const ys = [m.f, m.f + m.b * w, m.f + m.d * h, m.f + m.b * w + m.d * h];
+    const left = Math.max(0, Math.floor(Math.min(...xs)) - 1);
+    const top = Math.max(0, Math.floor(Math.min(...ys)) - 1);
+    const width = Math.min(ctx.canvas.width, Math.ceil(Math.max(...xs)) + 1) - left;
+    const height = Math.min(ctx.canvas.height, Math.ceil(Math.max(...ys)) + 1) - top;
+    if (!(width > 0 && height > 0)) return;
     if (!tintBuffer) tintBuffer = coverage.context(width, height);
-    const ctx = tintBuffer;
-    if (!ctx) return src;
-    if (ctx.canvas.width !== width) ctx.canvas.width = width;
-    if (ctx.canvas.height !== height) ctx.canvas.height = height;
-    ctx.clearRect(0, 0, width, height);
-    ctx.drawImage(src, 0, 0, width, height);
+    const copy = tintBuffer;
+    if (!copy) {
+        paint(ctx);
+        return;
+    }
+    if (copy.canvas.width < width) copy.canvas.width = width;
+    if (copy.canvas.height < height) copy.canvas.height = height;
+    copy.setTransform(1, 0, 0, 1, 0, 0);
+    copy.clearRect(0, 0, width, height);
+    copy.save();
+    copy.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+    copy.setTransform(m.a, m.b, m.c, m.d, m.e - left, m.f - top);
+    paint(copy);
+    copy.setTransform(1, 0, 0, 1, 0, 0);
+    copy.globalCompositeOperation = 'source-atop';
+    copy.fillStyle = 'transparent';
+    copy.fillStyle = color;
+    copy.fillRect(0, 0, width, height);
+    copy.restore();
     ctx.save();
-    ctx.globalCompositeOperation = 'source-atop';
-    ctx.fillStyle = 'transparent';
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, width, height);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(copy.canvas, 0, 0, width, height, left, top, width, height);
     ctx.restore();
-    return ctx.canvas;
 };
 
 const box = (ctx, x, y, w, h, radius, fill) => {
@@ -180,11 +192,16 @@ const draw = (ui, ctx, n, sx, sy, layer, frame) => {
         ctx.setTransform(a * sx, b * sy, c * sx, d * sy, (e - (ui.view?.x || 0)) * sx, (f - (ui.view?.y || 0)) * sy);
     }
     const alphaButton = p.hit === 'alpha' && p.kind === 'button' && !n.image;
-    if (frame?.masked !== n && (p.maskMode !== 'none' || (!frame?.hitTest &&
-        (n.materials?.length || (alphaButton && (ui.hover === n || n.highlight || ui.pressed(n))))))) {
-        coverage.composite(ui, ctx, n, layer, frame, draw);
-        ctx.restore();
-        return;
+    if (frame?.masked !== n) {
+        const overlay = alphaButton && !frame?.hitTest && p.appearance === 'auto' &&
+            (ui.pressed(n) ? p.pressedColor : (ui.hover === n || n.highlight) && p.hoverColor);
+        const composite = p.maskMode !== 'none' || (!frame?.hitTest && n.materials?.length);
+        if (composite || overlay) {
+            if (composite) coverage.composite(ui, ctx, n, layer, frame, draw);
+            else coverage.overlay(ui, ctx, n, sx, sy, layer, frame, draw, overlay);
+            ctx.restore();
+            return;
+        }
     }
     if (p.fillMode !== 'none') coverage.clipFill(ctx, n);
     const auto = p.appearance === 'auto';
@@ -217,7 +234,9 @@ const draw = (ui, ctx, n, sx, sy, layer, frame) => {
             if (n.member && (n.brightness || n.hue) && 'filter' in ctx) {
                 ctx.filter = `brightness(${clamp(100 + n.brightness, 0, 200)}%) hue-rotate(${n.hue * 1.8}deg)`;
             }
-            image(ctx, highlight ? tint(src, highlight) : src, w, h, p.slice, p.imageFit, p);
+            const skin = to => image(to, src, w, h, p.slice, p.imageFit, p);
+            if (highlight) tinted(ctx, w, h, highlight, skin);
+            else skin(ctx);
             ctx.restore();
         }
         if (n.parts) drawParts(ctx, n, skins, auto && !(src && p.kind === 'toggle'));

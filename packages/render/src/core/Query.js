@@ -10,7 +10,7 @@ import {hullOf} from './silhouette';
 const SOLID = 1; // alpha 达到多少算实心
 
 /** 一张图片的像素，第一次被问到时才读出来。 */
-const readPixels = (source, whole) => {
+export const readPixels = (source, whole) => {
     const canvas = new OffscreenCanvas(source.width, source.height);
     const context = canvas.getContext('2d', {willReadFrequently: true});
     context.drawImage(source, 0, 0);
@@ -49,7 +49,7 @@ const outlineOf = ({data, width, height, left, top, right, bottom}) => {
 };
 
 /** 世界坐标 → 纹素的仿射，加上取样要用的一切。每次查询前填好，内层循环只剩加法和乘法。 */
-class Probe {
+export class Probe {
     fill (sprites, at, info, imageAt, pixels, warped) {
         const c = Math.cos(sprites[at + ROTATION]);
         const n = Math.sin(sprites[at + ROTATION]);
@@ -134,22 +134,35 @@ class Probe {
 
 /** 不是图片的东西（地图层）：把点换到角色自己的坐标里，问它自己。 */
 class ShapeProbe {
-    fill (query, shape, id, picking) {
-        this.query = query;
+    fill (world, shape, id, picking) {
         this.shape = shape;
-        this.id = id;
         this.picking = picking;
+        const {data} = world.sprites;
+        const at = id * SPRITE_WIDTH;
+        this.opacity = Math.min(1, data[at + OPACITY]);
+        // 和 Query.toLocal 一样的换算，每次查询前算好
+        const c = shape.free ? 1 : Math.cos(data[at + ROTATION]);
+        const n = shape.free ? 0 : Math.sin(data[at + ROTATION]);
+        const [sx, sy] = shape.free ? [1, 1] : [data[at + SCALE_X], data[at + SCALE_Y]];
+        this.ux = c / sx;
+        this.uy = n / sx;
+        this.vx = -n / sy;
+        this.vy = c / sy;
+        const x = shape.free ? 0 : data[at + X];
+        const y = shape.free ? 0 : data[at + Y] + data[at + ELEVATION];
+        this.u0 = (shape.free ? 0 : data[at + PIVOT_X]) - x * this.ux - y * this.uy;
+        this.v0 = (shape.free ? 0 : data[at + PIVOT_Y]) - x * this.vx - y * this.vy;
         return this;
     }
 
     solid (x, y) {
-        const [u, v] = this.shape.free ? [x, y] : this.query.toLocal(this.id, x, y);
+        const u = x * this.ux + y * this.uy + this.u0;
+        const v = x * this.vx + y * this.vy + this.v0;
         return this.picking ? this.shape.visibleAt(u, v) : this.shape.solidAt(u, v);
     }
 
     sample (x, y, out) {
-        const [u, v] = this.shape.free ? [x, y] : this.query.toLocal(this.id, x, y);
-        return this.shape.colorAt(u, v, out) * Math.min(1, this.query.world.get(this.id, OPACITY));
+        return this.shape.colorAt(x * this.ux + y * this.uy + this.u0, x * this.vx + y * this.vy + this.v0, out) * this.opacity;
     }
 }
 
@@ -285,6 +298,32 @@ export class Query {
         return 0;
     }
 
+    /**
+     * 几块区域压在谁的实心部分上，没有是 0。隐藏的角色不算。
+     * @param {number} id 区域是谁的，不和它自己比。
+     * @param {Array<{left: number, bottom: number, right: number, top: number, span: function(number, Array<number>): boolean}>} regions
+     *     世界坐标，每块都是凸的。span(y, out) 把这一行从哪到哪写进 out，这一行没有就返回 false。
+     * @param {function(number): boolean} accept 哪些角色算数。
+     */
+    covering (id, regions, accept) {
+        const box = this.selfBox;
+        box[0] = box[1] = Infinity;
+        box[2] = box[3] = -Infinity;
+        for (const {left, bottom, right, top} of regions) {
+            box[0] = Math.min(box[0], left);
+            box[1] = Math.min(box[1], bottom);
+            box[2] = Math.max(box[2], right);
+            box[3] = Math.max(box[3], top);
+        }
+        if (!(box[0] <= box[2] && box[1] <= box[3])) return 0;
+        for (const other of this._near(box)) {
+            if (other === id || !accept(other) || !this.world.isVisible(other) || !this.bounds(other, this.otherBox)) continue;
+            const probe = this._probe(0, other);
+            if (regions.some(region => this._covers(region, this.otherBox, probe))) return other;
+        }
+        return 0;
+    }
+
     /** 不透明部分最下面在哪（世界的 y，不算离地高度）：立着的东西就站在这儿。没有图是它自己的 y。 */
     foot (id) {
         const box = this.otherBox;
@@ -314,6 +353,15 @@ export class Query {
             if (this._probe(0, id, true).solid(x, y)) best = id;
         }
         return best;
+    }
+
+    /** (x, y) 上有没有看得见的东西，不管是谁。 */
+    occupied (x, y, accept) {
+        const box = this.selfBox;
+        box[0] = box[2] = x;
+        box[1] = box[3] = y;
+        return this._near(box).some(id => this.world.isVisible(id) && this.world.get(id, OPACITY) > 0 && accept(id) &&
+            this._probe(0, id, true).solid(x, y));
     }
 
     /**
@@ -474,6 +522,20 @@ export class Query {
         return false;
     }
 
+    /** 每行、每列最多隔一个单位取一点，两头一定取到，再细的线也不会漏。 */
+    _covers (region, box, probe) {
+        const row = this.row || (this.row = [0, 0]);
+        const top = Math.min(region.top, box[3]);
+        for (let y = Math.max(region.bottom, box[1]); y <= top; y = y < top ? Math.min(top, y + 1) : Infinity) {
+            if (!region.span(y, row)) continue;
+            const right = Math.min(row[1], box[2]);
+            for (let x = Math.max(row[0], box[0]); x <= right; x = x < right ? Math.min(right, x + 1) : Infinity) {
+                if (probe.solid(x, y)) return true;
+            }
+        }
+        return false;
+    }
+
     _near (box) {
         if (this.imagesVersion !== this.images.version) {
             this.imagesVersion = this.images.version;
@@ -498,14 +560,14 @@ export class Query {
 
     _pixelsOf (image) {
         const surface = this.images.surfaces.get(image);
-        const source = surface && surface.read ? surface.read() : this.images.sources[image];
+        const source = this.images.sources[image];
         // 只有显卡上才有内容的图（场景画面）：当成一整块实心的，颜色不知道
         if (!source) {
             if (!surface) return null;
             const {width, height} = surface;
             return {source: null, data: null, width, height, left: 0, top: 0, right: width, bottom: height, empty: false};
         }
-        const revision = surface && surface.read ? surface.readVersion : this.images.revisions[image];
+        const revision = this.images.revisions[image];
         const known = this.pixels[image];
         if (known && known.source === source && known.revision === revision) return known;
         const fresh = readPixels(source, Boolean(surface));
@@ -528,7 +590,7 @@ export class Query {
 
     _probe (index, id, picking = false) {
         const shape = this.world.shapes.get(id);
-        if (shape) return new ShapeProbe().fill(this, shape, id, picking);
+        if (shape) return new ShapeProbe().fill(this.world, shape, id, picking);
         const probe = this.probes[index] || (this.probes[index] = new Probe());
         const image = this.world.imageOf(id);
         return probe.fill(this.world.sprites.data, id * SPRITE_WIDTH, this.images.table.data, image * IMAGE_WIDTH,

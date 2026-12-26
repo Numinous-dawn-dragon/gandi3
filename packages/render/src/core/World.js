@@ -43,11 +43,6 @@ export const LINK_WIDTH = 4;
 export const VISIBLE = 1;
 /** 有任何颜色或形变特效。没有的角色在片元里一步跳过整段特效。 */
 export const EFFECTS = 2;
-/**
- * 这一行是一笔线条，不是图片：X、Y 是起点，ROTATION、ELEVATION 是终点，SCALE_X 是半径，
- * FISHEYE 起的四个数是预乘好的颜色。画笔就是一个装着线条和图章的世界。
- */
-export const STROKE = 4;
 /** 固定在屏幕上：不跟镜头走，血条、按钮用。 */
 export const PINNED = 8;
 /** 网格的顶点已经是世界坐标，不再按角色的位置、方向、大小摆：软体、绳子。 */
@@ -169,24 +164,6 @@ export class World {
         else this.solo.delete(id);
     }
 
-    /** 画一笔。颜色是 0 到 1、没预乘的 [r, g, b, a]。 */
-    stroke (layer, x0, y0, x1, y1, diameter, [r, g, b, a]) {
-        const id = this.create(layer);
-        const {data} = this.sprites;
-        const at = id * SPRITE_WIDTH;
-        data[at + X] = x0;
-        data[at + Y] = y0;
-        data[at + ROTATION] = x1;
-        data[at + ELEVATION] = y1;
-        data[at + SCALE_X] = diameter / 2;
-        data[at + FISHEYE] = r * a;
-        data[at + WHIRL] = g * a;
-        data[at + PIXELATE] = b * a;
-        data[at + MOSAIC] = a;
-        this.link(id, FLAGS, VISIBLE | STROKE);
-        return id;
-    }
-
     /** 照 other 世界里的 source 新建一个一模一样的。 */
     copy (layer, other, source) {
         const id = this.create(layer);
@@ -213,11 +190,6 @@ export class World {
             for (let i = head; i < tail; i++) if (list[i]) ids.push(list[i]);
         }
         return ids;
-    }
-
-    /** 清空，所有编号作废。 */
-    clear () {
-        for (let id = 1; id < this.home.length; id++) if (this.home[id]) this.destroy(id);
     }
 
     /** 给角色换一组网格，null 是不要了。 */

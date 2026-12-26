@@ -182,7 +182,7 @@ const ProjectSettings: React.FC<{onClose?: () => void}> = ({onClose}) => {
 
             <div className="settings-group">{t('渲染与限制')}</div>
 
-            <Row label={t('高清画笔')} hint={t('按屏幕分辨率绘制画笔')}>
+            <Row label={t('高清画布')} hint={t('「高级画笔」等扩展的画布按屏幕分辨率绘制')}>
                 <Toggle on={now.hq} onChange={v => setProjectSetting('hq', v)} />
             </Row>
             <Row label={t('角色围栏')} hint={t('限制角色不超出舞台')}>

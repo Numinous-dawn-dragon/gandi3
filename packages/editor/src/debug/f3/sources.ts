@@ -374,8 +374,8 @@ const SOURCES: SourceDef[] = [
             const canvas = rt.renderer?.canvas;
             return canvas ? {text: `${canvas.width}×${canvas.height}`} : null;
         }},
-    {id: 'quality', name: tm('画质'), group: 'system',
-        read: ({rt}) => (rt.renderer ? {text: rt.renderer.useHighQualityRender ? t('高') : t('标准')} : null)},
+    {id: 'quality', name: tm('扩展画布'), group: 'system',
+        read: ({rt}) => (rt.renderer ? {text: rt.renderer.useHighQualityRender ? t('高清') : t('标准')} : null)},
 
     /* 运行 */
     {id: 'scene', name: tm('场景'), group: 'run', read: () => (sceneName() ? {text: sceneName()} : null)},
