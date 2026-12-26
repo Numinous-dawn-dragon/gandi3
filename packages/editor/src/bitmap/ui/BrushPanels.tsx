@@ -166,7 +166,7 @@ interface Param {
 type Plain = 'hardness' | 'roundness' | 'spacing' | 'flow' | 'scatter' | 'sizeJitter' | 'flowJitter';
 const percentOf = (key: Plain, name: string, max = 100, min = 0): Param =>
     ({name, min, max, suffix: '%', read: brush => brush[key] * 100, write: n => ({[key]: n / 100})});
-/** 能单独固定到顶栏的参数。 */
+/** 能单独固定到画笔设置里的参数。 */
 const PARAMS = {
     hardness: percentOf('hardness', tm('硬度')),
     roundness: percentOf('roundness', tm('圆度'), 100, 5),
@@ -187,7 +187,7 @@ const PARAMS = {
 type ParamId = keyof typeof PARAMS;
 const valueOf = (param: Param, brush: Brush): number => Math.round(param.read(brush) / (param.step ?? 1)) * (param.step ?? 1);
 
-/** 顶栏上固定的那几项。 */
+/** 固定的那几项。 */
 export const PinnedParams: React.FC<{session: BitmapSession; brush: Brush}> = ({session, brush}) => {
     const {params} = usePrefs();
     return <>{params.filter((id): id is ParamId => id in PARAMS && (id !== 'hardness' || brush.tip === 'round')).map(id => {
@@ -214,7 +214,7 @@ export const BrushStudio: React.FC<{session: BitmapSession; onClose: () => void}
         const on = params.includes(id);
         return <SliderField label={t(param.name)} value={valueOf(param, brush)} min={param.min} max={param.max} step={param.step}
             suffix={param.suffix} onChange={n => change(param.write(n))}>
-            <Btn title={on ? t('从顶栏移除') : t('固定到顶栏')} on={on} onClick={() =>
+            <Btn title={on ? t('从画笔设置移除') : t('固定到画笔设置')} on={on} onClick={() =>
                 keep({params: on ? params.filter(p => p !== id) : [...params, id]})}>{on ? <LuPinOff /> : <LuPin />}</Btn>
         </SliderField>;
     };

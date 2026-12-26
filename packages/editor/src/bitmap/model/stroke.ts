@@ -109,9 +109,17 @@ export const stampDabs = (ink: Ink, brush: Brush, dabs: readonly Dab[]): void =>
         const squash = 1 / Math.max(0.05, brush.roundness);
         const chain = brush.tip === 'round' ? null : chainOf(brush.tip);
         const tip = chain && chain[Math.min(chain.length - 1, Math.max(0, Math.floor(Math.log2(chain[0].size / size))))];
-        // 软边从实心半径衰减到边缘；全硬时留一像素做抗锯齿。
+        const thin = Math.min(1, dab.size);
+        // 软边从实心半径衰减到边缘。全硬的没有软边，浓度就是盖住这一格多少。
+        const hard = radius * (1 - brush.hardness) <= 0.5;
         const core = Math.min(radius - 0.5, radius * brush.hardness);
         const fade = Math.max(1, radius + 0.5 - core);
+        // 大部分格子不在边上：里面的全实，外面的没有，都不用算离边多远。
+        // 软边够宽的本来就是渐变，叠多少遍都不会有锯齿，不封顶。
+        const soft = fade >= 3;
+        const full = Math.max(0, radius - squash);
+        const inner = Math.max(0, Math.min(core, full)) ** 2;
+        const outer = (radius + (squash / 2)) ** 2;
 
         surface.eachTile(box, (key, x0, y0, x1, y1) => {
             const tile = ink.tile(key);
@@ -128,11 +136,33 @@ export const stampDabs = (ink: Ink, brush: Brush, dabs: readonly Dab[]): void =>
                     const u = (dx * cos) + (dy * sin);
                     const v = ((dy * cos) - (dx * sin)) * squash;
                     let a: number;
+                    // 这一格最多能有多浓。印章一个叠一个，不封顶的话边上那圈半透明会叠成实的，抗锯齿就没了。
+                    let most = 1;
                     if (tip) {
                         a = sampleTip(tip, ((u / size) + 0.5) * tip.size, ((v / size) + 0.5) * tip.size);
-                    } else {
+                    } else if (soft) {
                         const t = (Math.sqrt((u * u) + (v * v)) - core) / fade;
                         a = t <= 0 ? 1 : t >= 1 ? 0 : 1 - (t * t * (3 - (2 * t)));
+                    } else {
+                        const far = (u * u) + (v * v);
+                        if (far >= outer) {
+                            continue;
+                        }
+                        if (far <= inner) {
+                            a = 1;
+                            most = thin;
+                        } else {
+                            const d = Math.sqrt(far);
+                            most = thin;
+                            if (d > full) {
+                                // 压扁的笔尖：换算回真正离边多少像素。
+                                const steep = squash === 1 ? 1 : Math.max(1, Math.sqrt((u * u) + (v * v * squash * squash)) / d);
+                                const cover = 0.5 - ((d - radius) / steep);
+                                most = cover <= 0 ? 0 : cover < 1 ? cover * thin : thin;
+                            }
+                            const t = (d - core) / fade;
+                            a = hard ? most : t <= 0 ? 1 : t >= 1 ? 0 : 1 - (t * t * (3 - (2 * t)));
+                        }
                     }
                     if (a <= 0) {
                         continue;
@@ -144,9 +174,13 @@ export const stampDabs = (ink: Ink, brush: Brush, dabs: readonly Dab[]): void =>
                         a *= 1 - (grain.depth * (1 - (grain.image.data[(gy * n) + gx] / 255)));
                     }
                     a *= flow;
-                    tile[i] += a * (1 - tile[i]);
-                    if (tint && dab.colour) {
-                        const k = a / tile[i];
+                    const was = tile[i];
+                    tile[i] += a * (1 - was);
+                    if (tile[i] > most) {
+                        tile[i] = was > most ? was : most;
+                    }
+                    if (tint && dab.colour && tile[i] > 0) {
+                        const k = Math.min(1, a / tile[i]);
                         for (let c = 0; c < 3; c++) {
                             tint[(i * 3) + c] += (dab.colour[c] - tint[(i * 3) + c]) * k;
                         }

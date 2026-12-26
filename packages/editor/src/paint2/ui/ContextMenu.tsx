@@ -1,4 +1,4 @@
-import React, {useEffect} from 'react';
+import React, {useEffect, useRef} from 'react';
 import SharedMenu, {type ContextMenuItem} from '@/ui/ContextMenu';
 import {findNode} from '../model/doc';
 import {canClip, canReleaseCompound, hasClip, hasText} from '../model/commands';
@@ -74,6 +74,11 @@ const ContextMenu: React.FC<{
         };
     }, [at, onClose]);
 
+    // 点菜单项会把焦点带走，菜单一收就掉到页面上，接着按 Ctrl+V 没人接。记下打开前焦点在哪，用完还回去。
+    const opened = useRef<{at: typeof at; focus: Element | null}>({at: null, focus: null});
+    if (opened.current.at !== at) {
+        opened.current = {at, focus: at ? document.activeElement : null};
+    }
     if (!at) {
         return null;
     }
@@ -92,8 +97,14 @@ const ContextMenu: React.FC<{
     const compound = canReleaseCompound(editor.doc, editor.selection);
     const joinable = canJoinPaths(editor.doc, editor.selection);
 
-    // 选了一项之后收菜单是共用卡片的事（先收、再做），这里只把动作包成不带参数的函数。
-    const run = (fn: () => void) => (): void => fn();
+    // 选了一项之后收菜单是共用卡片的事（先收、再做），这里包成不带参数的函数，顺带还焦点。
+    const run = (fn: () => void) => (): void => {
+        const {focus} = opened.current;
+        if (focus instanceof HTMLElement && focus !== document.body && focus.isConnected) {
+            focus.focus({preventScroll: true});
+        }
+        fn();
+    };
 
     const items: Item[] = [
         ...(extra ?? []),

@@ -231,33 +231,12 @@ const LayerPanel: React.FC<{session: BitmapSession}> = ({session}) => {
     };
 
     return (
-        <section className="be-sec is-open be-layers">
-            <div className="be-head"><b>{t('图层')}</b><span className="be-gap" />
-                <button type="button" className="be-new" title={`${t('新建图层')}  Ctrl + Shift + N`} onClick={() => session.addLayer()}><LuPlus />{t('新建图层')}</button>
-                <Pop title={t('新建调整图层')} className="p2-tool" width={180} label={<LuContrast />}>{close => <>
-                    {ADJUST_NAMES().map(a => <button key={a.type} type="button" className="be-wide" onClick={() => {
-                        session.addAdjust(defaultWork(a.type, '#000000') as Parameters<typeof session.addAdjust>[0], a.name);
-                        close();
-                    }}>{a.name}</button>)}
-                </>}</Pop>
-                <Btn title={t('编组')} onClick={() => active && session.group(active.id)}><LuFolderPlus /></Btn>
-                <Btn title={`${t('删除图层')}  Delete`} onClick={() => active && session.remove(active.id)}><LuTrash2 /></Btn></div>
+        <div className="be-layers">
             {active ? <div className="be-lopt">
                 {active.kind === 'adjust' ? null : <Select value={active.blend} onChange={blend => session.patchAll(active.id, {blend})}
                     options={BLENDS.flat().map(b => ({value: b.id, label: t(b.name)}))} />}
                 <Scrub label={t('不透明度')} value={Math.round(active.opacity * 100)} min={0} max={100} suffix="%"
                     onChange={n => session.patchAll(active.id, {opacity: n / 100}, true)} />
-                <div className="be-lbtns">
-                    <Btn title={t('剪贴到下一层')} on={active.clip} onClick={() => session.patch(active.id, {clip: !active.clip})}><LuCornerLeftDown /></Btn>
-                    {isPaint(active) ? <Btn title={t('锁定透明：只能画在已有像素上')} on={active.keepAlpha}
-                        onClick={() => session.patch(active.id, {keepAlpha: !active.keepAlpha})}><LuSquareStack /></Btn> : null}
-                    <Btn title={active.mask ? t('编辑蒙版') : t('添加蒙版')} on={Boolean(active.mask) && onMask}
-                        onClick={() => (active.mask ? session.activate(active.id, !onMask) : session.addMask(active.id))}><LuCircleDashed /></Btn>
-                    {active.kind === 'adjust' ? null : <Pop title={t('图层效果')} width={270} label={<LuSparkles />}
-                        className={`p2-tool${active.effects?.length ? ' is-on' : ''}`}>{() => <Effects session={session} layer={active} />}</Pop>}
-                    <Btn title={active.locked ? t('解锁图层') : t('锁定图层')} on={active.locked}
-                        onClick={() => session.patchAll(active.id, {locked: !active.locked})}><LuLock /></Btn>
-                </div>
             </div> : null}
             {active?.kind === 'adjust' ? <div className="be-adjust"><AdjustEditor session={session} adjust={active.adjust}
                 onChange={adjust => session.slide(patchLayer(session.state.doc, active.id, {adjust}))} /></div> : null}
@@ -274,12 +253,36 @@ const LayerPanel: React.FC<{session: BitmapSession}> = ({session}) => {
                     }}
                 ]});
             }}>{doc.layers.map(layer => row(layer, 0))}</div>
+            <div className="be-lfoot">
+                {active ? <div className="be-lbtns">
+                    <Btn title={t('剪贴到下一层')} on={active.clip} onClick={() => session.patch(active.id, {clip: !active.clip})}><LuCornerLeftDown /></Btn>
+                    {isPaint(active) ? <Btn title={t('锁定透明：只能画在已有像素上')} on={active.keepAlpha}
+                        onClick={() => session.patch(active.id, {keepAlpha: !active.keepAlpha})}><LuSquareStack /></Btn> : null}
+                    <Btn title={active.mask ? t('编辑蒙版') : t('添加蒙版')} on={Boolean(active.mask) && onMask}
+                        onClick={() => (active.mask ? session.activate(active.id, !onMask) : session.addMask(active.id))}><LuCircleDashed /></Btn>
+                    {active.kind === 'adjust' ? null : <Pop title={t('图层效果')} width={270} label={<LuSparkles />}
+                        className={`p2-tool${active.effects?.length ? ' is-on' : ''}`}>{() => <Effects session={session} layer={active} />}</Pop>}
+                    <Btn title={active.locked ? t('解锁图层') : t('锁定图层')} on={active.locked}
+                        onClick={() => session.patchAll(active.id, {locked: !active.locked})}><LuLock /></Btn>
+                </div> : null}
+                <div className="be-lbtns">
+                    <button type="button" className="be-new" title={`${t('新建图层')}  Ctrl + Shift + N`} onClick={() => session.addLayer()}><LuPlus />{t('新建图层')}</button>
+                    <Pop title={t('新建调整图层')} className="p2-tool" width={180} label={<LuContrast />}>{close => <>
+                        {ADJUST_NAMES().map(a => <button key={a.type} type="button" className="be-wide" onClick={() => {
+                            session.addAdjust(defaultWork(a.type, '#000000') as Parameters<typeof session.addAdjust>[0], a.name);
+                            close();
+                        }}>{a.name}</button>)}
+                    </>}</Pop>
+                    <Btn title={t('编组')} onClick={() => active && session.group(active.id)}><LuFolderPlus /></Btn>
+                    <Btn title={`${t('删除图层')}  Delete`} onClick={() => active && session.remove(active.id)}><LuTrash2 /></Btn>
+                </div>
+            </div>
             {menu ? <ContextMenu menu={menu} onClose={() => setMenu(null)} /> : null}
             {naming ? <NameDialog title={t('图层名字')} initial={naming.name} onCancel={() => setNaming(null)} onOk={name => {
                 session.patch(naming.id, {name});
                 setNaming(null);
             }} /> : null}
-        </section>
+        </div>
     );
 };
 

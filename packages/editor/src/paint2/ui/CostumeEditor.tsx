@@ -85,6 +85,7 @@ import {decodeGif, encodeGif, lerpGifFrame, type GifDocument, type GifFrame} fro
 import {remapGifTweenGroups, removeGifGroupMetadata, type GifTweenGroup} from '@/paint/gifTweenGroups';
 import {encodeImageDoc, hasExtraLayers, rasterizeImageDoc} from '@/files/imageFiles';
 import {askChoice} from '@/ui/askChoice';
+import {isCarried} from '@/ui/imageClipboard';
 import {loadImageDoc} from '@/files/imageDoc';
 import {mimeOf} from '@/files/mediaTypes';
 
@@ -2150,8 +2151,7 @@ const CostumeEditor: React.FC<{
              * 带 Ctrl 的那一套。
              *
              * 全按 Figma 的来：这些键在每个设计工具里都是同一套，改一个都会让
-             * 手熟的人错一次。剪贴板是编辑器自己的一份，不走系统剪贴板 ——
-             * 系统剪贴板里只能放文本或图片，放不下「一个带渐变和阴影的节点」。
+             * 手熟的人错一次。
              */
             if (meta) {
                 const key = e.key.toLowerCase();
@@ -2571,8 +2571,9 @@ const CostumeEditor: React.FC<{
     /*
      * 粘贴。
      *
-     * 剪贴板里有图就落一个位图节点，有文字就落一个文字节点，都放在当前视野的
-     * 正中 —— 粘贴的东西必须出现在看得见的地方，落在文档原点上等于没粘。
+     * 最后复制的是谁就贴谁：编辑器里复制的图形，还是后来在别处复制的图片、文字。
+     * 图落一个位图节点，文字落一个文字节点，都放在当前视野的正中 —— 粘贴的东西
+     * 必须出现在看得见的地方，落在文档原点上等于没粘。
      *
      * 挂在 window 上而不是画布上：canvas 不能聚焦，拿不到 paste 事件；所以自
      * 己判断这个面板是不是当前该管事的那个。
@@ -2630,8 +2631,7 @@ const CostumeEditor: React.FC<{
                 (rect.width || 800) / 2, (rect.height || 600) / 2
             ));
 
-            if (file) {
-                e.preventDefault();
+            const placeImage = (file: File): void => {
                 // 矢量模式下贴进来的是一张 GIF：照导入处理（动图落成会动的组件）
                 if (file.type === 'image/gif') {
                     importRef.current(file);
@@ -2650,16 +2650,26 @@ const CostumeEditor: React.FC<{
                     image.src = dataURI;
                 };
                 reader.readAsDataURL(file);
-                return;
-            }
+            };
 
-            // 剪贴板里没有图片：保持原有内部节点 / 像素选区粘贴行为不变。
-            if (editor.pasteCopied()) {
+            const carried = editor.carried();
+            if (file) {
                 e.preventDefault();
+                void (carried ? isCarried(carried, file) : Promise.resolve(false)).then(mine => {
+                    if (!mine || !editor.pasteCopied()) {
+                        placeImage(file);
+                    }
+                });
                 return;
             }
 
             const text = e.clipboardData?.getData('text/plain');
+            // 写进去的图没了，换成了文字：是后来复制的文字。
+            const newer = Boolean(text?.trim() && carried?.written);
+            if (!newer && editor.pasteCopied()) {
+                e.preventDefault();
+                return;
+            }
             if (text && text.trim()) {
                 e.preventDefault();
                 editor.addText(text, middle);

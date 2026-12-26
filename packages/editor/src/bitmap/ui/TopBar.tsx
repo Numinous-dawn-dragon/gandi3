@@ -21,6 +21,7 @@ import {CurveModal} from './gestures';
 import {RESOLUTION} from '../io/costume';
 import {BrushArt, Btn, Pop, imagePiece, pickFile, usePrefs, useSession} from './use';
 import {PinnedParams} from './BrushPanels';
+import {DeskApi, DeskIcons, DeskLayout} from './Desk';
 import {t} from '@/i18n';
 import {NumberField, Segmented, Select, SliderField} from '@/paint2/ui/bits';
 import {Switch} from '@/paint2/ui/kit';
@@ -116,7 +117,7 @@ const Options: React.FC<{session: BitmapSession; panel: string | null; setPanel:
         const {width, height, angle} = modal.size;
         const {x, y} = modal.centre;
         return <>
-            <span className="be-name">{modal.selection ? t('变换选区') : t('变换')}</span>
+            <span className={`be-name${modal.selection ? ' is-special' : ''}`}>{modal.selection ? t('变换选区') : t('变换')}</span>
             {([['X', x, (n: number) => modal.nudge(n - x, 0)], ['Y', y, (n: number) => modal.nudge(0, n - y)],
                 ['W', width, (n: number) => modal.resize(Math.max(1, n), ratio ? height * Math.max(1, n) / Math.max(1e-6, width) : height)],
                 ['H', height, (n: number) => modal.resize(ratio ? width * Math.max(1, n) / Math.max(1e-6, height) : width, Math.max(1, n))]
@@ -416,6 +417,23 @@ const Options: React.FC<{session: BitmapSession; panel: string | null; setPanel:
     }
 };
 
+/** 工具设置那一块面板：大小和不透明度，下面是这个工具自己的参数。 */
+export const ToolPane: React.FC<{session: BitmapSession; panel: string | null; setPanel: (panel: string | null) => void}> = ({session, panel, setPanel}) => {
+    const {tool, hands, doc, modal} = useSession(session);
+    const slot = inkToolOf(tool);
+    const hand = hands[slot ?? 'brush'];
+    return (
+        <div className="be-options is-pane">
+            {slot && !modal && tool !== 'remove' ? <>
+                <Scrub label={t('大小')} title={`${t('笔刷大小')}  [`} value={hand.size} min={1} max={doc.pixel ? 32 : 500} log onChange={size => session.setHand({size})} />
+                <Scrub label={tool === 'smudge' ? t('强度') : t('不透明度')} value={Math.round(hand.opacity * 100)} min={0} max={100} suffix="%"
+                    onChange={n => session.setHand({opacity: n / 100})} />
+            </> : null}
+            <Options session={session} panel={panel} setPanel={setPanel} />
+        </div>
+    );
+};
+
 /** 舞台有多大，换成画布上的像素。 */
 const stageSize = ({width, height}: {width: number; height: number}, cell: number): [number, number] =>
     [Math.ceil(width * RESOLUTION / cell), Math.ceil(height * RESOLUTION / cell)];
@@ -590,7 +608,7 @@ const Zoom: React.FC<{session: BitmapSession}> = ({session}) => {
 };
 
 const TopBar: React.FC<{
-    session: BitmapSession; panel: string | null; setPanel: (panel: string | null) => void; side: boolean; setSide: (on: boolean) => void;
+    session: BitmapSession; panel: string | null; setPanel: (panel: string | null) => void; side: boolean; setSide: (on: boolean) => void; desk: DeskApi;
     size: React.MutableRefObject<{width: number; height: number}>; undo: () => void; redo: () => void; onVector?: () => void;
     /** 改的是矢量造型里的一张图片：左上角给一条回去的路。 */
     onBack?: () => void;
@@ -598,17 +616,18 @@ const TopBar: React.FC<{
     stage: {width: number; height: number} | null;
     /** 导出时的文件名。 */
     name: string;
-}> = ({session, panel, setPanel, side, setSide, size, undo, redo, onVector, onBack, sharpens, stage, name}) => {
+}> = ({session, panel, setPanel, side, setSide, desk, size, undo, redo, onVector, onBack, sharpens, stage, name}) => {
     const {doc, view, grid, tiled, cells} = useSession(session);
     const {rulers, snap, stageFrame, backdrop, wheel} = usePrefs();
     const lines = doc.lines ? doc.lines.x.length + doc.lines.y.length : 0;
     return (
         <div className="be-top" role="toolbar" aria-label={t('工具选项')}>
             {onBack ? <><button type="button" className="be-text" onClick={onBack}><LuChevronLeft size={15} />{t('返回造型')}</button><i className="be-sep" /></> : null}
-            <div className="be-options"><Options session={session} panel={panel} setPanel={setPanel} /></div>
+            {desk.shown.top ? <div className="be-options"><Options session={session} panel={panel} setPanel={setPanel} /></div> : <span className="be-gap" />}
             <Btn title={`${t('撤销')}  Ctrl + Z`} onClick={undo}><LuUndo2 /></Btn>
             <Btn title={`${t('重做')}  Ctrl + Shift + Z`} onClick={redo}><LuRedo2 /></Btn>
             <i className="be-sep" />
+            <DeskIcons api={desk} />
             <Pop title={t('视图选项')} width={260} className="p2-tool"
                 label={doc.pixel ? <LuGrid3X3 /> : <LuRuler />}>{() => <>
                 <label className="be-line"><span>{t('标尺和参考线')}</span><Switch on={rulers} title={t('标尺和参考线')} onChange={on => setPrefs({rulers: on})} /></label>
@@ -626,7 +645,8 @@ const TopBar: React.FC<{
                     <Segmented value={wheel} onChange={to => setPrefs({wheel: to})} options={[{value: 'pan', label: t('移动画布')}, {value: 'zoom', label: t('缩放')}]} /></div>
             </>}</Pop>
             <Btn title={`${t('镜像查看')}  ${readable(comboFor('paint.be.mirror'))}`} on={view.flip} onClick={() => session.mirrorView(size.current.width)}><LuFlipHorizontal2 /></Btn>
-            <Btn title={`${side ? t('收起右侧面板') : t('打开右侧面板')}  Tab`} on={side} onClick={() => setSide(!side)}><LuPanelRight /></Btn>
+            <DeskLayout api={desk} />
+            <Btn title={`${side ? t('收起所有面板') : t('打开面板')}  Tab`} on={side} onClick={() => setSide(!side)}><LuPanelRight /></Btn>
             <i className="be-sep" />
             <Zoom session={session} />
             <Pop title={t('画布大小、图像大小、翻转')} width={300} label={<><LuFrame size={15} />{session.frame.width} × {session.frame.height}{tiled ? ` · ${t('平铺')}` : ''}</>}>

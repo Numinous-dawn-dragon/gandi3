@@ -8,6 +8,7 @@ import {loadImage, pixelsOf} from '../io/costume';
 import {Prefs, onPrefs, prefs} from '../io/prefs';
 import {BitmapSession, State} from './session';
 import {AnchorPop, PopRect, popRect} from '@/ui/AnchorPop';
+import {useThemeRevision} from '@/theme';
 
 /** 面板共用的几个小件。 */
 
@@ -47,6 +48,8 @@ const rgbOf = (css: string): RGB => (css.match(/\d+/g) ?? ['210', '210', '210'])
 /** 笔刷的样子：和画布上同一套代码画出来的一道 S 形。 */
 export const BrushArt: React.FC<{brush: Brush; width: number; height: number; size?: number}> = ({brush, width, height, size}) => {
     const ref = useRef<HTMLCanvasElement>(null);
+    // 字的颜色画在图里，换主题要重画。
+    const theme = useThemeRevision();
     useEffect(() => {
         const canvas = ref.current as HTMLCanvasElement;
         const k = brush.pixel ? 0.5 : 2;
@@ -79,7 +82,7 @@ export const BrushArt: React.FC<{brush: Brush; width: number; height: number; si
         canvas.getContext('2d')?.putImageData(
             new ImageData(surface.read({x: 0, y: 0, width: w, height: h}) as Uint8ClampedArray<ArrayBuffer>, w, h), 0, 0
         );
-    }, [brush, width, height, size]);
+    }, [brush, width, height, size, theme]);
     return <canvas ref={ref} className="be-art" aria-hidden="true"
         style={{width, height, imageRendering: brush.pixel ? 'pixelated' : undefined}} />;
 };
@@ -87,6 +90,7 @@ export const BrushArt: React.FC<{brush: Brush; width: number; height: number; si
 /** 只盖一个印章：挑笔尖时看形状。 */
 export const TipArt: React.FC<{tip: Brush['tip']}> = ({tip}) => {
     const ref = useRef<HTMLCanvasElement>(null);
+    const theme = useThemeRevision();
     useEffect(() => {
         const canvas = ref.current as HTMLCanvasElement;
         canvas.width = canvas.height = 64;
@@ -99,7 +103,7 @@ export const TipArt: React.FC<{tip: Brush['tip']}> = ({tip}) => {
         canvas.getContext('2d')?.putImageData(
             new ImageData(surface.read({x: 0, y: 0, width: 64, height: 64}) as Uint8ClampedArray<ArrayBuffer>, 64, 64), 0, 0
         );
-    }, [tip]);
+    }, [tip, theme]);
     return <canvas ref={ref} aria-hidden="true" />;
 };
 

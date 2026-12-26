@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-    Doc, Fill, GradientFill, NodeId, PathNode, RasterMedia, RasterNode, SceneNode, Stroke, emptyDoc, findNode, isGradient,
+    Doc, Fill, GradientFill, NodeId, PathNode, RasterMedia, RasterNode, SceneNode, Stroke, docBounds, emptyDoc, findNode, isGradient,
     matrixTo, newId, pathNode, pathTo, removeNodes, solid, updateNode
 } from '../model/doc';
 import {
@@ -9,6 +9,8 @@ import {
     textToPathCmd, ungroup
 } from '../model/commands';
 import {toast} from '@/ui/toast';
+import {Carried, carry} from '@/ui/imageClipboard';
+import {toPNG} from '../io/exportFile';
 import {shouldAsk} from './bits';
 import {strokeBlob} from '../model/blob';
 import {brushWith, eraseWith} from '../model/paintStroke';
@@ -544,6 +546,31 @@ const containsNode = (group: SceneNode, id: NodeId): boolean => {
  */
 const styleClipboard: {current: CopiedStyle | null} = {current: null};
 
+interface CopiedNodes {
+    nodes: SceneNode[];
+    centre: Vec;
+    sheet: string;
+    fresh: boolean;
+    /** 复制时写进系统剪贴板的那张图。 */
+    carried: Carried | null;
+}
+const NOTHING_COPIED: CopiedNodes = {nodes: [], centre: {x: 0, y: 0}, sheet: '', fresh: false, carried: null};
+
+/** 挂在模块上：中途切到位图造型再回来，画板是新的，复制的图形还要在。 */
+const nodeClipboard: {current: CopiedNodes} = {current: NOTHING_COPIED};
+
+/** 复制的图形画成一张图，给系统剪贴板。 */
+const pictureOf = async (doc: Doc, nodes: SceneNode[]): Promise<Blob> => {
+    const shown = {...doc, children: nodes};
+    const box = docBounds(shown);
+    const scale = Math.min(2, 4096 / Math.max(1, box?.width ?? 1, box?.height ?? 1));
+    const png = await toPNG(shown, [], {format: 'png', scale, padding: 2});
+    if (!png) {
+        throw new Error('PNG');
+    }
+    return png;
+};
+
 // 造型列表操作会切帧甚至卸载画板；按造型身份和资源版本保留历史，远端换图不沿用旧栈。
 const costumeDrawingHistory = new Map<string, {
     assetId: string; undo: Step[]; redo: Step[];
@@ -720,9 +747,9 @@ export const useEditor = (initial?: Doc) => {
      * 原位落下，只有贴回同一张（原件还在那儿）才错开。`fresh` 表示原件位置还空着
      * （剪切走了），第一次贴回去也原位。
      */
-    const clipboard = useRef<{nodes: SceneNode[]; centre: Vec; sheet: string; fresh: boolean}>({
-        nodes: [], centre: {x: 0, y: 0}, sheet: '', fresh: false
-    });
+    const ownClipboard = useRef(NOTHING_COPIED);
+    // 场景布局里的图形带着界面的设置，不和造型混着贴。
+    const clipboard = initial ? ownClipboard : nodeClipboard;
     /** 现在开着的是哪张造型（宿主在 reset 时告诉我们），用来判断粘贴是不是贴回原处。 */
     const sheetRef = useRef('');
     /** 复制过样式没有：模块上那份是真的，这里只是让菜单跟着重画。 */
@@ -3652,9 +3679,9 @@ export const useEditor = (initial?: Doc) => {
         /**
          * 复制、剪切、粘贴。
          *
-         * 剪贴板放在编辑器自己身上，不走系统剪贴板：系统剪贴板只认文本和图
-         * 片，而这里要搬的是「一个带多层渐变、阴影和混合模式的节点」——
-         * 序列化成文本再解析回来，中间会掉东西，而且解码出来的图片还是异步的。
+         * 图形自己记一份：系统剪贴板只认文本和图片，而这里要搬的是「一个带多层渐变、
+         * 阴影和混合模式的节点」。同时写一张图进系统剪贴板，粘贴时靠它分辨最后复制的
+         * 是谁（见 ui/imageClipboard）。
          */
         copy: useCallback((cut: boolean) => {
             const {doc: now, selection: sel} = latest.current;
@@ -3678,14 +3705,17 @@ export const useEditor = (initial?: Doc) => {
                 nodes: picked,
                 centre: now.rotationCentre,
                 sheet: sheetRef.current,
-                fresh: cut
+                fresh: cut,
+                carried: carry(pictureOf(now, picked))
             };
             // 造型条的「粘贴到每一张」也要它，连同这张的旋转中心（贴过去按它对齐）。
             setCopiedShapes(picked, now.rotationCentre);
             if (cut) {
                 commit(removeNodes(now, sel), []);
             }
-        }, [commit]),
+        }, [clipboard, commit]),
+        /** 有复制的图形时，是跟着它写进系统剪贴板的那张图。 */
+        carried: useCallback((): Carried | null => clipboard.current.carried, [clipboard]),
         /**
          * 替换颜色：整张造型里用到 A 的地方换成 B（见 model/replaceColour）。
          *
@@ -3730,9 +3760,9 @@ export const useEditor = (initial?: Doc) => {
                 children: [...now.children, ...made]
             }, made.map(n => n.id));
             // 连着粘几次要一次比一次远，不能全叠在同一个位置；从这一张起算，原件就是刚贴的这些。
-            clipboard.current = {nodes: made, centre, sheet: sheetRef.current, fresh: false};
+            clipboard.current = {...copied, nodes: made, centre, sheet: sheetRef.current, fresh: false};
             return true;
-        }, [commit]),
+        }, [clipboard, commit]),
         /**
          * 删掉选中的。
          *

@@ -17,6 +17,7 @@ import {BitmapSession, CutModal, Handle, LiquifyModal, PinModal, TransformModal,
 import type {OnionGhost} from '@/paint2/ui/CostumeEditor';
 import {RESOLUTION} from '../io/costume';
 import {tinted} from '@/paint/onion';
+import {onThemeApplied} from '@/themes/apply';
 import {compositeOver} from '@/themes/colour';
 import {endAsk, registerPickSource} from '@/ui/pickSource';
 import {collabActive, dragsOn, livePeers, onCollabActive, onLivePeers, registerSurface, reportDrag, surfaceMoved} from '@/collab/surfaces';
@@ -1217,6 +1218,7 @@ const View: React.FC<{
         const ro = new ResizeObserver(measure);
         ro.observe(el);
         const stopPaint = session.onPaint(all);
+        const offTheme = onThemeApplied(need);
         const offPick = registerPickSource({host: el, ask: take => {
             session.asking = take;
             need();
@@ -1243,6 +1245,7 @@ const View: React.FC<{
             session.gesture = null;
             ro.disconnect();
             stopPaint();
+            offTheme();
             window.removeEventListener('keydown', onKey, true);
             window.removeEventListener('keyup', onKey, true);
             el.removeEventListener('dblclick', onDouble);

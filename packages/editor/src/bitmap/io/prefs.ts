@@ -1,6 +1,7 @@
 import {Curve, STRAIGHT} from '../model/adjust';
 import {Brush} from '../model/brush';
 import {BUILTIN} from '../model/library';
+import type {Desk} from '../ui/layout';
 
 /** 这个人在这台机器上的习惯：自己的笔刷、最近和收藏、压感曲线、钉在工具栏上的工具。不进作品。 */
 export interface Prefs {
@@ -9,7 +10,7 @@ export interface Prefs {
     favourite: string[];
     pressure: Curve;
     pinned: string[];
-    /** 固定到顶栏的笔刷参数。 */
+    /** 固定到画笔设置里的笔刷参数。 */
     params: string[];
     quickShape: boolean;
     /** 停多久认成形状，毫秒。 */
@@ -30,8 +31,8 @@ export interface Prefs {
     /** 变换时保持宽高比；按住 Shift 临时反过来。 */
     ratio: boolean;
     colourMode: 'hsb' | 'rgb';
-    /** 右栏各块开着还是收着，没动过的不记。 */
-    sections: Record<string, boolean>;
+    /** 面板摆在哪；像素画常用的不一样，分开记。没动过的不记。 */
+    desks: {paint?: Desk; pixel?: Desk};
     /** 存的格式是第几版，见 moved。 */
     v: number;
 }
@@ -41,7 +42,7 @@ const KEY = 'gandi3.bitmap';
 const DEFAULTS: Prefs = {
     custom: [], recent: [], favourite: [], pressure: STRAIGHT, pinned: [], params: [], quickShape: true, quickShapeDelay: 600,
     recentColours: [], expand: false, expandPixel: false, snap: true, rulers: false, stageFrame: false, backdrop: 'light', wheel: 'pan', ratio: false,
-    colourMode: 'hsb', sections: {}, v: 2
+    colourMode: 'hsb', desks: {}, v: 2
 };
 
 /** 第一版默认就会自动扩大画布，存过任何一项偏好的人都带着它；文字、取色、历史记录现在一直在界面上，不用固定。 */

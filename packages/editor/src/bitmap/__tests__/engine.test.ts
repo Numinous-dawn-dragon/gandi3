@@ -23,6 +23,7 @@ import {merging} from './merge.test';
 import {cutting} from './cutout.test';
 import {matting} from './matte.test';
 import {planes} from './plane.test';
+import {desks} from './layout.test';
 
 const cases: [string, () => void][] = [];
 const test = (name: string, run: () => void): void => {
@@ -70,6 +71,24 @@ test('一笔之内反复涂不超过不透明度', () => {
     });
     const alpha = at(surface, 50, 20)[3];
     assert.ok(Math.abs(alpha - 128) <= 1, `alpha ${alpha}`);
+});
+
+test('硬边笔画多密都留着抗锯齿', () => {
+    const [from, to] = [[20, 20], [180, 97]];
+    const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    for (const over of [{spacing: 0.06}, {spacing: 0.02}, {spacing: 0.02, flow: 0.4}]) {
+        const surface = new Surface(200, 120);
+        const b = brush(over);
+        paintInk(surface, red, ink => stampDabs(ink, b, line(b, 9, from[0], from[1], to[0], to[1]).dabs));
+        let worst = 0;
+        for (let x = 60; x < 140; x++) {
+            for (let y = 0; y < 120; y++) {
+                const off = Math.abs(((x + 0.5 - from[0]) * (to[1] - from[1])) - ((y + 0.5 - from[1]) * (to[0] - from[0]))) / long;
+                worst = Math.max(worst, Math.abs((at(surface, x, y)[3] / 255) - Math.min(1, Math.max(0, 5 - off))));
+            }
+        }
+        assert.ok(worst < 0.12, `${JSON.stringify(over)} 差 ${worst.toFixed(2)}`);
+    }
 });
 
 test('边画边合和一次画完结果相同', () => {
@@ -243,7 +262,7 @@ test('距离场和逐点硬算一致', () => {
 });
 
 let failed = 0;
-for (const [name, run] of [...cases, ...tools, ...more, ...extra, ...extent, ...merging, ...cutting, ...matting, ...planes]) {
+for (const [name, run] of [...cases, ...tools, ...more, ...extra, ...extent, ...merging, ...cutting, ...matting, ...planes, ...desks]) {
     try {
         run();
         console.log(`通过  ${name}`);

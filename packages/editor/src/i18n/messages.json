@@ -52,7 +52,7 @@
     "src/blocks/globalProcedures.ts:614"
   ],
   " 等 {others} 处": [
-    "src/paint2/ui/CostumeEditor.tsx:3148",
+    "src/paint2/ui/CostumeEditor.tsx:3158",
     "src/sound2/ui/SoundEditor.tsx:3196"
   ],
   " 这是扩展积木，耗时发生在扩展内部。": [
@@ -130,6 +130,12 @@
   "0 低通（保留低频）· 1 高通（保留高频）· 2 带通（仅保留中频）· 3 陷波（仅衰减中频）。": [
     "src/sound2/audio/effects.ts:105"
   ],
+  "0 是正中，往右为正": [
+    "src/solid/ui/Panels.tsx:175"
+  ],
+  "0 是正中，往里为正": [
+    "src/solid/ui/Panels.tsx:175"
+  ],
   "0 表示作用于整个画面": [
     "src/particles/groups/Move.tsx:88"
   ],
@@ -204,7 +210,7 @@
     "src/sound2/ui/SynthPanel.tsx:708"
   ],
   "3 是三棱柱，6 是六棱柱，越大越圆": [
-    "src/solid/ui/Panels.tsx:121"
+    "src/solid/ui/Panels.tsx:205"
   ],
   "3. 点击「连接 CLI」，在弹出的窗口里确认授权。": [
     "src/agent/AIPane.tsx:120"
@@ -255,7 +261,7 @@
     "src/tilemap/editor/NewMap.tsx:156"
   ],
   "Alt + 拖动": [
-    "src/ui/keymap.ts:767"
+    "src/ui/keymap.ts:771"
   ],
   "Alt 拖动快捷复制": [
     "src/plugins/builtin/code-batch-select.ts:1165"
@@ -340,16 +346,16 @@
     "src/debug/f3/sources.ts:350"
   ],
   "Cmd + 拖动": [
-    "src/ui/keymap.ts:765"
+    "src/ui/keymap.ts:769"
   ],
   "Cmd + 框选": [
-    "src/ui/keymap.ts:766"
+    "src/ui/keymap.ts:770"
   ],
   "Ctrl + 拖动": [
-    "src/ui/keymap.ts:765"
+    "src/ui/keymap.ts:769"
   ],
   "Ctrl + 框选": [
-    "src/ui/keymap.ts:766"
+    "src/ui/keymap.ts:770"
   ],
   "Ctrl 框选与拖动": [
     "src/plugins/builtin/code-batch-select.ts:1140"
@@ -418,7 +424,7 @@
     "src/files/gifFrames.ts:36"
   ],
   "GIF 无法保留矢量和图层；保存 GIF 时将栅格化全部帧。": [
-    "src/paint2/ui/CostumeEditor.tsx:1129"
+    "src/paint2/ui/CostumeEditor.tsx:1130"
   ],
   "GIF 没有可用的帧": [
     "src/files/gifFrames.ts:53",
@@ -1049,10 +1055,10 @@
     "src/collab/comments/Comments.tsx:242"
   ],
   "{name} 正在编辑此文字": [
-    "src/paint2/ui/CostumeEditor.tsx:1683"
+    "src/paint2/ui/CostumeEditor.tsx:1684"
   ],
   "{name} 正在编辑这个图形": [
-    "src/paint2/ui/CostumeEditor.tsx:1700"
+    "src/paint2/ui/CostumeEditor.tsx:1701"
   ],
   "{name} 正在编辑这个积木": [
     "src/blocks/customBlockBroker.ts:191",
@@ -1263,7 +1269,7 @@
     "src/bitmap/io/formats/bake.ts:33"
   ],
   "{n} 个形体": [
-    "src/solid/ui/Panels.tsx:227"
+    "src/solid/ui/Panels.tsx:332"
   ],
   "{n} 个形状、填充或智能对象转成了像素": [
     "src/bitmap/io/formats/psd.ts:632"
@@ -1307,7 +1313,7 @@
     "src/particles/PlayBar.tsx:82"
   ],
   "{n} 个素材因重名已自动改名": [
-    "src/vm/engine.ts:1296"
+    "src/vm/engine.ts:1298"
   ],
   "{n} 个线程": [
     "src/debug/f3/overlay.ts:766"
@@ -1359,7 +1365,7 @@
     "src/datapanel/summary.ts:42"
   ],
   "{n} 个预装扩展安装失败：{names}": [
-    "src/vm/engine.ts:1362"
+    "src/vm/engine.ts:1364"
   ],
   "{n} 人在线": [
     "src/collab/comments/ChatFloat.tsx:229"
@@ -1652,7 +1658,7 @@
     "src/apps/DataPanel.tsx:146"
   ],
   "{sceneName}的": [
-    "src/paint2/ui/CostumeEditor.tsx:1542",
+    "src/paint2/ui/CostumeEditor.tsx:1543",
     "src/sound2/ui/SoundEditor.tsx:1639"
   ],
   "{seconds} 秒": [
@@ -1712,6 +1718,9 @@
   ],
   "{title} 齐奏份数": [
     "src/sound2/ui/SynthPanel.tsx:768"
+  ],
+  "{tool}，双击连续画": [
+    "src/solid/ui/Toolbar.tsx:173"
   ],
   "{type} 的 args{lineNum} 里找不到连成一段的 ": [
     "src/blocks/expandableBlocks.ts:509"
@@ -1953,7 +1962,8 @@
   "、": [
     "src/collab/session.ts:564",
     "src/history/local.ts:343",
-    "src/solid/ui/Panels.tsx:185"
+    "src/solid/io/importer.ts:106",
+    "src/solid/ui/Panels.tsx:269"
   ],
   "。拖动蓝色把手调整范围，片数随之变化。": [
     "src/sound2/ui/InstrumentMaker.tsx:879"
@@ -1962,7 +1972,7 @@
     "src/search/replace/replaceDraw.ts:180"
   ],
   "「{entry}」也被 {who} 使用": [
-    "src/paint2/ui/CostumeEditor.tsx:3144"
+    "src/paint2/ui/CostumeEditor.tsx:3154"
   ],
   "「{entry}」也被 {who}{rest} 使用": [
     "src/sound2/ui/SoundEditor.tsx:3192"
@@ -2045,6 +2055,10 @@
   "「转为轮廓」可固定字形": [
     "src/paint2/ui/FontPicker.tsx:337"
   ],
+  "「高级画笔」等扩展的画布按屏幕分辨率绘制": [
+    "src/ui/ExportDialog.tsx:433",
+    "src/ui/ProjectSettings.tsx:185"
+  ],
   "」中的其他": [
     "src/blocks/CustomBlockDialog.tsx:1083"
   ],
@@ -2088,14 +2102,14 @@
     "src/input/InputPanel.tsx:944"
   ],
   "一张立起来的图": [
-    "src/engine/standSection.ts:26"
+    "src/engine/standSection.ts:27"
   ],
   "一格": [
-    "src/solid/ui/Panels.tsx:112",
-    "src/solid/ui/Toolbar.tsx:67"
+    "src/solid/ui/Panels.tsx:196",
+    "src/solid/ui/Toolbar.tsx:77"
   ],
   "一格一格画": [
-    "src/solid/ui/Toolbar.tsx:57"
+    "src/solid/ui/Toolbar.tsx:67"
   ],
   "一次只能提交一个自制积木的定义修改，原积木未改动；请分开提交": [
     "src/codemode/procedureLease.ts:92"
@@ -2110,11 +2124,11 @@
     "src/sound2/ui/InstrumentMaker.tsx:54"
   ],
   "一点": [
-    "src/bitmap/ui/Editor.tsx:133"
+    "src/bitmap/ui/Editor.tsx:134"
   ],
   "一点一点画出外形，点回起点闭合": [
-    "src/solid/ui/gestures.ts:217",
-    "src/solid/ui/gestures.ts:606"
+    "src/solid/ui/gestures.ts:290",
+    "src/solid/ui/gestures.ts:864"
   ],
   "一笔一个颜色": [
     "src/bitmap/ui/BrushPanels.tsx:328"
@@ -2128,7 +2142,7 @@
     "src/engine/registry.ts:585"
   ],
   "一起修改": [
-    "src/solid/ui/Panels.tsx:212"
+    "src/solid/ui/Panels.tsx:315"
   ],
   "一起改": [
     "src/sound2/ui/Inspector.tsx:555"
@@ -2149,7 +2163,7 @@
     "src/sound2/ui/ChordPanel.tsx:35"
   ],
   "三点": [
-    "src/bitmap/ui/Editor.tsx:134"
+    "src/bitmap/ui/Editor.tsx:135"
   ],
   "三角 · 柔和": [
     "src/sound2/ui/SynthPanel.tsx:702"
@@ -2188,8 +2202,8 @@
     "src/engine/RigEditor.tsx:2775",
     "src/files/VideoFilePreview.tsx:548",
     "src/files/VideoFilePreview.tsx:548",
-    "src/ui/keymap.ts:676",
-    "src/ui/keymap.ts:702"
+    "src/ui/keymap.ts:680",
+    "src/ui/keymap.ts:706"
   ],
   "上一帧  ←": [
     "src/animation/Timeline.tsx:693",
@@ -2216,26 +2230,32 @@
     "src/debug/f3/overlay.ts:1459"
   ],
   "上下": [
-    "src/bitmap/ui/Editor.tsx:106"
+    "src/bitmap/ui/Editor.tsx:107"
+  ],
+  "上下\u0004方向": [
+    "src/solid/ui/gestures.ts:533"
   ],
   "上下左右合成": [
     "src/input/InputPanel.tsx:1064"
   ],
   "上下拖动可调整分区顺序": [
-    "src/paint2/ui/bits.tsx:304"
+    "src/paint2/ui/bits.tsx:312"
   ],
   "上下文 ctx": [
     "src/particles/CodeReference.tsx:56"
   ],
+  "上下移动": [
+    "src/solid/ui/Handles.tsx:28"
+  ],
   "上下移动定高度，点一下确定": [
     "src/solid/ui/cubes.ts:463",
-    "src/solid/ui/gestures.ts:109"
+    "src/solid/ui/gestures.ts:169"
   ],
   "上下翻转": [
-    "src/bitmap/ui/TopBar.tsx:128"
+    "src/bitmap/ui/TopBar.tsx:129"
   ],
   "上下选择": [
-    "src/ui/keymap.ts:771"
+    "src/ui/keymap.ts:775"
   ],
   "上传": [
     "src/panels/sprites/SpritesPanel.tsx:1173",
@@ -2296,11 +2316,11 @@
     "src/gameUI/Designer.tsx:506"
   ],
   "上移 1（Shift ×10）": [
-    "src/ui/keymap.ts:706"
+    "src/ui/keymap.ts:710"
   ],
   "上移一层": [
     "src/particles/LeftCard.tsx:48",
-    "src/solid/ui/Panels.tsx:149"
+    "src/solid/ui/Panels.tsx:233"
   ],
   "上移：优先检查": [
     "src/tilemap/editor/PaintBox.tsx:857"
@@ -2348,8 +2368,8 @@
     "src/engine/RigEditor.tsx:2777",
     "src/files/VideoFilePreview.tsx:552",
     "src/files/VideoFilePreview.tsx:552",
-    "src/ui/keymap.ts:677",
-    "src/ui/keymap.ts:703"
+    "src/ui/keymap.ts:681",
+    "src/ui/keymap.ts:707"
   ],
   "下一帧  →": [
     "src/animation/Timeline.tsx:701",
@@ -2404,7 +2424,7 @@
     "src/tilemap/editor/PaintBox.tsx:859"
   ],
   "下移 1（Shift ×10）": [
-    "src/ui/keymap.ts:707"
+    "src/ui/keymap.ts:711"
   ],
   "下移一层": [
     "src/particles/LeftCard.tsx:49"
@@ -2459,7 +2479,7 @@
     "src/ui/ExportDialog.tsx:650"
   ],
   "不再提示": [
-    "src/paint2/ui/bits.tsx:1166"
+    "src/paint2/ui/bits.tsx:1174"
   ],
   "不再自动保存在本机，用积木「键位配置」自行存取": [
     "src/ui/ProjectSettings.tsx:88"
@@ -2542,7 +2562,7 @@
   ],
   "不抖动": [
     "src/bitmap/ui/ColourPanel.tsx:110",
-    "src/bitmap/ui/TopBar.tsx:503"
+    "src/bitmap/ui/TopBar.tsx:521"
   ],
   "不挡": [
     "src/tilemap/editor/Inspector.tsx:458",
@@ -2635,13 +2655,13 @@
     "src/particles/groups/Kids.tsx:142"
   ],
   "不用图案": [
-    "src/bitmap/ui/TopBar.tsx:64"
+    "src/bitmap/ui/TopBar.tsx:65"
   ],
   "不用展开就能点，左右拖可以排顺序": [
     "src/ui/PluginBar.tsx:1052"
   ],
   "不用彩色笔刷": [
-    "src/bitmap/ui/TopBar.tsx:219"
+    "src/bitmap/ui/TopBar.tsx:220"
   ],
   "不等屏幕刷新，连续执行": [
     "src/ui/ProjectSettings.tsx:155"
@@ -2677,7 +2697,8 @@
     "src/bitmap/ui/Editor.tsx:457",
     "src/bitmap/ui/Editor.tsx:457",
     "src/bitmap/ui/LayerPanel.tsx:96",
-    "src/bitmap/ui/LayerPanel.tsx:248",
+    "src/bitmap/ui/LayerPanel.tsx:238",
+    "src/bitmap/ui/TopBar.tsx:429",
     "src/debug/f3/EditUI.tsx:581",
     "src/engine/pages/fx/EmitterPanel.tsx:153",
     "src/gameUI/MotionTuning.tsx:16",
@@ -2700,7 +2721,7 @@
     "src/particles/groups/Kids.tsx:169"
   ],
   "不重复": [
-    "src/bitmap/ui/TopBar.tsx:316"
+    "src/bitmap/ui/TopBar.tsx:317"
   ],
   "不重复 {n} 项": [
     "src/datapanel/Detail.tsx:435"
@@ -2791,13 +2812,13 @@
     "src/plugins/builtin/code-batch-select.ts:1144"
   ],
   "两点": [
-    "src/bitmap/ui/Editor.tsx:133"
+    "src/bitmap/ui/Editor.tsx:134"
   ],
   "两端细、中间粗，形似叶片": [
     "src/paint2/ui/Inspector.tsx:491"
   ],
   "两者": [
-    "src/bitmap/ui/TopBar.tsx:392"
+    "src/bitmap/ui/TopBar.tsx:393"
   ],
   "个": [
     "src/extensions/ExtensionLibrary.tsx:768",
@@ -2806,7 +2827,7 @@
     "src/particles/groups/Kids.tsx:145"
   ],
   "中": [
-    "src/bitmap/ui/TopBar.tsx:197",
+    "src/bitmap/ui/TopBar.tsx:198",
     "src/paint2/ui/Inspector.tsx:611",
     "src/sound2/ui/SamplerPanel.tsx:873",
     "src/sound2/ui/Transport.tsx:421"
@@ -2825,8 +2846,8 @@
     "src/particles/groups/Move.tsx:82"
   ],
   "中心 {axis}": [
-    "src/bitmap/ui/Editor.tsx:112",
-    "src/bitmap/ui/Editor.tsx:113"
+    "src/bitmap/ui/Editor.tsx:113",
+    "src/bitmap/ui/Editor.tsx:114"
   ],
   "中提琴": [
     "src/sound2/audio/soundfont.ts:147"
@@ -2845,7 +2866,7 @@
   ],
   "中键": [
     "src/debug/session.ts:751",
-    "src/ui/keymap.ts:839"
+    "src/ui/keymap.ts:843"
   ],
   "中键\u0004积木": [
     "src/blocks/loadBlockly.ts:253"
@@ -2987,8 +3008,14 @@
   "也可以写条件：<0、>100、=NaN、空": [
     "src/datapanel/v2/DataPanel2.tsx:258"
   ],
+  "也可以把 .glb、.fbx、.obj、.vox 模型拖到这里": [
+    "src/solid/ui/Stage.tsx:485"
+  ],
   "也可以是": [
     "src/quickadd/QuickAdd.tsx:691"
+  ],
+  "也可以直接拖面板的标题：拖到另一个标题上叠成标签，拖到画布上浮动，拖到顶栏收成图标。": [
+    "src/bitmap/ui/Desk.tsx:451"
   ],
   "也可使用电脑键盘演奏：按住按键持续发声，同时按多个键可同时发声。": [
     "src/sound2/ui/Keyboard.tsx:338"
@@ -3177,7 +3204,7 @@
   ],
   "仅修改此角色": [
     "src/bitmap/io/keeper.ts:229",
-    "src/paint2/ui/CostumeEditor.tsx:3153",
+    "src/paint2/ui/CostumeEditor.tsx:3163",
     "src/sound2/ui/SoundEditor.tsx:3202",
     "src/tilemap/pixels.ts:240"
   ],
@@ -3229,7 +3256,7 @@
     "src/ui/SettingsDialog.tsx:468"
   ],
   "仅拖动此积木，其下方相连的积木留在原处": [
-    "src/ui/keymap.ts:765"
+    "src/ui/keymap.ts:769"
   ],
   "仅按值查找": [
     "src/search/replace/ReplacePanel.tsx:903"
@@ -3365,7 +3392,7 @@
     "src/blocks/ToolboxSettings.tsx:522"
   ],
   "从一个形体开始": [
-    "src/solid/ui/Stage.tsx:449"
+    "src/solid/ui/Stage.tsx:485"
   ],
   "从上一个音滑向下一个音所需的时间。0 表示不滑音。": [
     "src/sound2/ui/SamplerPanel.tsx:921",
@@ -3375,7 +3402,7 @@
     "src/animation/Rules.tsx:172"
   ],
   "从中心拖出一个圆": [
-    "src/solid/ui/Toolbar.tsx:58"
+    "src/solid/ui/Toolbar.tsx:68"
   ],
   "从低到高 · 单位 秒 · 显示 30 行": [
     "src/apps/LeaderboardPanel.tsx:17"
@@ -3426,7 +3453,7 @@
     "src/sound2/ui/SamplerPanel.tsx:904"
   ],
   "从工具栏移除": [
-    "src/bitmap/ui/Editor.tsx:465"
+    "src/bitmap/ui/Editor.tsx:468"
   ],
   "从左侧新建界面或组件，也可以直接添加元素": [
     "src/gameUI/Board.tsx:133"
@@ -3467,7 +3494,7 @@
     "src/lint/rules/uncalledProcedures.ts:10"
   ],
   "从标尺往画布上拖，拉出参考线；拖回标尺删除。按住 Alt 不吸附。": [
-    "src/bitmap/ui/TopBar.tsx:616"
+    "src/bitmap/ui/TopBar.tsx:635"
   ],
   "从模板创建": [
     "src/agent/AIPane.tsx:217"
@@ -3496,6 +3523,9 @@
   "从画布上取色，按住 Alt 点可以取屏幕上任何地方": [
     "src/ui/ColourPicker.tsx:394"
   ],
+  "从画笔设置移除": [
+    "src/bitmap/ui/BrushPanels.tsx:217"
+  ],
   "从示例开始": [
     "src/tilemap/editor/NewMap.tsx:121"
   ],
@@ -3512,6 +3542,9 @@
     "src/paint/Timeline.tsx:1572",
     "src/sound2/ui/SoundList.tsx:784"
   ],
+  "从资源库选…": [
+    "src/solid/ui/Materials.tsx:70"
+  ],
   "从资源库选择{p}": [
     "src/library/PickDialog.tsx:359",
     "src/library/PickDialog.tsx:363"
@@ -3527,13 +3560,7 @@
     "src/animation/Graph.tsx:1215"
   ],
   "从选区取的图案": [
-    "src/bitmap/ui/TopBar.tsx:68"
-  ],
-  "从造型条把图拖到面上；点已贴图的面，直接拖动、缩放、旋转": [
-    "src/solid/ui/gestures.ts:605"
-  ],
-  "从顶栏移除": [
-    "src/bitmap/ui/BrushPanels.tsx:217"
+    "src/bitmap/ui/TopBar.tsx:69"
   ],
   "从高到低 · 单位 分 · 显示 10 行": [
     "src/apps/LeaderboardPanel.tsx:16"
@@ -3627,7 +3654,7 @@
     "src/sound2/ui/SynthPanel.tsx:745"
   ],
   "以原格式保存": [
-    "src/paint2/ui/CostumeEditor.tsx:1172"
+    "src/paint2/ui/CostumeEditor.tsx:1173"
   ],
   "以后再说": [
     "src/ui/DesktopUpdateDialog.tsx:119"
@@ -3681,11 +3708,11 @@
     "src/search/replace/BlockWell.tsx:168"
   ],
   "份数": [
-    "src/bitmap/ui/Editor.tsx:109",
+    "src/bitmap/ui/Editor.tsx:110",
     "src/paint2/ui/More.tsx:94"
   ],
   "仿制图章": [
-    "src/bitmap/ui/Editor.tsx:53",
+    "src/bitmap/ui/Editor.tsx:54",
     "src/bitmap/ui/session.ts:180",
     "src/ui/keymap.ts:542"
   ],
@@ -3772,6 +3799,9 @@
     "src/particles/pops.tsx:207",
     "src/tilemap/editor/Inspector.tsx:323"
   ],
+  "位置\u0004立体": [
+    "src/solid/ui/Panels.tsx:173"
+  ],
   "位置、方向和大小\u0004积木": [
     "src/blocks/loadBlockly.ts:277"
   ],
@@ -3848,7 +3878,7 @@
     "src/library/exportAssets.ts:89",
     "src/library/exportAssets.ts:91",
     "src/ui/SettingsDialog.tsx:76",
-    "src/vm/engine.ts:1511"
+    "src/vm/engine.ts:1514"
   ],
   "作品中仍在使用插值积木": [
     "src/extensions/library.ts:227"
@@ -3948,7 +3978,7 @@
     "src/ui/barEntries.ts:61"
   ],
   "作品里有 {n} 处数据损坏，已自动修复，保存一次即可": [
-    "src/vm/engine.ts:1283"
+    "src/vm/engine.ts:1285"
   ],
   "作品里还没有列表": [
     "src/datapanel/v2/DataPanel2.tsx:438",
@@ -4106,10 +4136,10 @@
     "src/tilemap/editor/Inspector.tsx:241"
   ],
   "侧面\u0004立体": [
-    "src/solid/ui/Panels.tsx:85"
+    "src/solid/ui/Panels.tsx:154"
   ],
   "侧面 {n}": [
-    "src/solid/ui/Panels.tsx:95"
+    "src/solid/ui/Panels.tsx:164"
   ],
   "侧面使用的造型，横向重复铺设": [
     "src/tilemap/editor/Inspector.tsx:241"
@@ -4128,8 +4158,8 @@
   ],
   "保存 GIF": [
     "src/paint/PaintPanel.tsx:840",
-    "src/paint2/ui/CostumeEditor.tsx:1129",
-    "src/paint2/ui/CostumeEditor.tsx:1130"
+    "src/paint2/ui/CostumeEditor.tsx:1130",
+    "src/paint2/ui/CostumeEditor.tsx:1131"
   ],
   "保存 MIDI 时可能丢失信息": [
     "src/sound2/ui/SoundEditor.tsx:865"
@@ -4182,10 +4212,10 @@
     "src/sound2/ui/SoundEditor.tsx:930"
   ],
   "保存图片中的图层": [
-    "src/paint2/ui/CostumeEditor.tsx:1171"
+    "src/paint2/ui/CostumeEditor.tsx:1172"
   ],
   "保存图片失败：{message}": [
-    "src/paint2/ui/CostumeEditor.tsx:1202"
+    "src/paint2/ui/CostumeEditor.tsx:1203"
   ],
   "保存在当前主题中；如需逐个更换图标，请前往主题工作室的「图标」页": [
     "src/ui/SettingsDialog.tsx:452"
@@ -4206,7 +4236,7 @@
     "src/bitmap/io/keeper.ts:305",
     "src/bitmap/ui/ImageEditor.tsx:143",
     "src/blocks/CustomBlockDialog.tsx:699",
-    "src/paint2/ui/CostumeEditor.tsx:1089",
+    "src/paint2/ui/CostumeEditor.tsx:1090",
     "src/solid/io/keeper.ts:90",
     "src/sound2/ui/SoundEditor.tsx:915",
     "src/tilemap/pixels.ts:300",
@@ -4260,13 +4290,13 @@
     "src/paint/PaintPanel.tsx:905"
   ],
   "保持展开形体": [
-    "src/solid/ui/Editor.tsx:195"
+    "src/solid/ui/Editor.tsx:235"
   ],
   "保持展开物体": [
     "src/engine/RigEditor.tsx:2451"
   ],
   "保持比例": [
-    "src/bitmap/ui/TopBar.tsx:126"
+    "src/bitmap/ui/TopBar.tsx:127"
   ],
   "保持音高": [
     "src/sound2/ui/AudioClipPanel.tsx:152"
@@ -4275,7 +4305,7 @@
     "src/particles/groups/Move.tsx:111"
   ],
   "保留\u0004抠图": [
-    "src/bitmap/ui/TopBar.tsx:157"
+    "src/bitmap/ui/TopBar.tsx:158"
   ],
   "保留到最大尺寸": [
     "src/bitmap/io/drawing.ts:40"
@@ -4406,7 +4436,7 @@
     "src/animation/MachineMode.tsx:193"
   ],
   "修改色板颜色": [
-    "src/bitmap/ui/Side.tsx:74"
+    "src/bitmap/ui/Desk.tsx:281"
   ],
   "修改转移": [
     "src/animation/MachineMode.tsx:421"
@@ -4561,7 +4591,7 @@
     "src/debug/DebugPanel.tsx:1218"
   ],
   "停多久": [
-    "src/bitmap/ui/Editor.tsx:157"
+    "src/bitmap/ui/Editor.tsx:158"
   ],
   "停止": [
     "src/apps/backpack/CloudBackpack.tsx:563",
@@ -4620,14 +4650,14 @@
     "src/debug/DebugPanel.tsx:1249",
     "src/engine/Outliner.tsx:249",
     "src/engine/Outliner.tsx:250",
-    "src/ui/keymap.ts:844"
+    "src/ui/keymap.ts:848"
   ],
   "停用蒙版": [
     "src/bitmap/ui/LayerPanel.tsx:156"
   ],
   "停笔成形": [
-    "src/bitmap/ui/Editor.tsx:156",
-    "src/bitmap/ui/Editor.tsx:156"
+    "src/bitmap/ui/Editor.tsx:157",
+    "src/bitmap/ui/Editor.tsx:157"
   ],
   "停靠回布局": [
     "src/dock/DockRoot.tsx:1156"
@@ -4659,34 +4689,34 @@
     "src/stage/monitorLabels.ts:24"
   ],
   "像素变多，画得更细；在造型里的大小不变": [
-    "src/bitmap/ui/TopBar.tsx:498"
+    "src/bitmap/ui/TopBar.tsx:516"
   ],
   "像素圆头": [
     "src/bitmap/model/library.ts:194"
   ],
   "像素完美": [
-    "src/bitmap/ui/TopBar.tsx:254"
+    "src/bitmap/ui/TopBar.tsx:255"
   ],
   "像素方头": [
     "src/bitmap/model/library.ts:195"
   ],
   "像素画放大": [
-    "src/bitmap/ui/TopBar.tsx:526"
+    "src/bitmap/ui/TopBar.tsx:544"
   ],
   "像素画模式": [
     "src/bitmap/ui/session.ts:1959",
-    "src/bitmap/ui/TopBar.tsx:540",
-    "src/bitmap/ui/TopBar.tsx:541"
+    "src/bitmap/ui/TopBar.tsx:558",
+    "src/bitmap/ui/TopBar.tsx:559"
   ],
   "像素笔": [
     "src/bitmap/model/library.ts:193"
   ],
   "像素笔、像素网格、变换不模糊。画面不变，随时可以换回来": [
-    "src/bitmap/ui/TopBar.tsx:540"
+    "src/bitmap/ui/TopBar.tsx:558"
   ],
   "像素网格": [
-    "src/bitmap/ui/TopBar.tsx:618",
-    "src/bitmap/ui/TopBar.tsx:618"
+    "src/bitmap/ui/TopBar.tsx:637",
+    "src/bitmap/ui/TopBar.tsx:637"
   ],
   "像素，也可拖动地图内侧的角调整": [
     "src/ui/SettingsDialog.tsx:592"
@@ -4725,7 +4755,7 @@
     "src/debug/DebugPanel.tsx:851"
   ],
   "先拖出一段，再点别处接着画": [
-    "src/bitmap/ui/TopBar.tsx:395"
+    "src/bitmap/ui/TopBar.tsx:396"
   ],
   "先按住 Alt 点一下要复制的位置": [
     "src/bitmap/ui/gestures.ts:1932"
@@ -4899,10 +4929,10 @@
     "src/ui/keymap.ts:166"
   ],
   "全局搜索里": [
-    "src/ui/keymap.ts:771",
-    "src/ui/keymap.ts:772",
-    "src/ui/keymap.ts:773",
-    "src/ui/keymap.ts:774"
+    "src/ui/keymap.ts:775",
+    "src/ui/keymap.ts:776",
+    "src/ui/keymap.ts:777",
+    "src/ui/keymap.ts:778"
   ],
   "全局积木": [
     "src/blocks/CustomBlockDialog.tsx:1235",
@@ -4929,11 +4959,11 @@
   ],
   "全选": [
     "src/animation/Graph.tsx:823",
-    "src/bitmap/ui/TopBar.tsx:351",
+    "src/bitmap/ui/TopBar.tsx:352",
     "src/engine/menus.ts:140",
     "src/files/editor/editMenu.tsx:83",
-    "src/solid/ui/Editor.tsx:182",
-    "src/ui/keymap.ts:694"
+    "src/solid/ui/Editor.tsx:222",
+    "src/ui/keymap.ts:698"
   ],
   "全部": [
     "src/apps/backpack/CloudBackpack.tsx:25",
@@ -4949,12 +4979,12 @@
     "src/paint/Timeline.tsx:448",
     "src/particles/groups/Move.tsx:125",
     "src/search/SearchPalette.tsx:67",
-    "src/solid/ui/Toolbar.tsx:65",
+    "src/solid/ui/Toolbar.tsx:75",
     "src/sound2/ui/SoundList.tsx:1005",
     "src/ui/KeymapSettings.tsx:267"
   ],
   "全部 {n} 张": [
-    "src/paint/Timeline.tsx:2703"
+    "src/paint/Timeline.tsx:2706"
   ],
   "全部({length})": [
     "src/libraries/LibraryPicker.tsx:398"
@@ -5016,7 +5046,7 @@
   ],
   "全部更新": [
     "src/bitmap/io/keeper.ts:230",
-    "src/paint2/ui/CostumeEditor.tsx:3154",
+    "src/paint2/ui/CostumeEditor.tsx:3164",
     "src/sound2/ui/SoundEditor.tsx:3203",
     "src/tilemap/pixels.ts:241"
   ],
@@ -5137,9 +5167,9 @@
   ],
   "关": [
     "src/animation/MachineMode.tsx:302",
-    "src/bitmap/ui/Editor.tsx:106",
-    "src/bitmap/ui/Editor.tsx:133",
-    "src/bitmap/ui/TopBar.tsx:622",
+    "src/bitmap/ui/Editor.tsx:107",
+    "src/bitmap/ui/Editor.tsx:134",
+    "src/bitmap/ui/TopBar.tsx:641",
     "src/blocks/loadBlockly.ts:100",
     "src/blocks/loadBlockly.ts:193",
     "src/engine/OverlayBar.tsx:29",
@@ -5155,8 +5185,8 @@
     "src/particles/LeftCard.tsx:224",
     "src/particles/rows.tsx:213",
     "src/particles/rows.tsx:254",
-    "src/solid/ui/Panels.tsx:158",
-    "src/solid/ui/Panels.tsx:163",
+    "src/solid/ui/Panels.tsx:242",
+    "src/solid/ui/Panels.tsx:247",
     "src/sound2/audio/effects.ts:32",
     "src/sound2/ui/AutomationLane.tsx:258",
     "src/sound2/ui/ChordPanel.tsx:50",
@@ -5263,7 +5293,9 @@
     "src/announcements/ImageViewer.tsx:256",
     "src/apps/TerminalPanel.tsx:192",
     "src/bitmap/ui/BrushPanels.tsx:256",
-    "src/bitmap/ui/Editor.tsx:175",
+    "src/bitmap/ui/Desk.tsx:314",
+    "src/bitmap/ui/Desk.tsx:426",
+    "src/bitmap/ui/Editor.tsx:176",
     "src/blocks/CustomBlockDialog.tsx:748",
     "src/blocks/ToolboxSettings.tsx:392",
     "src/blocks/VariableDialog.tsx:312",
@@ -5329,7 +5361,7 @@
     "src/ui/SettingsDialog.tsx:821"
   ],
   "关闭当前层，或取消当前操作": [
-    "src/ui/keymap.ts:769"
+    "src/ui/keymap.ts:773"
   ],
   "关闭扩展库": [
     "src/extensions/ExtensionLibrary.tsx:422"
@@ -5338,7 +5370,7 @@
     "src/ui/SettingsDialog.tsx:702"
   ],
   "关闭抗锯齿，像素画用": [
-    "src/bitmap/ui/TopBar.tsx:201"
+    "src/bitmap/ui/TopBar.tsx:202"
   ],
   "关闭日月光": [
     "src/engine/pages/fx/ScenePanel.tsx:157"
@@ -5448,10 +5480,10 @@
     "src/paint2/ui/Inspector.tsx:86"
   ],
   "内壁": [
-    "src/solid/ui/Panels.tsx:90"
+    "src/solid/ui/Panels.tsx:159"
   ],
   "内壁 {n}": [
-    "src/solid/ui/Panels.tsx:90"
+    "src/solid/ui/Panels.tsx:159"
   ],
   "内存": [
     "src/debug/DebugPanel.tsx:43",
@@ -5607,7 +5639,7 @@
   ],
   "减去": [
     "src/bitmap/model/blend.ts:28",
-    "src/bitmap/ui/TopBar.tsx:330"
+    "src/bitmap/ui/TopBar.tsx:331"
   ],
   "减后": [
     "src/paint2/ui/More.tsx:44"
@@ -5638,10 +5670,10 @@
     "src/themes/ThemePanel.tsx:116"
   ],
   "凹凸": [
-    "src/solid/ui/Panels.tsx:156"
+    "src/solid/ui/Panels.tsx:240"
   ],
   "凹凸图": [
-    "src/solid/ui/Panels.tsx:159"
+    "src/solid/ui/Panels.tsx:243"
   ],
   "出厂": [
     "src/sound2/ui/TrackList.tsx:569"
@@ -6042,19 +6074,19 @@
     "src/paint/GifTimeline.tsx:66",
     "src/paint/Timeline.tsx:1331",
     "src/paint/Timeline.tsx:1685",
-    "src/paint2/ui/ContextMenu.tsx:108",
+    "src/paint2/ui/ContextMenu.tsx:119",
     "src/panels/sprites/menus.tsx:212",
     "src/panels/sprites/menus.tsx:420",
     "src/panels/sprites/menus.tsx:674",
     "src/panels/sprites/menus.tsx:869",
     "src/particles/groups/FrameStrip.tsx:159",
     "src/scenes/ScenesPanel.tsx:550",
-    "src/solid/ui/Editor.tsx:180",
+    "src/solid/ui/Editor.tsx:217",
     "src/sound2/ui/ArrangeView.tsx:421",
     "src/sound2/ui/SoundList.tsx:1131",
     "src/sound2/ui/SoundList.tsx:1666",
     "src/ui/keymap.ts:421",
-    "src/ui/keymap.ts:696"
+    "src/ui/keymap.ts:700"
   ],
   "创建副本  Ctrl+D": [
     "src/animation/Timeline.tsx:678"
@@ -6167,7 +6199,7 @@
     "src/paint/Timeline.tsx:1515",
     "src/paint/Timeline.tsx:1768",
     "src/paint2/ui/ComponentsPanel.tsx:85",
-    "src/paint2/ui/ContextMenu.tsx:173",
+    "src/paint2/ui/ContextMenu.tsx:184",
     "src/panels/AssetStrip.tsx:206",
     "src/panels/AssetStrip.tsx:207",
     "src/panels/sprites/menus.tsx:479",
@@ -6191,9 +6223,9 @@
     "src/scenes/ScenesPanel.tsx:593",
     "src/search/replace/ReplacePanel.tsx:629",
     "src/search/replace/ReplacePanel.tsx:953",
-    "src/solid/ui/Editor.tsx:184",
-    "src/solid/ui/Panels.tsx:74",
-    "src/solid/ui/Panels.tsx:217",
+    "src/solid/ui/Editor.tsx:224",
+    "src/solid/ui/Panels.tsx:130",
+    "src/solid/ui/Panels.tsx:322",
     "src/sound2/ui/AutomationLane.tsx:1059",
     "src/sound2/ui/SoundEditor.tsx:1304",
     "src/sound2/ui/SoundfontDialog.tsx:275",
@@ -6348,7 +6380,7 @@
     "src/themes/useThemeActions.tsx:126"
   ],
   "删除图层": [
-    "src/bitmap/ui/LayerPanel.tsx:244",
+    "src/bitmap/ui/LayerPanel.tsx:277",
     "src/bitmap/ui/session.ts:189"
   ],
   "删除图层「{name}」？": [
@@ -6387,8 +6419,8 @@
     "src/dock/LayoutBar.tsx:278"
   ],
   "删除平面": [
-    "src/bitmap/ui/TopBar.tsx:278",
-    "src/bitmap/ui/TopBar.tsx:278"
+    "src/bitmap/ui/TopBar.tsx:279",
+    "src/bitmap/ui/TopBar.tsx:279"
   ],
   "删除当前帧": [
     "src/paint/GifTimeline.tsx:180",
@@ -6594,7 +6626,7 @@
     "src/sound2/ui/PianoRoll.tsx:1951"
   ],
   "删除选中的件": [
-    "src/ui/keymap.ts:693"
+    "src/ui/keymap.ts:697"
   ],
   "删除选中的片段": [
     "src/sound2/ui/ArrangeView.tsx:1445"
@@ -6618,10 +6650,10 @@
     "src/debug/session.ts:662"
   ],
   "到背景色": [
-    "src/bitmap/ui/TopBar.tsx:308"
+    "src/bitmap/ui/TopBar.tsx:309"
   ],
   "到透明": [
-    "src/bitmap/ui/TopBar.tsx:308"
+    "src/bitmap/ui/TopBar.tsx:309"
   ],
   "制作 / 合成": [
     "src/panels/sprites/folderIcons.tsx:50"
@@ -6694,14 +6726,27 @@
   "前台场景无法卸载，请先切换到其他场景": [
     "src/scenes/ScenesPanel.tsx:87"
   ],
+  "前后": [
+    "src/solid/ui/gestures.ts:533",
+    "src/solid/ui/Panels.tsx:174"
+  ],
+  "前后、上下移动": [
+    "src/solid/ui/Handles.tsx:31"
+  ],
   "前后景互换": [
     "src/ui/keymap.ts:584"
+  ],
+  "前后移动": [
+    "src/solid/ui/Handles.tsx:28"
+  ],
+  "前后翻": [
+    "src/solid/ui/Handles.tsx:28"
   ],
   "前后顺序": [
     "src/paint2/ui/Inspector.tsx:546"
   ],
   "前坡": [
-    "src/solid/ui/Panels.tsx:93"
+    "src/solid/ui/Panels.tsx:162"
   ],
   "前往下载": [
     "src/ui/DesktopUpdateDialog.tsx:128"
@@ -6744,13 +6789,13 @@
   ],
   "剪切": [
     "src/files/editor/editMenu.tsx:80",
-    "src/paint2/ui/ContextMenu.tsx:105",
+    "src/paint2/ui/ContextMenu.tsx:116",
     "src/panels/sprites/menus.tsx:179",
     "src/sound2/model/doc.ts:123",
     "src/sound2/ui/WaveView.tsx:1024"
   ],
   "剪切蒙版": [
-    "src/paint2/ui/ContextMenu.tsx:135",
+    "src/paint2/ui/ContextMenu.tsx:146",
     "src/paint2/ui/More.tsx:192",
     "src/ui/keymap.ts:451"
   ],
@@ -6758,7 +6803,7 @@
     "src/ui/keymap.ts:251"
   ],
   "剪贴到下一层": [
-    "src/bitmap/ui/LayerPanel.tsx:251"
+    "src/bitmap/ui/LayerPanel.tsx:258"
   ],
   "剪贴板": [
     "src/dock/LayoutBar.tsx:387"
@@ -6827,7 +6872,7 @@
     "src/sound2/model/chord.ts:69"
   ],
   "加亮": [
-    "src/bitmap/ui/TopBar.tsx:283"
+    "src/bitmap/ui/TopBar.tsx:284"
   ],
   "加入": [
     "src/library/PickDialog.tsx:436"
@@ -6899,7 +6944,7 @@
     "src/datapanel/v2/VarTable.tsx:897"
   ],
   "加深": [
-    "src/bitmap/ui/TopBar.tsx:257"
+    "src/bitmap/ui/TopBar.tsx:258"
   ],
   "加点人味": [
     "src/sound2/ui/PianoRoll.tsx:1944",
@@ -7369,7 +7414,7 @@
     "src/solid/io/footprint.ts:36"
   ],
   "占地碰撞": [
-    "src/solid/ui/Panels.tsx:200"
+    "src/solid/ui/Panels.tsx:284"
   ],
   "占比": [
     "src/debug/DebugPanel.tsx:1083"
@@ -7430,7 +7475,7 @@
     "src/scenes/ScenesPanel.tsx:751"
   ],
   "历史记录": [
-    "src/bitmap/ui/Side.tsx:85"
+    "src/bitmap/ui/Desk.tsx:33"
   ],
   "压低": [
     "src/sound2/ui/SynthPanel.tsx:564"
@@ -7454,13 +7499,13 @@
     "src/bitmap/ui/BrushPanels.tsx:237"
   ],
   "压感曲线": [
-    "src/bitmap/ui/Editor.tsx:150"
+    "src/bitmap/ui/Editor.tsx:151"
   ],
   "压暗": [
     "src/themes/ThemePanel.tsx:900"
   ],
   "压暗底图": [
-    "src/ui/keymap.ts:711"
+    "src/ui/keymap.ts:715"
   ],
   "压缩": [
     "src/sound2/audio/effects.ts:168"
@@ -7482,7 +7527,7 @@
     "src/sound2/ui/ChordPanel.tsx:41"
   ],
   "原位粘贴": [
-    "src/ui/keymap.ts:698"
+    "src/ui/keymap.ts:702"
   ],
   "原图中一个像素对应的 UV 步长。": [
     "src/files/editor/shaderApi.ts:25"
@@ -7491,7 +7536,7 @@
     "src/files/editor/shaderApi.ts:23"
   ],
   "原图放在哪": [
-    "src/bitmap/ui/TopBar.tsx:425"
+    "src/bitmap/ui/TopBar.tsx:443"
   ],
   "原声与效果声的比例。为 0 时完全听不到该效果。": [
     "src/sound2/ui/Inspector.tsx:185"
@@ -7510,7 +7555,7 @@
     "src/bitmap/ui/FilterPanel.tsx:140"
   ],
   "原来的画放在画布的哪里。箭头是画布变大或裁掉的方向。": [
-    "src/bitmap/ui/TopBar.tsx:522"
+    "src/bitmap/ui/TopBar.tsx:540"
   ],
   "原样": [
     "src/debug/f3/EditUI.tsx:413",
@@ -7541,17 +7586,17 @@
     "src/sound2/ui/SpectralTools.tsx:409"
   ],
   "去掉的部分淡淡地留在画面上": [
-    "src/bitmap/ui/TopBar.tsx:163"
+    "src/bitmap/ui/TopBar.tsx:164"
   ],
   "去掉贴图": [
-    "src/solid/ui/Toolbar.tsx:133"
+    "src/solid/ui/Toolbar.tsx:143"
   ],
   "去掉这个参数": [
     "src/datapanel/v2/BroadcastView.tsx:124",
     "src/datapanel/v2/BroadcastView.tsx:125"
   ],
   "去掉镂空": [
-    "src/bitmap/ui/TopBar.tsx:162"
+    "src/bitmap/ui/TopBar.tsx:163"
   ],
   "去杂点": [
     "src/bitmap/ui/FilterPanel.tsx:24"
@@ -7560,13 +7605,13 @@
     "src/debug/Memory.tsx:119"
   ],
   "去色": [
-    "src/bitmap/ui/TopBar.tsx:284"
+    "src/bitmap/ui/TopBar.tsx:285"
   ],
   "去除": [
-    "src/bitmap/ui/TopBar.tsx:157"
+    "src/bitmap/ui/TopBar.tsx:158"
   ],
   "去除强度": [
-    "src/bitmap/ui/TopBar.tsx:160"
+    "src/bitmap/ui/TopBar.tsx:161"
   ],
   "去除背景": [
     "src/paint/batchCostumes.ts:69",
@@ -7626,15 +7671,15 @@
     "src/particles/EffectEditor.tsx:810"
   ],
   "参考图": [
-    "src/bitmap/ui/Editor.tsx:175",
     "src/bitmap/ui/Editor.tsx:176",
-    "src/bitmap/ui/Editor.tsx:407"
+    "src/bitmap/ui/Editor.tsx:177",
+    "src/bitmap/ui/Editor.tsx:394"
   ],
   "参考图层": [
-    "src/bitmap/ui/TopBar.tsx:34"
+    "src/bitmap/ui/TopBar.tsx:35"
   ],
   "参考所有图层": [
-    "src/bitmap/ui/TopBar.tsx:269"
+    "src/bitmap/ui/TopBar.tsx:270"
   ],
   "参考线": [
     "src/bitmap/ui/session.ts:191"
@@ -7646,14 +7691,14 @@
     "src/animation/Graph.tsx:815",
     "src/animation/Graph.tsx:835",
     "src/input/InputPanel.tsx:69",
-    "src/paint2/ui/CostumeEditor.tsx:1274",
+    "src/paint2/ui/CostumeEditor.tsx:1275",
     "src/panels/sprites/menus.tsx:639",
     "src/sound2/ui/ArrangeView.tsx:1357",
     "src/sound2/ui/ArrangeView.tsx:1389",
     "src/sound2/ui/PianoRoll.tsx:1873",
     "src/sound2/ui/SoundList.tsx:1089",
     "src/tilemap/editor/PaintBox.tsx:611",
-    "src/ui/keymap.ts:850"
+    "src/ui/keymap.ts:854"
   ],
   "双击修改": [
     "src/bitmap/ui/ColourPanel.tsx:179"
@@ -7698,7 +7743,7 @@
     "src/animation/ClipMode.tsx:199"
   ],
   "双击页签": [
-    "src/ui/keymap.ts:812"
+    "src/ui/keymap.ts:816"
   ],
   "双曲线": [
     "src/particles/groups/Advanced.tsx:64"
@@ -7734,7 +7779,7 @@
     "src/sound2/model/doc.ts:144"
   ],
   "反选": [
-    "src/bitmap/ui/TopBar.tsx:353",
+    "src/bitmap/ui/TopBar.tsx:354",
     "src/ui/keymap.ts:614"
   ],
   "反馈": [
@@ -7749,10 +7794,10 @@
     "src/ui/AboutPane.tsx:223"
   ],
   "发光": [
-    "src/solid/ui/Panels.tsx:161"
+    "src/solid/ui/Panels.tsx:245"
   ],
   "发光图": [
-    "src/solid/ui/Panels.tsx:164"
+    "src/solid/ui/Panels.tsx:248"
   ],
   "发出的那一刻停在发出它的积木上": [
     "src/debug/DebugPanel.tsx:1276"
@@ -7868,20 +7913,20 @@
     "src/history/dialogs.tsx:127"
   ],
   "取成图案": [
-    "src/bitmap/ui/TopBar.tsx:362"
+    "src/bitmap/ui/TopBar.tsx:363"
   ],
   "取成彩色笔刷": [
-    "src/bitmap/ui/TopBar.tsx:369"
+    "src/bitmap/ui/TopBar.tsx:370"
   ],
   "取消": [
     "src/agent/AIPane.tsx:88",
     "src/animation/ImportDialog.tsx:403",
     "src/bitmap/ui/FilterPanel.tsx:228",
-    "src/bitmap/ui/TopBar.tsx:135",
-    "src/bitmap/ui/TopBar.tsx:147",
-    "src/bitmap/ui/TopBar.tsx:170",
-    "src/bitmap/ui/TopBar.tsx:183",
-    "src/bitmap/ui/TopBar.tsx:238",
+    "src/bitmap/ui/TopBar.tsx:136",
+    "src/bitmap/ui/TopBar.tsx:148",
+    "src/bitmap/ui/TopBar.tsx:171",
+    "src/bitmap/ui/TopBar.tsx:184",
+    "src/bitmap/ui/TopBar.tsx:239",
     "src/blocks/CustomBlockDialog.tsx:1255",
     "src/blocks/expandableBlocks.ts:263",
     "src/blocks/VariableDialog.tsx:386",
@@ -7901,10 +7946,10 @@
     "src/input/InputPanel.tsx:800",
     "src/library/PickDialog.tsx:430",
     "src/paint/GifCostumeDestinationDialog.tsx:52",
-    "src/paint2/ui/bits.tsx:1102",
+    "src/paint2/ui/bits.tsx:1110",
     "src/paint2/ui/ComponentsPanel.tsx:73",
-    "src/paint2/ui/CostumeEditor.tsx:1131",
-    "src/paint2/ui/CostumeEditor.tsx:1174",
+    "src/paint2/ui/CostumeEditor.tsx:1132",
+    "src/paint2/ui/CostumeEditor.tsx:1175",
     "src/paint2/ui/FreeTransformPanel.tsx:140",
     "src/panels/AssetStrip.tsx:314",
     "src/panels/sprites/FolderDialog.tsx:108",
@@ -7989,8 +8034,10 @@
   ],
   "取消编组": [
     "src/bitmap/ui/LayerPanel.tsx:146",
-    "src/paint2/ui/ContextMenu.tsx:123",
+    "src/paint2/ui/ContextMenu.tsx:134",
     "src/paint2/ui/Inspector.tsx:513",
+    "src/solid/ui/Editor.tsx:220",
+    "src/solid/ui/Panels.tsx:319",
     "src/ui/keymap.ts:433"
   ],
   "取消置顶": [
@@ -8013,7 +8060,7 @@
   ],
   "取消选区": [
     "src/bitmap/ui/gestures.ts:457",
-    "src/bitmap/ui/TopBar.tsx:352",
+    "src/bitmap/ui/TopBar.tsx:353",
     "src/ui/keymap.ts:608"
   ],
   "取消选择": [
@@ -8033,7 +8080,7 @@
     "src/themes/ThemePanel.tsx:1000"
   ],
   "取色": [
-    "src/bitmap/ui/Editor.tsx:55",
+    "src/bitmap/ui/Editor.tsx:56",
     "src/bitmap/ui/session.ts:180",
     "src/paint2/ui/Tools.tsx:88",
     "src/ui/ColourPicker.tsx:332",
@@ -8049,7 +8096,7 @@
     "src/tilemap/editor/Inspector.tsx:225"
   ],
   "受光时看起来有起伏，外形不变": [
-    "src/solid/ui/Panels.tsx:157"
+    "src/solid/ui/Panels.tsx:241"
   ],
   "受光源照亮的比例，远景通常调低": [
     "src/engine/pages/fx/SelfPanel.tsx:183"
@@ -8098,15 +8145,15 @@
     "src/paint2/ui/FreeTransformPanel.tsx:35"
   ],
   "变成选区": [
-    "src/bitmap/ui/TopBar.tsx:165"
+    "src/bitmap/ui/TopBar.tsx:166"
   ],
   "变换": [
     "src/animation/Pickers.tsx:36",
-    "src/bitmap/ui/Editor.tsx:49",
+    "src/bitmap/ui/Editor.tsx:50",
     "src/bitmap/ui/session.ts:179",
     "src/bitmap/ui/session.ts:2317",
-    "src/bitmap/ui/TopBar.tsx:119",
-    "src/bitmap/ui/TopBar.tsx:343",
+    "src/bitmap/ui/TopBar.tsx:120",
+    "src/bitmap/ui/TopBar.tsx:344",
     "src/ui/keymap.ts:518"
   ],
   "变换…": [
@@ -8117,15 +8164,15 @@
     "src/paint2/ui/FreeTransformPanel.tsx:149"
   ],
   "变换选中的内容": [
-    "src/bitmap/ui/TopBar.tsx:343"
+    "src/bitmap/ui/TopBar.tsx:344"
   ],
   "变换选区": [
-    "src/bitmap/ui/TopBar.tsx:119",
-    "src/bitmap/ui/TopBar.tsx:356"
+    "src/bitmap/ui/TopBar.tsx:120",
+    "src/bitmap/ui/TopBar.tsx:357"
   ],
   "变暗": [
     "src/bitmap/model/blend.ts:21",
-    "src/bitmap/ui/TopBar.tsx:283",
+    "src/bitmap/ui/TopBar.tsx:284",
     "src/paint2/ui/Inspector.tsx:72"
   ],
   "变色": [
@@ -8228,7 +8275,7 @@
     "src/sound2/ui/SoundEditor.tsx:867"
   ],
   "另存为 SVG": [
-    "src/paint2/ui/CostumeEditor.tsx:1173"
+    "src/paint2/ui/CostumeEditor.tsx:1174"
   ],
   "另存为 WebM": [
     "src/paint/GifTimeline.tsx:94"
@@ -8289,10 +8336,10 @@
     "src/panels/sprites/menus.tsx:612"
   ],
   "只填和点击处相连的一片": [
-    "src/bitmap/ui/TopBar.tsx:296"
+    "src/bitmap/ui/TopBar.tsx:297"
   ],
   "只填连在一起的": [
-    "src/solid/ui/Toolbar.tsx:65"
+    "src/solid/ui/Toolbar.tsx:75"
   ],
   "只影响调用处，编辑时始终展开所有行": [
     "src/blocks/CustomBlockDialog.tsx:1001"
@@ -8307,7 +8354,7 @@
     "src/plugins/builtin/code-batch-select.ts:1158"
   ],
   "只推拉颜色相同的部分": [
-    "src/solid/ui/Toolbar.tsx:62"
+    "src/solid/ui/Toolbar.tsx:72"
   ],
   "只改色板，已经画上去的不变": [
     "src/bitmap/ui/ColourPanel.tsx:296"
@@ -8355,7 +8402,7 @@
     "src/tilemap/editor/Inspector.tsx:699"
   ],
   "只能导入 mp4 和 webm 视频": [
-    "src/paint2/ui/CostumeEditor.tsx:2812"
+    "src/paint2/ui/CostumeEditor.tsx:2822"
   ],
   "只能查看": [
     "src/collab/ui/CollabPanel.tsx:640"
@@ -8445,14 +8492,14 @@
     "src/blocks/CustomBlockDialog.tsx:76"
   ],
   "右": [
-    "src/bitmap/ui/TopBar.tsx:197",
+    "src/bitmap/ui/TopBar.tsx:198",
     "src/input/dirs.ts:5",
     "src/paint2/ui/Inspector.tsx:611",
     "src/sound2/ui/Mixer.tsx:303",
     "src/sound2/ui/SamplerPanel.tsx:849"
   ],
   "右\u0004视图": [
-    "src/solid/ui/Stage.tsx:119"
+    "src/solid/ui/Stage.tsx:81"
   ],
   "右 {off}": [
     "src/sound2/ui/AutomationLane.tsx:134",
@@ -8487,14 +8534,15 @@
     "src/paint2/ui/Inspector.tsx:611"
   ],
   "右旋": [
-    "src/bitmap/ui/TopBar.tsx:142"
+    "src/bitmap/ui/TopBar.tsx:143"
   ],
   "右栏": [
+    "src/bitmap/ui/Desk.tsx:247",
     "src/debug/f3/EditUI.tsx:523",
     "src/debug/f3/overlay.ts:1456"
   ],
   "右移 1（Shift ×10）": [
-    "src/ui/keymap.ts:705"
+    "src/ui/keymap.ts:709"
   ],
   "右移一帧": [
     "src/paint/GifTimeline.tsx:69",
@@ -8513,8 +8561,8 @@
   ],
   "右键": [
     "src/debug/session.ts:751",
-    "src/ui/keymap.ts:764",
-    "src/ui/keymap.ts:839"
+    "src/ui/keymap.ts:768",
+    "src/ui/keymap.ts:843"
   ],
   "右键\u0004积木": [
     "src/blocks/loadBlockly.ts:252"
@@ -8529,7 +8577,7 @@
     "src/search/replace/blockMatch.ts:168"
   ],
   "右面": [
-    "src/solid/ui/Panels.tsx:85"
+    "src/solid/ui/Panels.tsx:154"
   ],
   "叶形": [
     "src/paint2/ui/Inspector.tsx:491"
@@ -8702,7 +8750,7 @@
     "src/particles/groups/Move.tsx:111"
   ],
   "同色": [
-    "src/solid/ui/Toolbar.tsx:62"
+    "src/solid/ui/Toolbar.tsx:72"
   ],
   "名字": [
     "src/animation/ClipMode.tsx:289",
@@ -8774,7 +8822,7 @@
     "src/paint2/ui/NodeTools.tsx:104"
   ],
   "后坡": [
-    "src/solid/ui/Panels.tsx:93"
+    "src/solid/ui/Panels.tsx:162"
   ],
   "后移": [
     "src/scenes/ScenesPanel.tsx:572"
@@ -8809,16 +8857,16 @@
     "src/paint2/ui/ArrayPanel.tsx:37"
   ],
   "向右转 90°": [
-    "src/bitmap/ui/TopBar.tsx:130"
+    "src/bitmap/ui/TopBar.tsx:131"
   ],
   "向外多填几像素，压到线稿下面，不留白边": [
-    "src/bitmap/ui/TopBar.tsx:292"
+    "src/bitmap/ui/TopBar.tsx:293"
   ],
   "向左": [
     "src/paint2/ui/ArrayPanel.tsx:39"
   ],
   "向左转 90°": [
-    "src/bitmap/ui/TopBar.tsx:129"
+    "src/bitmap/ui/TopBar.tsx:130"
   ],
   "向心力": [
     "src/particles/groups/Move.tsx:74"
@@ -8883,17 +8931,17 @@
     "src/tilemap/editor/Toolbar.tsx:171"
   ],
   "吸色，其他工具按住 Alt 也行": [
-    "src/solid/ui/Toolbar.tsx:46"
+    "src/solid/ui/Toolbar.tsx:56"
   ],
   "吸附": [
     "src/paint2/ui/Shell.tsx:276",
-    "src/ui/keymap.ts:709"
+    "src/ui/keymap.ts:713"
   ],
   "吸附 ": [
     "src/sound2/ui/AutomationLane.tsx:1031"
   ],
   "吸附：正中、边、角和格子（按住 Alt 临时关闭）": [
-    "src/solid/ui/Toolbar.tsx:159"
+    "src/solid/ui/Toolbar.tsx:181"
   ],
   "吸附：绘制的点对齐到此拍格，纵向以 5% 为一档；\n按住 Alt 可临时关闭吸附": [
     "src/sound2/ui/AutomationLane.tsx:1028"
@@ -9034,7 +9082,7 @@
     "src/sound2/model/quantize.ts:25"
   ],
   "四向": [
-    "src/bitmap/ui/Editor.tsx:107"
+    "src/bitmap/ui/Editor.tsx:108"
   ],
   "四方向朝向": [
     "src/animation/shared.tsx:29"
@@ -9058,7 +9106,7 @@
     "src/history/PreviewBar.tsx:40"
   ],
   "回到斜着看": [
-    "src/solid/ui/Stage.tsx:137"
+    "src/solid/ui/Stage.tsx:99"
   ],
   "回到进来时的大小  1": [
     "src/tilemap/editor/Toolbar.tsx:484"
@@ -9118,7 +9166,7 @@
   "回车": [
     "src/search/SearchPalette.tsx:896",
     "src/ui/keymap.ts:129",
-    "src/ui/keymap.ts:773"
+    "src/ui/keymap.ts:777"
   ],
   "固定": [
     "src/animation/StatePanel.tsx:176",
@@ -9143,9 +9191,9 @@
     "src/search/replace/BlockWell.tsx:183"
   ],
   "固定到工具栏": [
-    "src/bitmap/ui/Editor.tsx:465"
+    "src/bitmap/ui/Editor.tsx:468"
   ],
-  "固定到顶栏": [
+  "固定到画笔设置": [
     "src/bitmap/ui/BrushPanels.tsx:217"
   ],
   "固定大小": [
@@ -9164,14 +9212,14 @@
   ],
   "图像大小": [
     "src/bitmap/ui/session.ts:1749",
-    "src/bitmap/ui/TopBar.tsx:492"
+    "src/bitmap/ui/TopBar.tsx:510"
   ],
   "图块线": [
-    "src/bitmap/ui/TopBar.tsx:620"
+    "src/bitmap/ui/TopBar.tsx:639"
   ],
   "图层": [
-    "src/bitmap/ui/LayerPanel.tsx:235",
-    "src/bitmap/ui/LayerPanel.tsx:264",
+    "src/bitmap/ui/Desk.tsx:32",
+    "src/bitmap/ui/LayerPanel.tsx:243",
     "src/datapanel/v2/TargetsView.tsx:87",
     "src/datapanel/v2/TargetsView.tsx:646",
     "src/debug/f3/index.ts:195",
@@ -9221,7 +9269,7 @@
     "src/bitmap/io/formats/kra.ts:432"
   ],
   "图层名字": [
-    "src/bitmap/ui/LayerPanel.tsx:278"
+    "src/bitmap/ui/LayerPanel.tsx:281"
   ],
   "图层名称": [
     "src/particles/Inspector.tsx:34",
@@ -9231,7 +9279,7 @@
     "src/bitmap/io/formats/unpack.ts:679"
   ],
   "图层效果": [
-    "src/bitmap/ui/LayerPanel.tsx:256"
+    "src/bitmap/ui/LayerPanel.tsx:263"
   ],
   "图层模糊": [
     "src/paint2/ui/Inspector.tsx:90"
@@ -9276,8 +9324,8 @@
     "src/themes/ThemePanel.tsx:610"
   ],
   "图案": [
-    "src/bitmap/ui/TopBar.tsx:224",
     "src/bitmap/ui/TopBar.tsx:225",
+    "src/bitmap/ui/TopBar.tsx:226",
     "src/tilemap/editor/PaintBox.tsx:57"
   ],
   "图案\u0004素材标签": [
@@ -9306,7 +9354,7 @@
     "src/themes/ThemePanel.tsx:892"
   ],
   "图片四面重复，铺满整个平面": [
-    "src/bitmap/ui/TopBar.tsx:178"
+    "src/bitmap/ui/TopBar.tsx:179"
   ],
   "图片地址": [
     "src/themes/ThemePanel.tsx:845"
@@ -9328,14 +9376,14 @@
     "src/paint2/ui/Shell.tsx:352"
   ],
   "图片文件已被删除": [
-    "src/paint2/ui/CostumeEditor.tsx:760",
-    "src/paint2/ui/CostumeEditor.tsx:1101"
+    "src/paint2/ui/CostumeEditor.tsx:761",
+    "src/paint2/ui/CostumeEditor.tsx:1102"
   ],
   "图片文件有未保存的修改。确定放弃并关闭吗？": [
-    "src/paint2/ui/CostumeEditor.tsx:1231"
+    "src/paint2/ui/CostumeEditor.tsx:1232"
   ],
   "图片文件有未保存的修改。确定放弃并切换吗？": [
-    "src/paint2/ui/CostumeEditor.tsx:1232"
+    "src/paint2/ui/CostumeEditor.tsx:1233"
   ],
   "图片替换失败": [
     "src/tilemap/editor/Setup.tsx:213"
@@ -9385,7 +9433,7 @@
     "src/bitmap/ui/BrushPanels.tsx:263",
     "src/particles/groups/Emit.tsx:25",
     "src/particles/pops.tsx:118",
-    "src/solid/ui/Toolbar.tsx:58"
+    "src/solid/ui/Toolbar.tsx:68"
   ],
   "圆形积木圆度": [
     "src/themes/ThemePanel.tsx:121"
@@ -9407,9 +9455,9 @@
   ],
   "圆柱": [
     "src/solid/ui/gestures.ts:13",
-    "src/solid/ui/Stage.tsx:143",
-    "src/solid/ui/Toolbar.tsx:28",
-    "src/ui/keymap.ts:664"
+    "src/solid/ui/Stage.tsx:105",
+    "src/solid/ui/Toolbar.tsx:38",
+    "src/ui/keymap.ts:667"
   ],
   "圆树": [
     "src/tilemap/api.ts:425"
@@ -9421,7 +9469,7 @@
     "src/sound2/model/presets.ts:186"
   ],
   "圆滑": [
-    "src/solid/ui/Panels.tsx:121"
+    "src/solid/ui/Panels.tsx:205"
   ],
   "圆点": [
     "src/bitmap/model/pattern.ts:21",
@@ -9430,6 +9478,9 @@
   "圆环": [
     "src/particles/groups/Emit.tsx:26",
     "src/particles/pops.tsx:119"
+  ],
+  "圆的": [
+    "src/solid/ui/Toolbar.tsx:183"
   ],
   "圆角": [
     "src/debug/f3/EditUI.tsx:580",
@@ -9452,14 +9503,14 @@
   ],
   "圆锥": [
     "src/solid/ui/gestures.ts:13",
-    "src/solid/ui/Toolbar.tsx:29",
-    "src/ui/keymap.ts:667"
+    "src/solid/ui/Toolbar.tsx:39",
+    "src/ui/keymap.ts:670"
   ],
   "圈一圈就填色，按住 Ctrl 圈是擦除": [
-    "src/bitmap/ui/TopBar.tsx:300"
+    "src/bitmap/ui/TopBar.tsx:301"
   ],
   "圈填": [
-    "src/bitmap/ui/Editor.tsx:51",
+    "src/bitmap/ui/Editor.tsx:52",
     "src/bitmap/ui/session.ts:180",
     "src/ui/keymap.ts:530"
   ],
@@ -9495,10 +9546,10 @@
     "src/debug/DebugPanel.tsx:812"
   ],
   "在「碰撞」中查看（{n}）": [
-    "src/solid/ui/Panels.tsx:203"
+    "src/solid/ui/Panels.tsx:287"
   ],
   "在上面那排分类开关之间转": [
-    "src/ui/keymap.ts:774"
+    "src/ui/keymap.ts:778"
   ],
   "在下面创建副本": [
     "src/sound2/ui/ArrangeView.tsx:1303"
@@ -9558,11 +9609,8 @@
     "src/animation/shared.tsx:21",
     "src/animation/templates.ts:62"
   ],
-  "在地面或任意一个面上按住拖出底面；按住 Shift 锁定鼠标所在的平面": [
-    "src/solid/ui/Stage.tsx:390"
-  ],
   "在地面或墙面上找一块长方形，依次点出它的四个角": [
-    "src/bitmap/ui/TopBar.tsx:280"
+    "src/bitmap/ui/TopBar.tsx:281"
   ],
   "在场景「{name}」中，切换到该场景后可跳转": [
     "src/datapanel/Detail.tsx:147",
@@ -9573,6 +9621,9 @@
   ],
   "在场的角色数，不含克隆体和舞台": [
     "src/debug/f3/sources.ts:329"
+  ],
+  "在墙面、顶面这些平整的面上按住拖，门窗多大就拖多大": [
+    "src/solid/ui/gestures.ts:24"
   ],
   "在声音编辑器中打开": [
     "src/library/LibraryDetails.tsx:112",
@@ -9595,7 +9646,7 @@
     "src/tour/live.tsx:63"
   ],
   "在工作区空白处：快捷添加积木": [
-    "src/ui/keymap.ts:803"
+    "src/ui/keymap.ts:807"
   ],
   "在工作区里预览": [
     "src/ui/SettingsDialog.tsx:486"
@@ -9784,6 +9835,10 @@
   "在舞台上打开调试信息并进入编辑模式": [
     "src/debug/DebugPanel.tsx:674"
   ],
+  "在舞台上斜着看": [
+    "src/solid/ui/Panels.tsx:299",
+    "src/solid/ui/Toolbar.tsx:190"
+  ],
   "在舞台上标出": [
     "src/datapanel/v2/TargetsView.tsx:686"
   ],
@@ -9808,6 +9863,9 @@
     "src/animation/templates.ts:63",
     "src/animation/templates.ts:155"
   ],
+  "在这个角色里放一段积木：点绿旗后镜头倾斜": [
+    "src/solid/ui/Panels.tsx:302"
+  ],
   "在这里加标记": [
     "src/sound2/ui/ArrangeView.tsx:1339"
   ],
@@ -9818,7 +9876,7 @@
     "src/sound2/ui/ArrangeView.tsx:1387"
   ],
   "在透视平面里画时，复制的内容近大远小": [
-    "src/bitmap/ui/TopBar.tsx:261"
+    "src/bitmap/ui/TopBar.tsx:262"
   ],
   "在造型编辑器中绘制「{name}」，粒子将同步更新": [
     "src/particles/EffectEditor.tsx:545"
@@ -9983,7 +10041,7 @@
     "src/debug/f3/index.ts:264"
   ],
   "坑底": [
-    "src/solid/ui/Panels.tsx:90"
+    "src/solid/ui/Panels.tsx:159"
   ],
   "块": [
     "src/ui/ProjectStats.tsx:52",
@@ -9999,17 +10057,17 @@
     "src/blocks/CustomBlockDialog.tsx:1083"
   ],
   "坡面": [
-    "src/solid/ui/Panels.tsx:85"
+    "src/solid/ui/Panels.tsx:154"
   ],
   "垂直偏移": [
     "src/gameUI/MotionTuning.tsx:16"
   ],
   "垂直居中": [
-    "src/bitmap/ui/TopBar.tsx:91",
+    "src/bitmap/ui/TopBar.tsx:92",
     "src/paint2/ui/Inspector.tsx:544"
   ],
   "垂直等距": [
-    "src/bitmap/ui/TopBar.tsx:94"
+    "src/bitmap/ui/TopBar.tsx:95"
   ],
   "垂直翻转": [
     "src/paint/batchCostumes.ts:58",
@@ -10026,9 +10084,6 @@
   ],
   "城市\u0004素材标签": [
     "src/libraries/LibraryPicker.tsx:41"
-  ],
-  "基于 Scratch 的 scratch-vm、scratch-render 与 Blockly。字标字体 D-DIN，图标 Lucide。": [
-    "src/ui/AboutPane.tsx:245"
   ],
   "基准尺寸": [
     "src/ui/SettingsDialog.tsx:228"
@@ -10055,7 +10110,7 @@
   "填充": [
     "src/bitmap/ui/session.ts:179",
     "src/bitmap/ui/session.ts:935",
-    "src/bitmap/ui/TopBar.tsx:392",
+    "src/bitmap/ui/TopBar.tsx:393",
     "src/paint2/ui/bits.tsx:67",
     "src/paint2/ui/Inspector.tsx:616",
     "src/paint2/ui/PaintBar.tsx:166",
@@ -10081,15 +10136,15 @@
     "src/themes/ThemePanel.tsx:619"
   ],
   "填模型里所有同色的方块": [
-    "src/solid/ui/Toolbar.tsx:65"
+    "src/solid/ui/Toolbar.tsx:75"
   ],
   "填满": [
     "src/tilemap/editor/Toolbar.tsx:415"
   ],
   "填色": [
-    "src/solid/ui/Toolbar.tsx:31",
-    "src/solid/ui/Toolbar.tsx:46",
-    "src/ui/keymap.ts:673"
+    "src/solid/ui/Toolbar.tsx:41",
+    "src/solid/ui/Toolbar.tsx:56",
+    "src/ui/keymap.ts:677"
   ],
   "墙体": [
     "src/engine/pages/fx/SelfPanel.tsx:20",
@@ -10125,10 +10180,10 @@
     "src/themes/presets.ts:136"
   ],
   "壁厚": [
-    "src/solid/ui/Panels.tsx:104"
+    "src/solid/ui/Panels.tsx:188"
   ],
   "壁厚 {n}": [
-    "src/solid/ui/gestures.ts:376"
+    "src/solid/ui/gestures.ts:680"
   ],
   "声像": [
     "src/sound2/ui/AutomationLane.tsx:131",
@@ -10278,11 +10333,11 @@
     "src/paint/Timeline.tsx:747",
     "src/paint/Timeline.tsx:1251",
     "src/paint/Timeline.tsx:1688",
-    "src/paint2/ui/ContextMenu.tsx:102",
+    "src/paint2/ui/ContextMenu.tsx:113",
     "src/panels/sprites/menus.tsx:176",
     "src/particles/Gallery.tsx:44",
     "src/particles/pops.tsx:404",
-    "src/solid/ui/Editor.tsx:178",
+    "src/solid/ui/Editor.tsx:215",
     "src/sound/SoundEditor.tsx:322",
     "src/sound2/ui/AutomationLane.tsx:1041",
     "src/sound2/ui/SpectralTools.tsx:510",
@@ -10290,7 +10345,7 @@
     "src/tilemap/editor/Inspector.tsx:372",
     "src/tilemap/editor/Inspector.tsx:950",
     "src/tilemap/editor/MapStrip.tsx:102",
-    "src/ui/keymap.ts:695"
+    "src/ui/keymap.ts:699"
   ],
   "复制\u0004剪贴板": [
     "src/files/editor/editMenu.tsx:81",
@@ -10381,13 +10436,13 @@
   "复制当前帧": [
     "src/paint/GifTimeline.tsx:174",
     "src/paint/GifTimeline.tsx:174",
-    "src/ui/keymap.ts:680"
+    "src/ui/keymap.ts:684"
   ],
   "复制成 CSS": [
     "src/themes/ThemePanel.tsx:918"
   ],
   "复制样式": [
-    "src/paint2/ui/ContextMenu.tsx:113",
+    "src/paint2/ui/ContextMenu.tsx:124",
     "src/paint2/ui/More.tsx:218"
   ],
   "复制框内积木为 DSL": [
@@ -10436,7 +10491,7 @@
   ],
   "复合路径": [
     "src/paint2/model/doc.ts:928",
-    "src/paint2/ui/ContextMenu.tsx:127",
+    "src/paint2/ui/ContextMenu.tsx:138",
     "src/paint2/ui/LayerMark.tsx:16",
     "src/paint2/ui/More.tsx:194",
     "src/ui/keymap.ts:439"
@@ -10456,8 +10511,8 @@
     "src/paint2/ui/Inspector.tsx:84"
   ],
   "外形": [
-    "src/solid/ui/Panels.tsx:103",
-    "src/solid/ui/Panels.tsx:111"
+    "src/solid/ui/Panels.tsx:187",
+    "src/solid/ui/Panels.tsx:195"
   ],
   "外描边": [
     "src/paint2/ui/Inspector.tsx:500"
@@ -10523,12 +10578,12 @@
     "src/tilemap/editor/Inspector.tsx:765"
   ],
   "多边形": [
-    "src/bitmap/ui/TopBar.tsx:386",
+    "src/bitmap/ui/TopBar.tsx:387",
     "src/paint2/ui/Tools.tsx:82",
     "src/ui/keymap.ts:349"
   ],
   "多边形套索：点出各个角，回车闭合": [
-    "src/bitmap/ui/TopBar.tsx:325"
+    "src/bitmap/ui/TopBar.tsx:326"
   ],
   "多音色柔音": [
     "src/sound2/audio/soundfont.ts:162"
@@ -10560,9 +10615,10 @@
     "src/bitmap/ui/BrushPanels.tsx:282",
     "src/bitmap/ui/Editor.tsx:455",
     "src/bitmap/ui/LayerPanel.tsx:108",
-    "src/bitmap/ui/TopBar.tsx:145",
-    "src/bitmap/ui/TopBar.tsx:159",
-    "src/bitmap/ui/TopBar.tsx:268",
+    "src/bitmap/ui/TopBar.tsx:146",
+    "src/bitmap/ui/TopBar.tsx:160",
+    "src/bitmap/ui/TopBar.tsx:269",
+    "src/bitmap/ui/TopBar.tsx:428",
     "src/blocks/loadBlockly.ts:105",
     "src/datapanel/v2/TargetsView.tsx:84",
     "src/datapanel/v2/TargetsView.tsx:646",
@@ -10655,8 +10711,8 @@
     "src/tilemap/api.ts:424"
   ],
   "天黑才亮": [
-    "src/solid/ui/Panels.tsx:165",
-    "src/solid/ui/Panels.tsx:165"
+    "src/solid/ui/Panels.tsx:249",
+    "src/solid/ui/Panels.tsx:249"
   ],
   "太空\u0004素材标签": [
     "src/libraries/LibraryPicker.tsx:36"
@@ -10696,7 +10752,7 @@
     "src/engine/pages/fx/FxRoot.tsx:1101"
   ],
   "套索": [
-    "src/bitmap/ui/TopBar.tsx:324"
+    "src/bitmap/ui/TopBar.tsx:325"
   ],
   "套索：框选任意形状": [
     "src/sound2/ui/SpectralTools.tsx:86"
@@ -10732,7 +10788,7 @@
     "src/sound2/model/presets.ts:202"
   ],
   "如需保留可编辑的版本，请先复制一份再转换。": [
-    "src/paint2/ui/CostumeEditor.tsx:3175"
+    "src/paint2/ui/CostumeEditor.tsx:3185"
   ],
   "如需保留尾音，仅加长「释放」，不要改动衰减，否则声音会变软。": [
     "src/sound2/model/presets.ts:336"
@@ -10783,7 +10839,7 @@
     "src/themes/ThemePanel.tsx:619"
   ],
   "字体「{font}」缺少以下字符：{chars}。请更换字体后再转为轮廓": [
-    "src/paint2/ui/useEditor.ts:3343"
+    "src/paint2/ui/useEditor.ts:3370"
   ],
   "字体会随作品保存，请确认有权分发。↓ 需要联网。": [
     "src/gameUI/Fonts.tsx:87"
@@ -10792,7 +10848,7 @@
     "src/gameUI/Fonts.tsx:54"
   ],
   "字号": [
-    "src/bitmap/ui/TopBar.tsx:195",
+    "src/bitmap/ui/TopBar.tsx:196",
     "src/debug/f3/EditUI.tsx:588",
     "src/paint2/ui/Inspector.tsx:601",
     "src/paint2/ui/Inspector.tsx:602",
@@ -10806,7 +10862,7 @@
     "src/debug/Memory.tsx:116"
   ],
   "字距": [
-    "src/bitmap/ui/TopBar.tsx:205",
+    "src/bitmap/ui/TopBar.tsx:206",
     "src/paint2/ui/Inspector.tsx:605",
     "src/paint2/ui/Inspector.tsx:607"
   ],
@@ -10854,7 +10910,7 @@
     "src/sound2/ui/SynthPanel.tsx:1036"
   ],
   "存成蒙版": [
-    "src/bitmap/ui/TopBar.tsx:165"
+    "src/bitmap/ui/TopBar.tsx:166"
   ],
   "存档": [
     "src/input/InputPanel.tsx:132"
@@ -10967,7 +11023,7 @@
     "src/sound2/ui/SpectralTools.tsx:473"
   ],
   "完成": [
-    "src/bitmap/ui/TopBar.tsx:207",
+    "src/bitmap/ui/TopBar.tsx:208",
     "src/blocks/CustomBlockDialog.tsx:1256",
     "src/blocks/ToolboxSettings.tsx:553",
     "src/debug/f3/EditUI.tsx:237",
@@ -10986,7 +11042,7 @@
     "src/ui/PreinstallExtensions.tsx:75"
   ],
   "完成\u0004编辑": [
-    "src/bitmap/ui/Side.tsx:75"
+    "src/bitmap/ui/Desk.tsx:309"
   ],
   "完整": [
     "src/debug/DebugPanel.tsx:633"
@@ -11046,7 +11102,7 @@
   ],
   "实际大小": [
     "src/tilemap/editor/Toolbar.tsx:484",
-    "src/ui/keymap.ts:701"
+    "src/ui/keymap.ts:705"
   ],
   "实际帧率": [
     "src/blocks/loadBlockly.ts:119",
@@ -11070,12 +11126,12 @@
   ],
   "容差": [
     "src/bitmap/ui/FilterPanel.tsx:143",
-    "src/bitmap/ui/TopBar.tsx:291",
-    "src/bitmap/ui/TopBar.tsx:336",
+    "src/bitmap/ui/TopBar.tsx:292",
+    "src/bitmap/ui/TopBar.tsx:337",
     "src/paint2/ui/ReplaceColour.tsx:97"
   ],
   "宽": [
-    "src/bitmap/ui/TopBar.tsx:506",
+    "src/bitmap/ui/TopBar.tsx:524",
     "src/debug/f3/EditUI.tsx:609",
     "src/paint2/ui/Inspector.tsx:569",
     "src/particles/groups/Emit.tsx:86",
@@ -11083,7 +11139,7 @@
     "src/particles/groups/Look.tsx:210",
     "src/particles/groups/Look.tsx:216",
     "src/particles/groups/Move.tsx:65",
-    "src/solid/ui/Panels.tsx:113",
+    "src/solid/ui/Panels.tsx:197",
     "src/tilemap/editor/Inspector.tsx:342",
     "src/tilemap/editor/Inspector.tsx:673",
     "src/tilemap/editor/Inspector.tsx:912",
@@ -11153,11 +11209,11 @@
     "src/themes/ThemePanel.tsx:205"
   ],
   "对称": [
-    "src/bitmap/ui/TopBar.tsx:304"
+    "src/bitmap/ui/TopBar.tsx:305"
   ],
   "对称和平铺": [
-    "src/bitmap/ui/Editor.tsx:103",
-    "src/bitmap/ui/Editor.tsx:404"
+    "src/bitmap/ui/Editor.tsx:104",
+    "src/bitmap/ui/Editor.tsx:391"
   ],
   "对话": [
     "src/panels/sprites/folderIcons.tsx:54"
@@ -11173,7 +11229,7 @@
     "src/debug/Watch.tsx:132"
   ],
   "对象选择：点一下选中物体，或者拉个框框住它": [
-    "src/bitmap/ui/TopBar.tsx:327"
+    "src/bitmap/ui/TopBar.tsx:328"
   ],
   "对路径和组内路径使用相同规则；关闭时保留描边宽度": [
     "src/ui/SettingsDialog.tsx:784"
@@ -11183,7 +11239,7 @@
   ],
   "对齐": [
     "src/bitmap/ui/session.ts:1129",
-    "src/bitmap/ui/TopBar.tsx:133",
+    "src/bitmap/ui/TopBar.tsx:134",
     "src/paint2/ui/Inspector.tsx:533",
     "src/sound2/ui/PianoRoll.tsx:2516"
   ],
@@ -11241,7 +11297,7 @@
   "导入动画": [
     "src/animation/importers.ts:645",
     "src/animation/importers.ts:675",
-    "src/paint/Timeline.tsx:2659"
+    "src/paint/Timeline.tsx:2662"
   ],
   "导入图片": [
     "src/paint2/ui/Tools.tsx:86"
@@ -11413,10 +11469,10 @@
     "src/paint2/ui/Inspector.tsx:320"
   ],
   "导出，保留图层": [
-    "src/bitmap/ui/TopBar.tsx:544"
+    "src/bitmap/ui/TopBar.tsx:562"
   ],
   "导航器": [
-    "src/bitmap/ui/Side.tsx:71"
+    "src/bitmap/ui/Desk.tsx:31"
   ],
   "寿命结束时在「火花」层生成 8 颗": [
     "src/particles/CodeReference.tsx:75"
@@ -11668,7 +11724,7 @@
     "src/extensions/catalogue.ts:197"
   ],
   "将文字转换为轮廓？": [
-    "src/paint2/ui/CostumeEditor.tsx:3168"
+    "src/paint2/ui/CostumeEditor.tsx:3178"
   ],
   "将旋转中心偏移设为 x: %1 y: %2\u0004积木": [
     "src/blocks/loadBlockly.ts:154"
@@ -11950,7 +12006,7 @@
     "src/particles/groups/Emit.tsx:34"
   ],
   "局部处理": [
-    "src/bitmap/ui/Editor.tsx:57",
+    "src/bitmap/ui/Editor.tsx:58",
     "src/bitmap/ui/session.ts:181",
     "src/ui/keymap.ts:578"
   ],
@@ -11977,8 +12033,8 @@
   ],
   "屋顶": [
     "src/solid/ui/gestures.ts:13",
-    "src/solid/ui/Toolbar.tsx:28",
-    "src/ui/keymap.ts:665"
+    "src/solid/ui/Toolbar.tsx:38",
+    "src/ui/keymap.ts:668"
   ],
   "屏幕": [
     "src/debug/f3/layout.ts:103",
@@ -11999,6 +12055,7 @@
     "src/sound2/model/doc.ts:329"
   ],
   "展开": [
+    "src/bitmap/ui/Desk.tsx:295",
     "src/bitmap/ui/LayerPanel.tsx:212",
     "src/debug/DebugPanel.tsx:994",
     "src/debug/f3/EditUI.tsx:693",
@@ -12012,12 +12069,13 @@
     "src/panels/sprites2/Row.tsx:548",
     "src/panels/sprites2/StageHeader.tsx:74",
     "src/search/SearchPalette.tsx:896",
+    "src/solid/ui/Panels.tsx:99",
     "src/sound2/ui/Inspector.tsx:218",
     "src/sound2/ui/SynthPanel.tsx:784",
     "src/tilemap/editor/Inspector.tsx:1319"
   ],
   "展开 / 收起同一处的多条": [
-    "src/ui/keymap.ts:772"
+    "src/ui/keymap.ts:776"
   ],
   "展开{noun}条": [
     "src/paint/FrameTimeline.tsx:23"
@@ -12098,7 +12156,7 @@
   ],
   "属性栏": [
     "src/engine/RigEditor.tsx:2487",
-    "src/solid/ui/Panels.tsx:227"
+    "src/solid/ui/Panels.tsx:332"
   ],
   "属性轨道": [
     "src/animation/Timeline.tsx:949"
@@ -12170,18 +12228,21 @@
     "src/paint2/ui/Shell.tsx:333",
     "src/panels/sprites/folderIcons.tsx:40"
   ],
+  "工具设置": [
+    "src/bitmap/ui/Desk.tsx:30"
+  ],
   "工具选项": [
-    "src/bitmap/ui/TopBar.tsx:606"
+    "src/bitmap/ui/TopBar.tsx:624"
   ],
   "左": [
-    "src/bitmap/ui/TopBar.tsx:197",
+    "src/bitmap/ui/TopBar.tsx:198",
     "src/input/dirs.ts:5",
     "src/paint2/ui/Inspector.tsx:611",
     "src/sound2/ui/Mixer.tsx:303",
     "src/sound2/ui/SamplerPanel.tsx:849"
   ],
   "左\u0004视图": [
-    "src/solid/ui/Stage.tsx:119"
+    "src/solid/ui/Stage.tsx:81"
   ],
   "左 {p}": [
     "src/sound2/ui/AutomationLane.tsx:134",
@@ -12204,23 +12265,28 @@
     "src/tilemap/shapes.tsx:22"
   ],
   "左右": [
-    "src/bitmap/ui/Editor.tsx:106"
+    "src/bitmap/ui/Editor.tsx:107",
+    "src/solid/ui/gestures.ts:533",
+    "src/solid/ui/Panels.tsx:174"
   ],
   "左右 · 来回飘": [
     "src/sound2/ui/SynthPanel.tsx:821"
   ],
+  "左右、上下移动": [
+    "src/solid/ui/Handles.tsx:31"
+  ],
   "左右各一份": [
-    "src/solid/ui/Panels.tsx:55",
-    "src/solid/ui/Panels.tsx:123",
-    "src/solid/ui/Panels.tsx:123",
-    "src/solid/ui/Panels.tsx:214",
-    "src/solid/ui/Panels.tsx:214"
+    "src/solid/ui/Panels.tsx:67",
+    "src/solid/ui/Panels.tsx:207",
+    "src/solid/ui/Panels.tsx:207",
+    "src/solid/ui/Panels.tsx:317",
+    "src/solid/ui/Panels.tsx:317"
   ],
   "左右对称": [
-    "src/ui/keymap.ts:674"
+    "src/ui/keymap.ts:678"
   ],
   "左右对称：画一边，另一边跟着有": [
-    "src/solid/ui/Toolbar.tsx:158"
+    "src/solid/ui/Toolbar.tsx:180"
   ],
   "左右居中": [
     "src/tilemap/editor/Inspector.tsx:721"
@@ -12231,11 +12297,17 @@
   "左右平衡音效": [
     "src/stage/monitorLabels.ts:94"
   ],
+  "左右歪": [
+    "src/solid/ui/Handles.tsx:28"
+  ],
+  "左右移动": [
+    "src/solid/ui/Handles.tsx:28"
+  ],
   "左右翻转": [
-    "src/bitmap/ui/TopBar.tsx:127",
+    "src/bitmap/ui/TopBar.tsx:128",
     "src/debug/session.ts:748",
     "src/panels/sprites/DirectionDial.tsx:77",
-    "src/solid/ui/Toolbar.tsx:126",
+    "src/solid/ui/Toolbar.tsx:136",
     "src/stage/monitorLabels.ts:44"
   ],
   "左对齐": [
@@ -12243,14 +12315,15 @@
     "src/paint2/ui/Inspector.tsx:611"
   ],
   "左旋": [
-    "src/bitmap/ui/TopBar.tsx:142"
+    "src/bitmap/ui/TopBar.tsx:143"
   ],
   "左栏": [
+    "src/bitmap/ui/Desk.tsx:247",
     "src/debug/f3/EditUI.tsx:523",
     "src/debug/f3/overlay.ts:1456"
   ],
   "左移 1（Shift ×10）": [
-    "src/ui/keymap.ts:704"
+    "src/ui/keymap.ts:708"
   ],
   "左移一帧": [
     "src/paint/GifTimeline.tsx:68",
@@ -12275,13 +12348,13 @@
   ],
   "左键": [
     "src/debug/session.ts:751",
-    "src/ui/keymap.ts:839"
+    "src/ui/keymap.ts:843"
   ],
   "左键\u0004积木": [
     "src/blocks/loadBlockly.ts:251"
   ],
   "左面": [
-    "src/solid/ui/Panels.tsx:85"
+    "src/solid/ui/Panels.tsx:154"
   ],
   "差值": [
     "src/bitmap/model/blend.ts:28",
@@ -12461,7 +12534,7 @@
     "src/collab/client/api.ts:457"
   ],
   "已另存为 SVG，原图片保留": [
-    "src/paint2/ui/CostumeEditor.tsx:1183"
+    "src/paint2/ui/CostumeEditor.tsx:1184"
   ],
   "已另存为 {path}": [
     "src/sound2/ui/SoundEditor.tsx:873"
@@ -12535,7 +12608,7 @@
     "src/themes/ThemePanel.tsx:461"
   ],
   "已复制样式": [
-    "src/paint2/ui/useEditor.ts:3791"
+    "src/paint2/ui/useEditor.ts:3821"
   ],
   "已复制调试信息": [
     "src/debug/f3/index.ts:206"
@@ -12734,7 +12807,7 @@
   "已拆分为 {n} 张造型": [
     "src/paint/PaintPanel.tsx:705",
     "src/paint/Timeline.tsx:1699",
-    "src/paint2/ui/CostumeEditor.tsx:1280"
+    "src/paint2/ui/CostumeEditor.tsx:1281"
   ],
   "已提取，可在声音列表中查看": [
     "src/sound2/ui/SoundEditor.tsx:1417"
@@ -12778,6 +12851,9 @@
   ],
   "已放入「{name}」": [
     "src/library/library.ts:728"
+  ],
+  "已放好积木，点绿旗就能看到": [
+    "src/solid/ui/Panels.tsx:305"
   ],
   "已放置": [
     "src/sound2/ui/SoundEditor.tsx:2443"
@@ -12938,7 +13014,7 @@
     "src/paint2/ui/Inspector.tsx:494"
   ],
   "已转换 {n} 处；无法获取字体「{which}」，使用该字体的文字保持不变": [
-    "src/paint2/ui/useEditor.ts:3365"
+    "src/paint2/ui/useEditor.ts:3392"
   ],
   "已载入录制文件：{project}，{length} 帧": [
     "src/debug/DebugPanel.tsx:610"
@@ -13124,7 +13200,7 @@
     "src/tilemap/editor/Inspector.tsx:740"
   ],
   "帧无法编码": [
-    "src/paint2/ui/CostumeEditor.tsx:827"
+    "src/paint2/ui/CostumeEditor.tsx:828"
   ],
   "帧率": [
     "src/animation/ClipMode.tsx:290",
@@ -13219,8 +13295,8 @@
     "src/animation/ClipMode.tsx:298"
   ],
   "平滑": [
-    "src/bitmap/ui/TopBar.tsx:242",
-    "src/bitmap/ui/TopBar.tsx:525",
+    "src/bitmap/ui/TopBar.tsx:243",
+    "src/bitmap/ui/TopBar.tsx:543",
     "src/paint2/ui/Inspector.tsx:335",
     "src/paint2/ui/PaintBar.tsx:56",
     "src/particles/groups/Move.tsx:92",
@@ -13230,7 +13306,7 @@
     "src/paint2/ui/Inspector.tsx:589"
   ],
   "平滑过渡": [
-    "src/bitmap/ui/TopBar.tsx:312"
+    "src/bitmap/ui/TopBar.tsx:313"
   ],
   "平滑追向目标，缩短时长更跟手。": [
     "src/gameUI/MotionTuning.tsx:77"
@@ -13249,17 +13325,17 @@
     "src/sound2/io/midiIn.ts:246"
   ],
   "平铺": [
-    "src/bitmap/ui/TopBar.tsx:632",
+    "src/bitmap/ui/TopBar.tsx:652",
     "src/paint/Timeline.tsx:2346",
     "src/paint2/ui/GradientEditor.tsx:481",
-    "src/solid/ui/Toolbar.tsx:125",
+    "src/solid/ui/Toolbar.tsx:135",
     "src/themes/ThemePanel.tsx:884"
   ],
   "平铺在地面上": [
-    "src/engine/standSection.ts:27"
+    "src/engine/standSection.ts:28"
   ],
   "平铺时画布向四周重复，画出边界的从另一边接上，用来画无缝贴图。": [
-    "src/bitmap/ui/Editor.tsx:116"
+    "src/bitmap/ui/Editor.tsx:117"
   ],
   "平铺，随工作区平移和缩放": [
     "src/themes/ThemePanel.tsx:873"
@@ -13273,7 +13349,7 @@
   "平面贴图": [
     "src/bitmap/ui/session.ts:2442",
     "src/bitmap/ui/session.ts:2496",
-    "src/bitmap/ui/TopBar.tsx:177"
+    "src/bitmap/ui/TopBar.tsx:178"
   ],
   "年": [
     "src/debug/session.ts:753",
@@ -13349,12 +13425,12 @@
   "应用\u0004变换": [
     "src/bitmap/ui/ColourPanel.tsx:117",
     "src/bitmap/ui/FilterPanel.tsx:229",
-    "src/bitmap/ui/TopBar.tsx:136",
-    "src/bitmap/ui/TopBar.tsx:148",
-    "src/bitmap/ui/TopBar.tsx:171",
-    "src/bitmap/ui/TopBar.tsx:184",
-    "src/bitmap/ui/TopBar.tsx:239",
-    "src/bitmap/ui/TopBar.tsx:529"
+    "src/bitmap/ui/TopBar.tsx:137",
+    "src/bitmap/ui/TopBar.tsx:149",
+    "src/bitmap/ui/TopBar.tsx:172",
+    "src/bitmap/ui/TopBar.tsx:185",
+    "src/bitmap/ui/TopBar.tsx:240",
+    "src/bitmap/ui/TopBar.tsx:547"
   ],
   "应用全部修改": [
     "src/sound2/model/doc.ts:344"
@@ -13417,6 +13493,9 @@
   "底边中点": [
     "src/animation/ImportDialog.tsx:381"
   ],
+  "底边离地面多高": [
+    "src/solid/ui/Panels.tsx:175"
+  ],
   "底部显示帧耗时柱状图": [
     "src/debug/f3/EditUI.tsx:624"
   ],
@@ -13426,7 +13505,7 @@
     "src/debug/f3/overlay.ts:404"
   ],
   "底面": [
-    "src/solid/ui/Panels.tsx:85"
+    "src/solid/ui/Panels.tsx:154"
   ],
   "康加鼓": [
     "src/sound2/audio/instruments.ts:113"
@@ -13554,6 +13633,10 @@
   "开始时即呈现已发射指定时长后的状态": [
     "src/particles/groups/Emit.tsx:157"
   ],
+  "开洞": [
+    "src/solid/ui/Toolbar.tsx:41",
+    "src/ui/keymap.ts:674"
+  ],
   "开着": [
     "src/sound2/ui/Mixer.tsx:707"
   ],
@@ -13623,7 +13706,7 @@
     "src/particles/groups/Emit.tsx:28"
   ],
   "弯曲": [
-    "src/bitmap/ui/TopBar.tsx:202",
+    "src/bitmap/ui/TopBar.tsx:203",
     "src/paint2/ui/More.tsx:88"
   ],
   "弯音": [
@@ -13664,7 +13747,8 @@
     "src/bitmap/ui/FilterPanel.tsx:166",
     "src/bitmap/ui/FilterPanel.tsx:170",
     "src/bitmap/ui/FilterPanel.tsx:186",
-    "src/bitmap/ui/TopBar.tsx:146",
+    "src/bitmap/ui/TopBar.tsx:147",
+    "src/bitmap/ui/TopBar.tsx:429",
     "src/debug/DebugSettings.tsx:46",
     "src/engine/pages/fx/LightPanel.tsx:96",
     "src/engine/pages/fx/ScenePanel.tsx:141",
@@ -13672,7 +13756,7 @@
     "src/particles/EffectEditor.tsx:483",
     "src/particles/groups/Look.tsx:256",
     "src/particles/groups/Move.tsx:70",
-    "src/solid/ui/Panels.tsx:160"
+    "src/solid/ui/Panels.tsx:244"
   ],
   "强调": [
     "src/themes/ThemePanel.tsx:95"
@@ -13764,8 +13848,8 @@
     "src/collab/ui/CollabPanel.tsx:237"
   ],
   "当前图层": [
-    "src/bitmap/ui/TopBar.tsx:34",
-    "src/bitmap/ui/TopBar.tsx:408"
+    "src/bitmap/ui/TopBar.tsx:35",
+    "src/bitmap/ui/TopBar.tsx:409"
   ],
   "当前图层是空的": [
     "src/bitmap/ui/session.ts:1592",
@@ -13983,7 +14067,7 @@
     "src/tour/live.tsx:72"
   ],
   "形体": [
-    "src/solid/ui/Panels.tsx:73"
+    "src/solid/ui/Panels.tsx:129"
   ],
   "形态": [
     "src/sound2/ui/ChordPanel.tsx:293"
@@ -13996,7 +14080,7 @@
   ],
   "形状": [
     "src/bitmap/ui/BrushPanels.tsx:261",
-    "src/bitmap/ui/Editor.tsx:50",
+    "src/bitmap/ui/Editor.tsx:51",
     "src/bitmap/ui/session.ts:179",
     "src/blocks/CustomBlockDialog.tsx:757",
     "src/paint2/ui/PaintBar.tsx:210",
@@ -14024,7 +14108,7 @@
     "src/ui/SettingsDialog.tsx:473"
   ],
   "彩色笔刷": [
-    "src/bitmap/ui/TopBar.tsx:215"
+    "src/bitmap/ui/TopBar.tsx:216"
   ],
   "彩虹": [
     "src/particles/CodeReference.tsx:121"
@@ -14036,7 +14120,7 @@
     "src/sound2/ui/SynthPanel.tsx:658"
   ],
   "往前一层": [
-    "src/paint2/ui/ContextMenu.tsx:161",
+    "src/paint2/ui/ContextMenu.tsx:172",
     "src/paint2/ui/Inspector.tsx:59",
     "src/ui/keymap.ts:403"
   ],
@@ -14050,12 +14134,12 @@
     "src/tilemap/shapes.tsx:27"
   ],
   "往后一层": [
-    "src/paint2/ui/ContextMenu.tsx:165",
+    "src/paint2/ui/ContextMenu.tsx:176",
     "src/paint2/ui/Inspector.tsx:60",
     "src/ui/keymap.ts:409"
   ],
   "往外拉长出来，往里推挖进去；点一下确定": [
-    "src/solid/ui/gestures.ts:109"
+    "src/solid/ui/gestures.ts:169"
   ],
   "往左上的坡": [
     "src/tilemap/shapes.tsx:25"
@@ -14074,7 +14158,7 @@
     "src/sound2/ui/SynthPanel.tsx:666"
   ],
   "径向": [
-    "src/bitmap/ui/TopBar.tsx:304"
+    "src/bitmap/ui/TopBar.tsx:305"
   ],
   "径向渐变": [
     "src/paint2/ui/GradientEditor.tsx:342",
@@ -14251,7 +14335,7 @@
     "src/sound2/ui/SynthPanel.tsx:1154"
   ],
   "恢复": [
-    "src/bitmap/ui/TopBar.tsx:143",
+    "src/bitmap/ui/TopBar.tsx:144",
     "src/debug/DebugSettings.tsx:74",
     "src/input/InputPanel.tsx:527",
     "src/input/KeySettings.tsx:227",
@@ -14321,6 +14405,8 @@
     "src/particles/sources.tsx:92"
   ],
   "恢复默认布局": [
+    "src/bitmap/ui/Desk.tsx:286",
+    "src/bitmap/ui/Desk.tsx:455",
     "src/datapanel/v2/DataPanel2.tsx:394"
   ],
   "恢复默认快捷键": [
@@ -14470,8 +14556,8 @@
     "src/engine/pages/fx/LightPanel.tsx:181"
   ],
   "所有图层": [
-    "src/bitmap/ui/TopBar.tsx:34",
-    "src/bitmap/ui/TopBar.tsx:408"
+    "src/bitmap/ui/TopBar.tsx:35",
+    "src/bitmap/ui/TopBar.tsx:409"
   ],
   "所有场景": [
     "src/blocks/CustomBlockDialog.tsx:1244",
@@ -14552,8 +14638,8 @@
     "src/tilemap/editor/Inspector.tsx:269"
   ],
   "手感": [
-    "src/bitmap/ui/Editor.tsx:148",
-    "src/bitmap/ui/Editor.tsx:414",
+    "src/bitmap/ui/Editor.tsx:149",
+    "src/bitmap/ui/Editor.tsx:401",
     "src/sound2/ui/SamplerPanel.tsx:917",
     "src/sound2/ui/SynthPanel.tsx:1127"
   ],
@@ -14645,9 +14731,6 @@
     "src/engine/pages/fx/FxRoot.tsx:978",
     "src/engine/pages/fx/ListCard.tsx:209"
   ],
-  "打开右侧面板": [
-    "src/bitmap/ui/TopBar.tsx:629"
-  ],
   "打开后自动运行": [
     "src/ui/ExportDialog.tsx:440"
   ],
@@ -14697,6 +14780,9 @@
   "打开这条轨的音色面板": [
     "src/sound2/ui/Inspector.tsx:453"
   ],
+  "打开面板": [
+    "src/bitmap/ui/TopBar.tsx:649"
+  ],
   "打开音频素材…": [
     "src/sound2/ui/ArrangeView.tsx:1421"
   ],
@@ -14704,7 +14790,7 @@
     "src/animation/StatePanel.tsx:169"
   ],
   "扩展": [
-    "src/bitmap/ui/TopBar.tsx:292",
+    "src/bitmap/ui/TopBar.tsx:293",
     "src/debug/f3/layout.ts:153",
     "src/debug/f3/layout.ts:169",
     "src/debug/f3/sources.ts:733",
@@ -14713,7 +14799,7 @@
     "src/paint2/ui/Inspector.tsx:292"
   ],
   "扩展 1 像素": [
-    "src/bitmap/ui/TopBar.tsx:357"
+    "src/bitmap/ui/TopBar.tsx:358"
   ],
   "扩展 ID 冲突或积木定义无效": [
     "src/agent/addonDev.ts:113"
@@ -14787,6 +14873,9 @@
     "src/panels/sprites/useCodeFiles.ts:358",
     "src/vm/tree.ts:692",
     "src/vm/tree.ts:1158"
+  ],
+  "扩展画布": [
+    "src/debug/f3/sources.ts:377"
   ],
   "扩展网址或 ID": [
     "src/extensions/ExtensionLibrary.tsx:464"
@@ -14871,6 +14960,9 @@
   "把「{folder}」设为物体": [
     "src/engine/objects.ts:1271"
   ],
+  "把「{name}」单独拿出来": [
+    "src/bitmap/ui/Desk.tsx:285"
+  ],
   "把「{name}」移到分类": [
     "src/datapanel/v2/actions.tsx:375"
   ],
@@ -14888,7 +14980,7 @@
     "src/dock/LayoutBar.tsx:621"
   ],
   "把平面这一块变成从正上方看的样子，可以拿来当纹理": [
-    "src/bitmap/ui/TopBar.tsx:277"
+    "src/bitmap/ui/TopBar.tsx:278"
   ],
   "把所有「%1」消息改名为：": [
     "src/blocks/loadBlockly.ts:139"
@@ -14900,13 +14992,13 @@
     "src/paint/Timeline.tsx:2240"
   ],
   "把这张图按同样的疏密铺到所有面": [
-    "src/solid/ui/Toolbar.tsx:128"
+    "src/solid/ui/Toolbar.tsx:138"
   ],
   "把选区取成图案": [
-    "src/bitmap/ui/TopBar.tsx:74"
+    "src/bitmap/ui/TopBar.tsx:75"
   ],
   "抓手": [
-    "src/bitmap/ui/Editor.tsx:61",
+    "src/bitmap/ui/Editor.tsx:62",
     "src/bitmap/ui/session.ts:181",
     "src/ui/keymap.ts:648"
   ],
@@ -14929,9 +15021,9 @@
     "src/engine/pages/fx/SelfPanel.tsx:242"
   ],
   "抖动 {n}": [
-    "src/bitmap/ui/TopBar.tsx:312",
     "src/bitmap/ui/TopBar.tsx:313",
-    "src/bitmap/ui/TopBar.tsx:313"
+    "src/bitmap/ui/TopBar.tsx:314",
+    "src/bitmap/ui/TopBar.tsx:314"
   ],
   "抖动笔": [
     "src/bitmap/model/library.ts:196"
@@ -14949,18 +15041,18 @@
     "src/paint2/ui/NodeTools.tsx:229"
   ],
   "抠到新图层": [
-    "src/bitmap/ui/TopBar.tsx:165"
+    "src/bitmap/ui/TopBar.tsx:166"
   ],
   "抠图": [
-    "src/bitmap/ui/Editor.tsx:48",
+    "src/bitmap/ui/Editor.tsx:49",
     "src/bitmap/ui/session.ts:180",
     "src/bitmap/ui/session.ts:2883",
     "src/bitmap/ui/session.ts:2891",
-    "src/bitmap/ui/TopBar.tsx:154",
+    "src/bitmap/ui/TopBar.tsx:155",
     "src/ui/keymap.ts:512"
   ],
   "抠得不准的地方，涂几笔就会重算": [
-    "src/bitmap/ui/TopBar.tsx:168"
+    "src/bitmap/ui/TopBar.tsx:169"
   ],
   "报告块": [
     "src/search/replace/blockMeta.ts:35"
@@ -14968,14 +15060,11 @@
   "抬笔": [
     "src/debug/session.ts:688"
   ],
-  "抬高、放低": [
-    "src/solid/ui/Stage.tsx:59"
-  ],
   "拆分": [
     "src/datapanel/ListTable.tsx:333",
     "src/paint/GifTimeline.tsx:85",
     "src/paint/Timeline.tsx:1694",
-    "src/paint2/ui/CostumeEditor.tsx:1276"
+    "src/paint2/ui/CostumeEditor.tsx:1277"
   ],
   "拆分到右侧": [
     "src/files/FileWindows.tsx:251"
@@ -15018,7 +15107,7 @@
     "src/paint/Timeline.tsx:1608"
   ],
   "拉正到新图层": [
-    "src/bitmap/ui/TopBar.tsx:277"
+    "src/bitmap/ui/TopBar.tsx:278"
   ],
   "拍": [
     "src/animation/ClipMode.tsx:340",
@@ -15040,7 +15129,7 @@
     "src/agent/localMcp.ts:158"
   ],
   "拖住这一侧拉长、缩短": [
-    "src/solid/ui/Stage.tsx:74"
+    "src/solid/ui/Handles.tsx:158"
   ],
   "拖入工作区即可使用这段积木": [
     "src/blocks/comments/snippetDom.ts:143"
@@ -15058,10 +15147,10 @@
     "src/tilemap/editor/Toolbar.tsx:327"
   ],
   "拖出一个矩形": [
-    "src/solid/ui/Toolbar.tsx:57"
+    "src/solid/ui/Toolbar.tsx:67"
   ],
   "拖出一条直线": [
-    "src/solid/ui/Toolbar.tsx:57"
+    "src/solid/ui/Toolbar.tsx:67"
   ],
   "拖出以使用 →": [
     "src/blocks/comments/snippetDom.ts:237"
@@ -15073,10 +15162,10 @@
     "src/animation/Graph.tsx:1288"
   ],
   "拖出底面，松手后上下移动定高度": [
-    "src/solid/ui/Toolbar.tsx:58"
+    "src/solid/ui/Toolbar.tsx:68"
   ],
   "拖出的是副本": [
-    "src/ui/keymap.ts:767"
+    "src/ui/keymap.ts:771"
   ],
   "拖到一个状态上，把它设为入口": [
     "src/animation/Graph.tsx:1200"
@@ -15112,6 +15201,9 @@
   "拖动其中一行的把手一起移动；Delete 删除": [
     "src/debug/f3/EditUI.tsx:657"
   ],
+  "拖动可以换位置": [
+    "src/bitmap/ui/Desk.tsx:298"
+  ],
   "拖动可调整列的顺序": [
     "src/datapanel/v2/VarTable.tsx:484"
   ],
@@ -15134,7 +15226,7 @@
     "src/debug/f3/overlay.ts:276"
   ],
   "拖动排序：{title}": [
-    "src/paint2/ui/bits.tsx:303"
+    "src/paint2/ui/bits.tsx:311"
   ],
   "拖动改大小": [
     "src/blocks/minimap/Minimap.tsx:864"
@@ -15147,24 +15239,24 @@
     "src/sound2/ui/ChordPanel.tsx:52"
   ],
   "拖动时按住": [
-    "src/ui/keymap.ts:765",
-    "src/ui/keymap.ts:766",
-    "src/ui/keymap.ts:767"
+    "src/ui/keymap.ts:769",
+    "src/ui/keymap.ts:770",
+    "src/ui/keymap.ts:771"
   ],
   "拖动框选节点，点击轮廓添加节点": [
     "src/paint2/ui/NodeTools.tsx:207"
   ],
   "拖动灯，看凹凸的效果": [
-    "src/solid/ui/Stage.tsx:445"
+    "src/solid/ui/Stage.tsx:481"
   ],
   "拖动画面上的圆点改灭点，可以拖到画布外面。": [
-    "src/bitmap/ui/Editor.tsx:138"
+    "src/bitmap/ui/Editor.tsx:139"
   ],
   "拖动移动画布；用别的工具时按住空格也可以": [
-    "src/bitmap/ui/TopBar.tsx:404"
+    "src/bitmap/ui/TopBar.tsx:405"
   ],
   "拖动移动，拖角缩放，在外面拖动旋转": [
-    "src/bitmap/ui/TopBar.tsx:182"
+    "src/bitmap/ui/TopBar.tsx:183"
   ],
   "拖动窗口，点击打开菜单": [
     "src/dock/DockRoot.tsx:1064"
@@ -15173,7 +15265,7 @@
     "src/themes/sounds.ts:31"
   ],
   "拖动网格上的点": [
-    "src/bitmap/ui/TopBar.tsx:134"
+    "src/bitmap/ui/TopBar.tsx:135"
   ],
   "拖动色条两端调整音区，拖动中间整体移动。三角标记为该采样的原始音高。": [
     "src/sound2/ui/SamplerPanel.tsx:763"
@@ -15194,11 +15286,15 @@
   "拖动调整力场中心": [
     "src/particles/Gizmos.tsx:297"
   ],
+  "拖动调整大小": [
+    "src/bitmap/ui/Desk.tsx:403"
+  ],
   "拖动调整宽度": [
     "src/panels/BlocksPanel.tsx:3573",
     "src/particles/Gizmos.tsx:272"
   ],
   "拖动调整宽度，双击恢复默认": [
+    "src/bitmap/ui/Desk.tsx:376",
     "src/paint2/ui/Shell.tsx:139"
   ],
   "拖动调整扩散角": [
@@ -15248,10 +15344,10 @@
     "src/sound2/ui/SamplerPanel.tsx:655"
   ],
   "拖角、拖边和改宽高时宽高比不变，按住 Shift 临时反过来": [
-    "src/bitmap/ui/TopBar.tsx:126"
+    "src/bitmap/ui/TopBar.tsx:127"
   ],
   "拖角对齐透视，拖边改大小，按住 Ctrl 拖边拉出垂直的面": [
-    "src/bitmap/ui/TopBar.tsx:279"
+    "src/bitmap/ui/TopBar.tsx:280"
   ],
   "拖过区域合并，Alt 删除": [
     "src/paint2/ui/ShapeBuilderPanel.tsx:40"
@@ -15455,7 +15551,7 @@
     "src/plugins/builtin/code-batch-select.ts:1168"
   ],
   "按住 Alt 点一下，定复制的来源": [
-    "src/bitmap/ui/TopBar.tsx:263"
+    "src/bitmap/ui/TopBar.tsx:264"
   ],
   "按住 Ctrl 或 Shift 点，一次选好几个": [
     "src/library/PickDialog.tsx:429"
@@ -15464,10 +15560,10 @@
     "src/plugins/builtin/code-batch-select.ts:1151"
   ],
   "按住 Ctrl 擦除，Alt 吸色，Shift 锁定在这一层；右键拖动转视角": [
-    "src/solid/ui/gestures.ts:607"
+    "src/solid/ui/gestures.ts:865"
   ],
   "按住 Ctrl 滚动是另一种": [
-    "src/bitmap/ui/TopBar.tsx:625"
+    "src/bitmap/ui/TopBar.tsx:644"
   ],
   "按住 Shift 临时切换": [
     "src/tilemap/editor/Toolbar.tsx:416",
@@ -15480,7 +15576,7 @@
     "src/debug/DebugPanel.tsx:1231"
   ],
   "按住一个平面往里拖，四周自动留一圈壁": [
-    "src/solid/ui/gestures.ts:603"
+    "src/solid/ui/gestures.ts:860"
   ],
   "按住即持续发声（循环）": [
     "src/sound2/ui/InstrumentMaker.tsx:993"
@@ -15548,7 +15644,7 @@
     "src/particles/groups/Move.tsx:111"
   ],
   "按图的明暗算": [
-    "src/solid/ui/Panels.tsx:158"
+    "src/solid/ui/Panels.tsx:242"
   ],
   "按图的长宽比认：一排正方形的帧是几列，一竖排是几行": [
     "src/particles/groups/Look.tsx:169"
@@ -15566,14 +15662,11 @@
   "按存活时间左右摆动": [
     "src/particles/CodeReference.tsx:71"
   ],
-  "按屏幕分辨率绘制画笔": [
-    "src/ui/ProjectSettings.tsx:185"
-  ],
   "按底部生成": [
-    "src/solid/ui/Panels.tsx:202"
+    "src/solid/ui/Panels.tsx:286"
   ],
   "按底部重新生成": [
-    "src/solid/ui/Panels.tsx:202"
+    "src/solid/ui/Panels.tsx:286"
   ],
   "按引用": [
     "src/library/LibraryPanel.tsx:76"
@@ -15629,16 +15722,16 @@
     "src/particles/groups/FrameStrip.tsx:213"
   ],
   "按画布对齐": [
-    "src/bitmap/ui/TopBar.tsx:88"
+    "src/bitmap/ui/TopBar.tsx:89"
   ],
   "按看到的画面来补，结果画在当前图层": [
-    "src/bitmap/ui/TopBar.tsx:269"
+    "src/bitmap/ui/TopBar.tsx:270"
   ],
   "按移动距离": [
     "src/particles/pops.tsx:274"
   ],
   "按站在地上的部分生成这张造型的碰撞体": [
-    "src/solid/ui/Panels.tsx:202"
+    "src/solid/ui/Panels.tsx:286"
   ],
   "按类别色原样显示": [
     "src/themes/model.ts:67"
@@ -15685,7 +15778,7 @@
     "src/ui/ProjectSettings.tsx:169"
   ],
   "按调色板的先后顺序加深或提亮已有的颜色": [
-    "src/bitmap/ui/TopBar.tsx:255"
+    "src/bitmap/ui/TopBar.tsx:256"
   ],
   "按距离发射": [
     "src/particles/groups/Emit.tsx:59",
@@ -15707,7 +15800,7 @@
     "src/animation/importers.ts:695"
   ],
   "按选区对齐": [
-    "src/bitmap/ui/TopBar.tsx:88"
+    "src/bitmap/ui/TopBar.tsx:89"
   ],
   "按造型 UV 读取前景遮挡程度，可超出造型，舞台外为 0。": [
     "src/files/editor/shaderApi.ts:92"
@@ -15757,30 +15850,30 @@
     "src/paint/TweenSettings.tsx:96"
   ],
   "按颜色": [
-    "src/bitmap/ui/TopBar.tsx:104"
+    "src/bitmap/ui/TopBar.tsx:105"
   ],
   "按颜色分层描摹为一组彩色矢量": [
     "src/paint2/ui/Inspector.tsx:342"
   ],
   "按颜色区分主体和背景，适合纯色背景、线稿和像素画": [
-    "src/bitmap/ui/TopBar.tsx:104"
+    "src/bitmap/ui/TopBar.tsx:105"
   ],
   "按默认顺序排列": [
     "src/panels/sprites/menus.tsx:205",
     "src/vm/tree.ts:1321"
   ],
   "挖{kind}": [
-    "src/solid/ui/gestures.ts:120"
+    "src/solid/ui/gestures.ts:182"
   ],
   "挖深": [
-    "src/solid/ui/Panels.tsx:105",
-    "src/solid/ui/Panels.tsx:113"
+    "src/solid/ui/Panels.tsx:189",
+    "src/solid/ui/Panels.tsx:197"
   ],
   "挖深 {n}": [
-    "src/solid/ui/gestures.ts:121"
+    "src/solid/ui/gestures.ts:183"
   ],
   "挖穿": [
-    "src/solid/ui/gestures.ts:303"
+    "src/solid/ui/gestures.ts:433"
   ],
   "挡光": [
     "src/tilemap/editor/Inspector.tsx:229",
@@ -15865,9 +15958,9 @@
     "src/sound2/audio/soundfont.ts:171"
   ],
   "掏空": [
-    "src/solid/ui/gestures.ts:290",
-    "src/solid/ui/Toolbar.tsx:31",
-    "src/ui/keymap.ts:671"
+    "src/solid/ui/gestures.ts:420",
+    "src/solid/ui/Toolbar.tsx:41",
+    "src/ui/keymap.ts:675"
   ],
   "排列": [
     "src/apps/AchievementsPanel.tsx:35",
@@ -15905,7 +15998,7 @@
     "src/debug/DebugPanel.tsx:651"
   ],
   "接到对面，长 {n}": [
-    "src/solid/ui/gestures.ts:125"
+    "src/solid/ui/gestures.ts:187"
   ],
   "接收": [
     "src/datapanel/v2/BroadcastView.tsx:277"
@@ -15963,17 +16056,17 @@
     "src/files/editor/shaderApi.ts:58"
   ],
   "推": [
-    "src/bitmap/ui/TopBar.tsx:142"
+    "src/bitmap/ui/TopBar.tsx:143"
   ],
   "推向{dir}": [
     "src/input/InputPanel.tsx:749",
     "src/input/TouchView.tsx:201"
   ],
   "推拉整个面，不分颜色": [
-    "src/solid/ui/Toolbar.tsx:62"
+    "src/solid/ui/Toolbar.tsx:72"
   ],
   "推拉：把一片面拉高或推低": [
-    "src/solid/ui/Toolbar.tsx:46"
+    "src/solid/ui/Toolbar.tsx:56"
   ],
   "推高": [
     "src/sound2/ui/SynthPanel.tsx:564"
@@ -15999,7 +16092,7 @@
   "描边": [
     "src/bitmap/ui/FilterPanel.tsx:23",
     "src/bitmap/ui/LayerPanel.tsx:76",
-    "src/bitmap/ui/TopBar.tsx:392",
+    "src/bitmap/ui/TopBar.tsx:393",
     "src/debug/f3/EditUI.tsx:584",
     "src/paint2/ui/bits.tsx:67",
     "src/paint2/ui/Inspector.tsx:630",
@@ -16020,7 +16113,7 @@
     "src/ui/SettingsDialog.tsx:784"
   ],
   "提亮": [
-    "src/bitmap/ui/TopBar.tsx:257"
+    "src/bitmap/ui/TopBar.tsx:258"
   ],
   "提到成员": [
     "src/collab/comments/ui.tsx:218"
@@ -16265,14 +16358,14 @@
     "src/App.tsx:1052"
   ],
   "搭方块": [
-    "src/solid/ui/Toolbar.tsx:30",
-    "src/ui/keymap.ts:670"
+    "src/solid/ui/Toolbar.tsx:40",
+    "src/ui/keymap.ts:673"
   ],
   "搭配单音模式和 60 毫秒滑音可得到 303 的 acid 音色；将共振调回 2 则变为普通贝斯。": [
     "src/sound2/model/presets.ts:216"
   ],
   "摆到正中": [
-    "src/solid/ui/Panels.tsx:216"
+    "src/solid/ui/Panels.tsx:321"
   ],
   "摆法": [
     "src/sound2/ui/ChordPanel.tsx:292"
@@ -16300,15 +16393,14 @@
     "src/sound2/audio/soundfont.ts:139"
   ],
   "撑满": [
-    "src/solid/ui/Toolbar.tsx:125"
+    "src/solid/ui/Toolbar.tsx:135"
   ],
   "撤掉频谱编辑": [
     "src/sound2/model/doc.ts:290"
   ],
   "撤销": [
     "src/apps/backpack/CloudBackpack.tsx:298",
-    "src/bitmap/ui/Side.tsx:86",
-    "src/bitmap/ui/TopBar.tsx:609",
+    "src/bitmap/ui/TopBar.tsx:627",
     "src/codemode/pageDoc.ts:3046",
     "src/datapanel/v2/actions.tsx:96",
     "src/debug/f3/EditUI.tsx:139",
@@ -16327,14 +16419,14 @@
     "src/themes/sounds.ts:36",
     "src/themes/ThemePanel.tsx:1098",
     "src/ui/keymap.ts:233",
-    "src/ui/keymap.ts:691"
+    "src/ui/keymap.ts:695"
   ],
   "撤销  Ctrl+Z": [
     "src/animation/Timeline.tsx:673",
     "src/engine/pages/fx/FxRoot.tsx:1031",
     "src/paint2/ui/Shell.tsx:286",
     "src/particles/Hud.tsx:24",
-    "src/solid/ui/Toolbar.tsx:165",
+    "src/solid/ui/Toolbar.tsx:187",
     "src/tilemap/editor/Toolbar.tsx:478"
   ],
   "撤销一轮改动": [
@@ -16399,7 +16491,7 @@
     "src/blocks/loadBlockly.ts:199"
   ],
   "播放 / 停止": [
-    "src/ui/keymap.ts:678"
+    "src/ui/keymap.ts:682"
   ],
   "播放 {name}": [
     "src/sound2/io/blocksOut.ts:366"
@@ -16484,7 +16576,7 @@
     "src/tilemap/editor/Toolbar.tsx:391"
   ],
   "擦除": [
-    "src/solid/ui/Toolbar.tsx:45",
+    "src/solid/ui/Toolbar.tsx:55",
     "src/tilemap/editor/Toolbar.tsx:292"
   ],
   "支持拼音和首字母；多个词用空格分隔。": [
@@ -16494,7 +16586,7 @@
     "src/datapanel/VarList.tsx:322"
   ],
   "收口": [
-    "src/solid/ui/Panels.tsx:122"
+    "src/solid/ui/Panels.tsx:206"
   ],
   "收回": [
     "src/engine/pages/fx/FxRoot.tsx:814"
@@ -16502,14 +16594,17 @@
   "收回舞台": [
     "src/ui/StageControls.tsx:166"
   ],
+  "收成图标": [
+    "src/bitmap/ui/Desk.tsx:247"
+  ],
   "收笔变细": [
     "src/bitmap/ui/BrushPanels.tsx:180"
   ],
   "收缩": [
-    "src/bitmap/ui/TopBar.tsx:143"
+    "src/bitmap/ui/TopBar.tsx:144"
   ],
   "收缩 1 像素": [
-    "src/bitmap/ui/TopBar.tsx:358"
+    "src/bitmap/ui/TopBar.tsx:359"
   ],
   "收藏": [
     "src/bitmap/ui/BrushPanels.tsx:94",
@@ -16522,6 +16617,7 @@
     "src/apps/AchievementsPanel.tsx:17"
   ],
   "收起": [
+    "src/bitmap/ui/Desk.tsx:295",
     "src/bitmap/ui/LayerPanel.tsx:212",
     "src/collab/comments/ChatFloat.tsx:239",
     "src/collab/comments/ChatFloat.tsx:239",
@@ -16539,6 +16635,7 @@
     "src/particles/groups/Move.tsx:176",
     "src/search/replace/WellDemo.tsx:49",
     "src/search/SearchPalette.tsx:806",
+    "src/solid/ui/Panels.tsx:99",
     "src/sound2/ui/Inspector.tsx:218",
     "src/sound2/ui/SoundEditor.tsx:3571",
     "src/tilemap/editor/Inspector.tsx:1319",
@@ -16559,9 +16656,6 @@
     "src/dock/DockRoot.tsx:1171",
     "src/dock/DockRoot.tsx:1204"
   ],
-  "收起右侧面板": [
-    "src/bitmap/ui/TopBar.tsx:629"
-  ],
   "收起图层": [
     "src/paint2/ui/Shell.tsx:201"
   ],
@@ -16577,7 +16671,10 @@
     "src/paint/PaintPanel.tsx:906"
   ],
   "收起形体": [
-    "src/solid/ui/Editor.tsx:195"
+    "src/solid/ui/Editor.tsx:235"
+  ],
+  "收起所有面板": [
+    "src/bitmap/ui/TopBar.tsx:649"
   ],
   "收起演奏曲线": [
     "src/sound2/ui/AutomationLane.tsx:999"
@@ -16664,6 +16761,10 @@
   "改回跟着轨道": [
     "src/sound2/ui/ArrangeView.tsx:483"
   ],
+  "改大小": [
+    "src/solid/ui/Toolbar.tsx:34",
+    "src/ui/keymap.ts:665"
+  ],
   "改成": [
     "src/sound2/ui/SamplerPanel.tsx:678",
     "src/themes/BlockLookSections.tsx:174"
@@ -16700,20 +16801,23 @@
     "src/paint2/ui/GradientEditor.tsx:479"
   ],
   "放下工具": [
-    "src/ui/keymap.ts:713"
+    "src/ui/keymap.ts:717"
   ],
   "放下积木": [
     "src/themes/sounds.ts:31"
   ],
   "放到画面正中": [
-    "src/bitmap/ui/TopBar.tsx:411"
+    "src/bitmap/ui/TopBar.tsx:412"
+  ],
+  "放回侧栏": [
+    "src/bitmap/ui/Desk.tsx:402"
   ],
   "放大": [
     "src/animation/Graph.tsx:1314",
     "src/animation/Timeline.tsx:716",
     "src/announcements/ImageViewer.tsx:245",
     "src/bitmap/ui/Navigator.tsx:94",
-    "src/bitmap/ui/TopBar.tsx:70",
+    "src/bitmap/ui/TopBar.tsx:71",
     "src/engine/pages/fx/FxRoot.tsx:1036",
     "src/engine/RigEditor.tsx:2252",
     "src/files/VideoFilePreview.tsx:572",
@@ -16728,7 +16832,7 @@
     "src/tilemap/editor/Toolbar.tsx:488"
   ],
   "放大到 600% 以上时显示": [
-    "src/bitmap/ui/TopBar.tsx:618"
+    "src/bitmap/ui/TopBar.tsx:637"
   ],
   "放大时平滑像素。像素画建议关闭，手绘大图建议开启": [
     "src/tilemap/editor/Setup.tsx:179"
@@ -16747,7 +16851,7 @@
     "src/apps/BackpackPanel.tsx:140"
   ],
   "放置": [
-    "src/solid/ui/Toolbar.tsx:45"
+    "src/solid/ui/Toolbar.tsx:55"
   ],
   "放置一个": [
     "src/engine/RigEditor.tsx:2701"
@@ -16946,6 +17050,9 @@
   "整个图层位于角色之前或之后，取决于它在图层列表中的位置": [
     "src/tilemap/editor/Inspector.tsx:217"
   ],
+  "整个放大、缩小": [
+    "src/solid/ui/Handles.tsx:161"
+  ],
   "整个片段倒序": [
     "src/animation/Timeline.tsx:656",
     "src/animation/Timeline.tsx:682"
@@ -16967,7 +17074,7 @@
     "src/sound2/ui/SynthPanel.tsx:734"
   ],
   "整体变换": [
-    "src/bitmap/ui/TopBar.tsx:132"
+    "src/bitmap/ui/TopBar.tsx:133"
   ],
   "整体接收光照的比例，0 为不受光照影响": [
     "src/engine/pages/fx/SelfPanel.tsx:179"
@@ -17000,22 +17107,22 @@
     "src/paint/TweenSettings.tsx:59"
   ],
   "整张": [
-    "src/solid/ui/Panels.tsx:163"
+    "src/solid/ui/Panels.tsx:247"
   ],
   "整张一个": [
     "src/animation/ImportDialog.tsx:353"
   ],
   "整张上下翻转": [
-    "src/bitmap/ui/TopBar.tsx:532"
+    "src/bitmap/ui/TopBar.tsx:550"
   ],
   "整张向右转 90°": [
-    "src/bitmap/ui/TopBar.tsx:534"
+    "src/bitmap/ui/TopBar.tsx:552"
   ],
   "整张向左转 90°": [
-    "src/bitmap/ui/TopBar.tsx:533"
+    "src/bitmap/ui/TopBar.tsx:551"
   ],
   "整张左右翻转": [
-    "src/bitmap/ui/TopBar.tsx:531"
+    "src/bitmap/ui/TopBar.tsx:549"
   ],
   "整数": [
     "src/debug/f3/EditUI.tsx:413"
@@ -17049,7 +17156,7 @@
     "src/engine/pages/fx/FxRoot.tsx:861"
   ],
   "整面": [
-    "src/solid/ui/Toolbar.tsx:62"
+    "src/solid/ui/Toolbar.tsx:72"
   ],
   "整页": [
     "src/panels/BlocksPanel.tsx:643"
@@ -17072,8 +17179,14 @@
   "文件一律按 UTF-8 读写。": [
     "src/files/editor/StatusBar.tsx:190"
   ],
+  "文件不完整，或不是 .fbx 模型": [
+    "src/solid/io/fbx.ts:12"
+  ],
   "文件不完整，或不是 .glb 模型": [
-    "src/solid/io/glb.ts:28"
+    "src/solid/io/glb.ts:14"
+  ],
+  "文件不完整，或不是 .obj 模型": [
+    "src/solid/io/obj.ts:98"
   ],
   "文件不完整，或不是 .vox 模型": [
     "src/solid/io/vox.ts:16"
@@ -17098,7 +17211,7 @@
     "src/ui/SettingsDialog.tsx:467"
   ],
   "文件太大，最多 {n} MB": [
-    "src/solid/io/importer.ts:67"
+    "src/solid/io/importer.ts:94"
   ],
   "文件夹": [
     "src/apps/backpack/CloudBackpack.tsx:32",
@@ -17151,10 +17264,10 @@
     "src/paint/saveGifWebmProject.ts:19"
   ],
   "文件已保存": [
-    "src/paint2/ui/CostumeEditor.tsx:1200"
+    "src/paint2/ui/CostumeEditor.tsx:1201"
   ],
   "文件已在别处更新。确定用本地修改覆盖远端版本吗？": [
-    "src/paint2/ui/CostumeEditor.tsx:1115",
+    "src/paint2/ui/CostumeEditor.tsx:1116",
     "src/sound2/ui/SoundEditor.tsx:860"
   ],
   "文件已在别处更新；本地修改保留，保存将覆盖远端版本。": [
@@ -17163,7 +17276,8 @@
     "src/sound2/ui/SoundEditor.tsx:3406"
   ],
   "文件已损坏，无法读取": [
-    "src/bitmap/io/formats/unpack.ts:19"
+    "src/bitmap/io/formats/unpack.ts:19",
+    "src/solid/io/trimesh.ts:97"
   ],
   "文件指定的变体为 {p}，": [
     "src/sound2/ui/ArrangeView.tsx:2155"
@@ -17188,7 +17302,7 @@
     "src/solid/io/vox.ts:122"
   ],
   "文件里没有网格": [
-    "src/solid/io/glb.ts:227"
+    "src/solid/io/trimesh.ts:86"
   ],
   "文件里没有能用的笔刷": [
     "src/bitmap/ui/BrushPanels.tsx:76"
@@ -17197,7 +17311,7 @@
     "src/sound2/ui/AudioFilePreview.tsx:106"
   ],
   "文字": [
-    "src/bitmap/ui/Editor.tsx:54",
+    "src/bitmap/ui/Editor.tsx:55",
     "src/bitmap/ui/session.ts:180",
     "src/bitmap/ui/session.ts:2931",
     "src/bitmap/ui/session.ts:2941",
@@ -17236,7 +17350,7 @@
     "src/themes/ThemePanel.tsx:79"
   ],
   "文字内容": [
-    "src/bitmap/ui/Editor.tsx:484"
+    "src/bitmap/ui/Editor.tsx:487"
   ],
   "文字大小": [
     "src/themes/ThemePanel.tsx:122",
@@ -17246,7 +17360,7 @@
     "src/extensions/catalogue.ts:186"
   ],
   "文字沿圆弧排列，正数往上拱，负数往下弯": [
-    "src/bitmap/ui/TopBar.tsx:202"
+    "src/bitmap/ui/TopBar.tsx:203"
   ],
   "文字绕路径": [
     "src/paint2/ui/More.tsx:205"
@@ -17285,7 +17399,7 @@
     "src/datapanel/v2/DataPanel2.tsx:382"
   ],
   "斜体": [
-    "src/bitmap/ui/TopBar.tsx:200",
+    "src/bitmap/ui/TopBar.tsx:201",
     "src/paint2/ui/Inspector.tsx:609"
   ],
   "斜体   *文字*": [
@@ -17299,8 +17413,8 @@
   ],
   "斜坡\u0004立体": [
     "src/solid/ui/gestures.ts:13",
-    "src/solid/ui/Toolbar.tsx:29",
-    "src/ui/keymap.ts:666"
+    "src/solid/ui/Toolbar.tsx:39",
+    "src/ui/keymap.ts:669"
   ],
   "斜头笔": [
     "src/bitmap/model/library.ts:152"
@@ -17309,7 +17423,7 @@
     "src/bitmap/model/pattern.ts:22"
   ],
   "斜视": [
-    "src/solid/ui/Stage.tsx:137"
+    "src/solid/ui/Stage.tsx:99"
   ],
   "斜角": [
     "src/paint2/ui/Inspector.tsx:482"
@@ -17376,7 +17490,7 @@
     "src/history/local.ts:337"
   ],
   "新建": [
-    "src/bitmap/ui/TopBar.tsx:330",
+    "src/bitmap/ui/TopBar.tsx:331",
     "src/panels/sprites/menus.tsx:344",
     "src/panels/sprites/SpritesPanel.tsx:1146",
     "src/panels/sprites/SpritesPanel.tsx:1161",
@@ -17439,9 +17553,9 @@
   ],
   "新建图层": [
     "src/bitmap/ui/LayerPanel.tsx:140",
-    "src/bitmap/ui/LayerPanel.tsx:236",
-    "src/bitmap/ui/LayerPanel.tsx:236",
-    "src/bitmap/ui/LayerPanel.tsx:268",
+    "src/bitmap/ui/LayerPanel.tsx:247",
+    "src/bitmap/ui/LayerPanel.tsx:269",
+    "src/bitmap/ui/LayerPanel.tsx:269",
     "src/bitmap/ui/session.ts:189",
     "src/bitmap/ui/session.ts:735",
     "src/bitmap/ui/session.ts:736",
@@ -17521,7 +17635,7 @@
     "src/paint/Timeline.tsx:1658"
   ],
   "新建文件，保留原图与矢量结构。": [
-    "src/paint2/ui/CostumeEditor.tsx:1173"
+    "src/paint2/ui/CostumeEditor.tsx:1174"
   ],
   "新建权限组": [
     "src/collab/ui/CollabPanel.tsx:674"
@@ -17599,7 +17713,7 @@
     "src/panels/sprites/menus.tsx:971"
   ],
   "新建调整图层": [
-    "src/bitmap/ui/LayerPanel.tsx:237"
+    "src/bitmap/ui/LayerPanel.tsx:270"
   ],
   "新建轨道": [
     "src/sound2/ui/ArrangeView.tsx:1239"
@@ -17628,7 +17742,7 @@
     "src/input/InputPanel.tsx:397"
   ],
   "新搭的模型一格多大": [
-    "src/solid/ui/Toolbar.tsx:67"
+    "src/solid/ui/Toolbar.tsx:77"
   ],
   "新效果": [
     "src/engine/pages/fx/FxRoot.tsx:381",
@@ -17653,7 +17767,7 @@
     "src/codemode/CodeView.tsx:614"
   ],
   "方体": [
-    "src/solid/ui/Toolbar.tsx:58"
+    "src/solid/ui/Toolbar.tsx:68"
   ],
   "方向": [
     "src/bitmap/ui/BrushPanels.tsx:275",
@@ -17688,9 +17802,9 @@
   ],
   "方块\u0004立体": [
     "src/solid/ui/gestures.ts:13",
-    "src/solid/ui/Stage.tsx:143",
-    "src/solid/ui/Toolbar.tsx:28",
-    "src/ui/keymap.ts:663"
+    "src/solid/ui/Stage.tsx:105",
+    "src/solid/ui/Toolbar.tsx:38",
+    "src/ui/keymap.ts:666"
   ],
   "方块内位置 0–1": [
     "src/particles/CodeEditor.tsx:68",
@@ -17716,6 +17830,9 @@
   "方波主音": [
     "src/sound2/audio/soundfont.ts:159"
   ],
+  "方的": [
+    "src/solid/ui/Toolbar.tsx:183"
+  ],
   "方笔厚涂": [
     "src/bitmap/model/library.ts:166"
   ],
@@ -17739,7 +17856,8 @@
     "src/particles/groups/Look.tsx:226",
     "src/particles/groups/Look.tsx:226",
     "src/particles/Inspector.tsx:48",
-    "src/solid/ui/Stage.tsx:77"
+    "src/solid/ui/Toolbar.tsx:34",
+    "src/ui/keymap.ts:664"
   ],
   "旋转\u0004积木栏": [
     "src/blocks/toolboxSections.ts:11"
@@ -17752,7 +17870,7 @@
   ],
   "旋转中心": [
     "src/animation/ImportDialog.tsx:378",
-    "src/bitmap/ui/Editor.tsx:58",
+    "src/bitmap/ui/Editor.tsx:59",
     "src/bitmap/ui/session.ts:181",
     "src/bitmap/ui/session.ts:192",
     "src/engine/RigEditor.tsx:2681",
@@ -17787,7 +17905,7 @@
     "src/paint/Timeline.tsx:1200"
   ],
   "旋转中心放到正中，画在舞台外面的部分保留": [
-    "src/bitmap/ui/TopBar.tsx:520"
+    "src/bitmap/ui/TopBar.tsx:538"
   ],
   "旋转强度": [
     "src/particles/groups/Move.tsx:70"
@@ -17826,7 +17944,7 @@
     "src/particles/CodeReference.tsx:49"
   ],
   "旋转贴图": [
-    "src/solid/ui/Stage.tsx:112"
+    "src/solid/ui/Stage.tsx:74"
   ],
   "旗子": [
     "src/tilemap/api.ts:423",
@@ -17913,7 +18031,7 @@
     "src/history/preview.ts:157"
   ],
   "无法再编辑文字": [
-    "src/paint2/ui/CostumeEditor.tsx:3172"
+    "src/paint2/ui/CostumeEditor.tsx:3182"
   ],
   "无法写回该脚本": [
     "src/search/replace/blockApply.ts:544"
@@ -17987,22 +18105,22 @@
   "无法打开此位图": [
     "src/bitmap/io/costume.ts:53",
     "src/paint/batchCostumes.ts:87",
-    "src/paint2/ui/CostumeEditor.tsx:983"
+    "src/paint2/ui/CostumeEditor.tsx:984"
   ],
   "无法打开此文件：{message}": [
     "src/sound2/ui/SoundEditor.tsx:652",
     "src/sound2/ui/SoundEditor.tsx:958"
   ],
   "无法打开此文件：{name}": [
-    "src/paint2/ui/CostumeEditor.tsx:2829"
+    "src/paint2/ui/CostumeEditor.tsx:2839"
   ],
   "无法打开此版本：{message}": [
     "src/history/dialogs.tsx:129",
     "src/history/preview.ts:116"
   ],
   "无法打开此组件": [
-    "src/paint2/ui/CostumeEditor.tsx:2898",
-    "src/paint2/ui/CostumeEditor.tsx:2903"
+    "src/paint2/ui/CostumeEditor.tsx:2908",
+    "src/paint2/ui/CostumeEditor.tsx:2913"
   ],
   "无法打开版本历史": [
     "src/history/local.ts:79"
@@ -18052,7 +18170,7 @@
     "src/blocks/exportBlock.ts:298"
   ],
   "无法获取字体「{which}」，转换为轮廓失败。请改用已安装的字体后重试": [
-    "src/paint2/ui/useEditor.ts:3366"
+    "src/paint2/ui/useEditor.ts:3393"
   ],
   "无法获取示例图块": [
     "src/tilemap/api.ts:649"
@@ -18154,7 +18272,7 @@
     "src/themes/IconPage.tsx:99"
   ],
   "无法读取此造型：{message}": [
-    "src/paint2/ui/CostumeEditor.tsx:1009"
+    "src/paint2/ui/CostumeEditor.tsx:1010"
   ],
   "无法读取积木清单": [
     "src/extensions/preview.ts:93"
@@ -18187,8 +18305,8 @@
     "src/debug/rules.ts:127"
   ],
   "无缝平铺": [
-    "src/bitmap/ui/Editor.tsx:115",
-    "src/bitmap/ui/Editor.tsx:115"
+    "src/bitmap/ui/Editor.tsx:116",
+    "src/bitmap/ui/Editor.tsx:116"
   ],
   "无脚本接收的广播，以及无广播发送的「当接收到」": [
     "src/lint/rules/broadcasts.ts:30"
@@ -18357,13 +18475,14 @@
     "src/debug/f3/EditUI.tsx:517",
     "src/debug/f3/sources.ts:421",
     "src/debug/session.ts:653",
-    "src/paint2/ui/bits.tsx:985",
+    "src/paint2/ui/bits.tsx:993",
     "src/paint2/ui/Layers.tsx:190",
     "src/paint2/ui/Layers.tsx:489",
     "src/panels/sprites/Inspector.tsx:539",
     "src/panels/sprites/SpritesPanel.tsx:984",
     "src/panels/sprites2/Row.tsx:203",
-    "src/solid/ui/Panels.tsx:56",
+    "src/solid/ui/Panels.tsx:68",
+    "src/solid/ui/Panels.tsx:110",
     "src/tilemap/editor/Layers.tsx:205",
     "src/tilemap/editor/Layers.tsx:339"
   ],
@@ -18405,7 +18524,7 @@
     "src/scenes/ScenesPanel.tsx:536"
   ],
   "显示去掉的": [
-    "src/bitmap/ui/TopBar.tsx:163"
+    "src/bitmap/ui/TopBar.tsx:164"
   ],
   "显示变量": [
     "src/datapanel/refs.ts:39"
@@ -18490,7 +18609,7 @@
     "src/blocks/CustomBlockDialog.tsx:76"
   ],
   "智能\u0004抠图": [
-    "src/bitmap/ui/TopBar.tsx:102"
+    "src/bitmap/ui/TopBar.tsx:103"
   ],
   "暂停": [
     "src/debug/DebugPanel.tsx:106",
@@ -18615,8 +18734,8 @@
   ],
   "曲线": [
     "src/bitmap/ui/FilterPanel.tsx:16",
-    "src/bitmap/ui/TopBar.tsx:234",
-    "src/bitmap/ui/TopBar.tsx:384",
+    "src/bitmap/ui/TopBar.tsx:235",
+    "src/bitmap/ui/TopBar.tsx:385",
     "src/gameUI/MotionControls.tsx:124",
     "src/gameUI/MotionControls.tsx:133",
     "src/particles/groups/Advanced.tsx:64"
@@ -18673,7 +18792,7 @@
   ],
   "更多工具": [
     "src/bitmap/ui/Editor.tsx:452",
-    "src/bitmap/ui/Editor.tsx:462"
+    "src/bitmap/ui/Editor.tsx:465"
   ],
   "更多循环\u0004积木栏": [
     "src/blocks/toolboxSections.ts:26"
@@ -18747,16 +18866,16 @@
     "src/ui/DesktopUpdateDialog.tsx:213"
   ],
   "更轻": [
-    "src/bitmap/ui/Editor.tsx:153",
+    "src/bitmap/ui/Editor.tsx:154",
     "src/sound/audio.ts:148",
     "src/sound2/model/doc.ts:181",
     "src/sound2/ui/WaveView.tsx:111"
   ],
   "更重": [
-    "src/bitmap/ui/Editor.tsx:154"
+    "src/bitmap/ui/Editor.tsx:155"
   ],
   "更鲜艳": [
-    "src/bitmap/ui/TopBar.tsx:283"
+    "src/bitmap/ui/TopBar.tsx:284"
   ],
   "替换": [
     "src/datapanel/Detail.tsx:536",
@@ -18828,7 +18947,7 @@
   "替换颜色…": [
     "src/paint/Timeline.tsx:1349",
     "src/paint/Timeline.tsx:1722",
-    "src/paint2/ui/ContextMenu.tsx:152"
+    "src/paint2/ui/ContextMenu.tsx:163"
   ],
   "最上层减去其下所有层": [
     "src/paint2/ui/More.tsx:44"
@@ -18880,7 +18999,7 @@
     "src/ui/ExportDialog.tsx:528"
   ],
   "最大化 / 还原此面板": [
-    "src/ui/keymap.ts:809"
+    "src/ui/keymap.ts:813"
   ],
   "最大的列表": [
     "src/debug/Memory.tsx:113"
@@ -19041,7 +19160,7 @@
     "src/bitmap/ui/ColourPanel.tsx:110",
     "src/bitmap/ui/ColourPanel.tsx:111",
     "src/bitmap/ui/ColourPanel.tsx:111",
-    "src/bitmap/ui/TopBar.tsx:503"
+    "src/bitmap/ui/TopBar.tsx:521"
   ],
   "有循环点时，按住按键可持续发声；没有则自然衰减。": [
     "src/sound2/ui/SamplerPanel.tsx:798"
@@ -19431,10 +19550,14 @@
   ],
   "材质": [
     "src/files/FileEditor.tsx:491",
-    "src/panels/sprites/useCodeFiles.ts:265"
+    "src/panels/sprites/useCodeFiles.ts:265",
+    "src/solid/ui/Materials.tsx:56"
   ],
   "材质初值": [
     "src/files/editor/MaterialInspector.tsx:199"
+  ],
+  "材质没有加载出来，检查网络后再试": [
+    "src/solid/io/sources.ts:58"
   ],
   "材质球": [
     "src/files/editor/MaterialInspector.tsx:209"
@@ -19474,7 +19597,7 @@
     "src/particles/groups/Look.tsx:50"
   ],
   "来回重复": [
-    "src/bitmap/ui/TopBar.tsx:316"
+    "src/bitmap/ui/TopBar.tsx:317"
   ],
   "来源": [
     "src/animation/MachineMode.tsx:432",
@@ -19524,11 +19647,11 @@
   "松弛": [
     "src/particles/groups/Move.tsx:111"
   ],
-  "松手导入 .glb 或 .vox 模型": [
-    "src/solid/ui/Stage.tsx:405"
+  "松手导入模型，或者把图片贴到这个面上": [
+    "src/solid/ui/Stage.tsx:435"
   ],
   "松手贴到这个面上；按住 Shift 贴满整个形体": [
-    "src/solid/ui/Stage.tsx:405"
+    "src/solid/ui/Stage.tsx:435"
   ],
   "松林": [
     "src/themes/presets.ts:136",
@@ -19632,7 +19755,7 @@
     "src/tilemap/editor/Toolbar.tsx:492"
   ],
   "查看文档": [
-    "src/vm/engine.ts:1408"
+    "src/vm/engine.ts:1411"
   ],
   "查看更新": [
     "src/ui/DesktopUpdateDialog.tsx:200"
@@ -19677,8 +19800,8 @@
     "src/paint2/ui/Shell.tsx:275"
   ],
   "标尺和参考线": [
-    "src/bitmap/ui/TopBar.tsx:614",
-    "src/bitmap/ui/TopBar.tsx:614"
+    "src/bitmap/ui/TopBar.tsx:633",
+    "src/bitmap/ui/TopBar.tsx:633"
   ],
   "标星（不会被自动清理）": [
     "src/history/HistoryPanel.tsx:490"
@@ -19821,7 +19944,7 @@
     "src/tilemap/editor/Toolbar.tsx:350"
   ],
   "框外拖动旋转；Ctrl 拖角是透视，拖边是斜切": [
-    "src/bitmap/ui/TopBar.tsx:134"
+    "src/bitmap/ui/TopBar.tsx:135"
   ],
   "框小了，放不下一块 {w} × {h} 的": [
     "src/tilemap/editor/Setup.tsx:454"
@@ -19830,7 +19953,7 @@
     "src/debug/f3/EditUI.tsx:612"
   ],
   "框选一组积木，整体拖出": [
-    "src/ui/keymap.ts:766"
+    "src/ui/keymap.ts:770"
   ],
   "框选区域后，点击「保存为图案」": [
     "src/tilemap/editor/PaintBox.tsx:486"
@@ -19894,8 +20017,8 @@
     "src/blocks/procedureAppearance.ts:54"
   ],
   "椭圆": [
-    "src/bitmap/ui/TopBar.tsx:323",
-    "src/bitmap/ui/TopBar.tsx:385",
+    "src/bitmap/ui/TopBar.tsx:324",
+    "src/bitmap/ui/TopBar.tsx:386",
     "src/paint2/ui/LayerMark.tsx:16",
     "src/paint2/ui/Tools.tsx:80",
     "src/ui/keymap.ts:337"
@@ -19936,14 +20059,20 @@
     "src/panels/sprites/treeMove.ts:158"
   ],
   "模型\u0004立体": [
-    "src/solid/io/importer.ts:69",
+    "src/solid/io/importer.ts:96",
     "src/solid/ui/gestures.ts:14"
   ],
   "模型太精细了，最多 {n} 个三角面，先在建模软件里减面": [
-    "src/solid/io/glb.ts:206"
+    "src/solid/io/trimesh.ts:64"
+  ],
+  "模型导入了，还缺这些文件：{names}。和模型一起选中再导入，贴图才完整": [
+    "src/solid/io/importer.ts:106"
   ],
   "模型用了不支持的压缩格式（{names}），导出时关掉压缩再试": [
-    "src/solid/io/glb.ts:83"
+    "src/solid/io/glb.ts:66"
+  ],
+  "模型的材质太多，最多 {n} 种，先在建模软件里合并": [
+    "src/solid/io/trimesh.ts:94"
   ],
   "模拟声音所处的空间，可增加距离感和空间感。": [
     "src/sound2/audio/effects.ts:54"
@@ -19964,7 +20093,7 @@
   ],
   "模糊": [
     "src/bitmap/ui/LayerPanel.tsx:113",
-    "src/bitmap/ui/TopBar.tsx:284",
+    "src/bitmap/ui/TopBar.tsx:285",
     "src/paint2/ui/Inspector.tsx:291",
     "src/paint2/ui/Inspector.tsx:299",
     "src/themes/ThemePanel.tsx:896"
@@ -20013,7 +20142,7 @@
     "src/tilemap/api.ts:536"
   ],
   "橡皮": [
-    "src/bitmap/ui/Editor.tsx:45",
+    "src/bitmap/ui/Editor.tsx:46",
     "src/bitmap/ui/session.ts:179",
     "src/paint2/ui/Tools.tsx:78",
     "src/ui/keymap.ts:325",
@@ -20052,7 +20181,7 @@
     "src/themes/ThemePanel.tsx:95"
   ],
   "正\u0004视图": [
-    "src/solid/ui/Stage.tsx:118"
+    "src/solid/ui/Stage.tsx:80"
   ],
   "正中": [
     "src/sound2/ui/SamplerPanel.tsx:848"
@@ -20078,7 +20207,7 @@
   ],
   "正在下载识别模型 {n}%": [
     "src/bitmap/ui/session.ts:1528",
-    "src/bitmap/ui/TopBar.tsx:167"
+    "src/bitmap/ui/TopBar.tsx:168"
   ],
   "正在为鼓组第 {p} 格选择声音": [
     "src/sound2/ui/SamplerPanel.tsx:601"
@@ -20209,7 +20338,7 @@
   "正在打开…": [
     "src/history/LoadFailed.tsx:151",
     "src/history/Recovery.tsx:162",
-    "src/paint2/ui/CostumeEditor.tsx:499",
+    "src/paint2/ui/CostumeEditor.tsx:500",
     "src/sound2/ui/SoundEditor.tsx:2930",
     "src/sound2/ui/SoundEditor.tsx:2932"
   ],
@@ -20280,7 +20409,7 @@
     "src/collab/ui/CollabPanel.tsx:216"
   ],
   "正在移除…": [
-    "src/bitmap/ui/TopBar.tsx:270"
+    "src/bitmap/ui/TopBar.tsx:271"
   ],
   "正在算…": [
     "src/sound2/ui/SoundEditor.tsx:3702"
@@ -20289,7 +20418,7 @@
     "src/history/dialogs.tsx:190"
   ],
   "正在编辑": [
-    "src/paint2/ui/CostumeEditor.tsx:3017"
+    "src/paint2/ui/CostumeEditor.tsx:3027"
   ],
   "正在编辑此场景": [
     "src/scenes/ScenesPanel.tsx:291"
@@ -20301,8 +20430,8 @@
     "src/scenes/ScenesPanel.tsx:88"
   ],
   "正在识别…": [
-    "src/bitmap/ui/TopBar.tsx:168",
-    "src/bitmap/ui/TopBar.tsx:342"
+    "src/bitmap/ui/TopBar.tsx:169",
+    "src/bitmap/ui/TopBar.tsx:343"
   ],
   "正在请求麦克风…": [
     "src/sound/RecordModal.tsx:170"
@@ -20409,7 +20538,7 @@
     "src/ui/numpad.tsx:268"
   ],
   "正面": [
-    "src/solid/ui/Panels.tsx:85"
+    "src/solid/ui/Panels.tsx:154"
   ],
   "此 MCP 进程已与另一个编辑器标签页配对，请先在该标签页断开连接": [
     "src/agent/localMcp.ts:60"
@@ -20450,7 +20579,7 @@
     "src/themes/CatPage.tsx:124"
   ],
   "此动图与其他内容绘制在一起，无法逐帧编辑": [
-    "src/paint2/ui/CostumeEditor.tsx:1247"
+    "src/paint2/ui/CostumeEditor.tsx:1248"
   ],
   "此协作服务没有开放网页登录。": [
     "src/collab/ui/CollabPanel.tsx:252"
@@ -20463,7 +20592,7 @@
     "src/blocks/CustomBlockDialog.tsx:686"
   ],
   "此图另有 {others} 处使用": [
-    "src/paint2/ui/CostumeEditor.tsx:3141"
+    "src/paint2/ui/CostumeEditor.tsx:3151"
   ],
   "此图层当前不发射粒子": [
     "src/particles/groups/Emit.tsx:112"
@@ -20529,8 +20658,8 @@
     "src/dock/layouts.ts:172"
   ],
   "此帧已不在文件中": [
-    "src/paint2/ui/CostumeEditor.tsx:474",
-    "src/paint2/ui/CostumeEditor.tsx:515"
+    "src/paint2/ui/CostumeEditor.tsx:475",
+    "src/paint2/ui/CostumeEditor.tsx:516"
   ],
   "此帧的显示时长": [
     "src/paint/GifTimeline.tsx:158"
@@ -20594,7 +20723,7 @@
     "src/debug/Memory.tsx:87"
   ],
   "此浏览器不支持 WebGL 2": [
-    "src/solid/ui/Stage.tsx:448"
+    "src/solid/ui/Stage.tsx:484"
   ],
   "此片段已不存在。请返回编曲台双击一个片段，或新建片段。": [
     "src/sound2/ui/PianoRoll.tsx:2803"
@@ -20662,7 +20791,7 @@
     "src/sound2/ui/TrackList.tsx:130"
   ],
   "此造型中没有此颜色": [
-    "src/paint2/ui/CostumeEditor.tsx:3132"
+    "src/paint2/ui/CostumeEditor.tsx:3142"
   ],
   "此采样的原始音高。设置错误会导致整个键盘音准偏差。": [
     "src/sound2/ui/SamplerPanel.tsx:780"
@@ -20995,11 +21124,11 @@
     "src/gameUI/MotionTuning.tsx:16"
   ],
   "水平居中": [
-    "src/bitmap/ui/TopBar.tsx:90",
+    "src/bitmap/ui/TopBar.tsx:91",
     "src/paint2/ui/Inspector.tsx:543"
   ],
   "水平等距": [
-    "src/bitmap/ui/TopBar.tsx:94"
+    "src/bitmap/ui/TopBar.tsx:95"
   ],
   "水平翻转": [
     "src/paint/batchCostumes.ts:58",
@@ -21009,6 +21138,9 @@
   ],
   "水平翻转  X": [
     "src/tilemap/editor/Toolbar.tsx:203"
+  ],
+  "水平转": [
+    "src/solid/ui/Handles.tsx:28"
   ],
   "水平速度": [
     "src/particles/groups/Advanced.tsx:34"
@@ -21262,7 +21394,7 @@
   "没有编辑权限": [
     "src/paint/PaintPanel.tsx:713",
     "src/paint/saveGifWebmProject.ts:20",
-    "src/paint2/ui/CostumeEditor.tsx:1099",
+    "src/paint2/ui/CostumeEditor.tsx:1100",
     "src/tilemap/editor/Editor.tsx:146"
   ],
   "没有编辑权限，不能导入动画": [
@@ -21304,7 +21436,7 @@
     "src/bitmap/ui/session.ts:1558"
   ],
   "没有认出主体，在要留下的地方涂几笔": [
-    "src/bitmap/ui/TopBar.tsx:168"
+    "src/bitmap/ui/TopBar.tsx:169"
   ],
   "没有认出背景，可以打开造型用「抠图」工具涂几笔": [
     "src/paint/batchCostumes.ts:701"
@@ -21317,7 +21449,7 @@
   ],
   "没有选中角色": [
     "src/paint/PaintPanel.tsx:535",
-    "src/paint2/ui/CostumeEditor.tsx:2775",
+    "src/paint2/ui/CostumeEditor.tsx:2785",
     "src/panels/BlocksPanel.tsx:3462",
     "src/panels/sprites/Inspector.tsx:465",
     "src/sound/SoundEditor.tsx:154"
@@ -21344,7 +21476,7 @@
     "src/themes/ThemePanel.tsx:973"
   ],
   "油漆桶": [
-    "src/bitmap/ui/Editor.tsx:46",
+    "src/bitmap/ui/Editor.tsx:47",
     "src/paint2/ui/Tools.tsx:89",
     "src/ui/keymap.ts:379",
     "src/ui/keymap.ts:500"
@@ -21450,8 +21582,8 @@
     "src/animation/AnimRoot.tsx:78",
     "src/paint/GifTimeline.tsx:166",
     "src/paint/OnionSettings.tsx:10",
-    "src/ui/keymap.ts:679",
-    "src/ui/keymap.ts:710"
+    "src/ui/keymap.ts:683",
+    "src/ui/keymap.ts:714"
   ],
   "洋葱皮设置": [
     "src/paint/GifTimeline.tsx:167",
@@ -21461,6 +21593,9 @@
   "洋葱皮：半透明显示前后帧": [
     "src/paint/GifTimeline.tsx:166",
     "src/paint/Timeline.tsx:2184"
+  ],
+  "洞": [
+    "src/solid/ui/gestures.ts:376"
   ],
   "流体": [
     "src/particles/groups/Move.tsx:110"
@@ -21483,7 +21618,7 @@
   ],
   "浅色": [
     "src/bitmap/model/blend.ts:24",
-    "src/bitmap/ui/TopBar.tsx:624",
+    "src/bitmap/ui/TopBar.tsx:643",
     "src/particles/pops.tsx:414",
     "src/themes/presets.ts:47",
     "src/themes/ThemePanel.tsx:547",
@@ -21553,7 +21688,7 @@
     "src/vm/upload.ts:179"
   ],
   "浏览器无法播放此视频：{name}": [
-    "src/paint2/ui/CostumeEditor.tsx:2840",
+    "src/paint2/ui/CostumeEditor.tsx:2850",
     "src/vm/upload.ts:378"
   ],
   "浏览器未允许读取剪贴板": [
@@ -21583,6 +21718,7 @@
     "src/dock/DockView.tsx:379"
   ],
   "浮动": [
+    "src/bitmap/ui/Desk.tsx:247",
     "src/input/TouchView.tsx:193"
   ],
   "浮层和卡片的投影浓度": [
@@ -21602,7 +21738,7 @@
     "src/bitmap/model/library.ts:176"
   ],
   "涂抹": [
-    "src/bitmap/ui/Editor.tsx:44",
+    "src/bitmap/ui/Editor.tsx:45",
     "src/bitmap/ui/session.ts:179",
     "src/ui/keymap.ts:488"
   ],
@@ -21610,16 +21746,16 @@
     "src/bitmap/ui/Editor.tsx:457"
   ],
   "涂抹要去掉的东西，松手后按周围的样子补上": [
-    "src/bitmap/ui/TopBar.tsx:270"
+    "src/bitmap/ui/TopBar.tsx:271"
   ],
   "涂色": [
-    "src/solid/ui/Toolbar.tsx:45"
+    "src/solid/ui/Toolbar.tsx:55"
   ],
   "涂要去掉的地方，按住 Alt 涂要留下的": [
-    "src/bitmap/ui/TopBar.tsx:157"
+    "src/bitmap/ui/TopBar.tsx:158"
   ],
   "涂要留下的地方，按住 Alt 涂要去掉的": [
-    "src/bitmap/ui/TopBar.tsx:157"
+    "src/bitmap/ui/TopBar.tsx:158"
   ],
   "消亡原因，仅在 onDeath 中有值": [
     "src/particles/CodeReference.tsx:62"
@@ -21644,7 +21780,7 @@
     "src/particles/pops.tsx:233"
   ],
   "液化": [
-    "src/bitmap/ui/Editor.tsx:56",
+    "src/bitmap/ui/Editor.tsx:57",
     "src/bitmap/ui/session.ts:180",
     "src/bitmap/ui/session.ts:2393",
     "src/ui/keymap.ts:560"
@@ -21683,13 +21819,13 @@
     "src/panels/sprites/folderIcons.tsx:68"
   ],
   "深\u0004尺寸": [
-    "src/solid/ui/Panels.tsx:113"
+    "src/solid/ui/Panels.tsx:197"
   ],
   "深 {deep}，壁厚 {wall}": [
-    "src/solid/ui/gestures.ts:303"
+    "src/solid/ui/gestures.ts:433"
   ],
   "深 {n}": [
-    "src/solid/ui/gestures.ts:377"
+    "src/solid/ui/gestures.ts:681"
   ],
   "深度": [
     "src/bitmap/ui/BrushPanels.tsx:309",
@@ -21704,7 +21840,7 @@
   ],
   "深色": [
     "src/bitmap/model/blend.ts:22",
-    "src/bitmap/ui/TopBar.tsx:624",
+    "src/bitmap/ui/TopBar.tsx:643",
     "src/particles/pops.tsx:414",
     "src/themes/model.ts:69",
     "src/themes/presets.ts:23",
@@ -21784,7 +21920,7 @@
     "src/sound2/model/doc.ts:132"
   ],
   "添加": [
-    "src/bitmap/ui/TopBar.tsx:330",
+    "src/bitmap/ui/TopBar.tsx:331",
     "src/blocks/CustomBlockDialog.tsx:780",
     "src/engine/pages/fx/FxRoot.tsx:1010",
     "src/panels/BlocksPanel.tsx:3666"
@@ -21953,7 +22089,7 @@
   ],
   "添加蒙版": [
     "src/bitmap/ui/LayerPanel.tsx:159",
-    "src/bitmap/ui/LayerPanel.tsx:254"
+    "src/bitmap/ui/LayerPanel.tsx:261"
   ],
   "添加规则（请先选择瓦片，新规则将放置该瓦片）": [
     "src/tilemap/editor/PaintBox.tsx:803"
@@ -21979,7 +22115,7 @@
     "src/sound2/ui/SamplerPanel.tsx:990"
   ],
   "清晰": [
-    "src/bitmap/ui/TopBar.tsx:525"
+    "src/bitmap/ui/TopBar.tsx:543"
   ],
   "清理": [
     "src/blocks/arrangePro.tsx:351"
@@ -22020,14 +22156,14 @@
   ],
   "清除": [
     "src/bitmap/ui/session.ts:935",
-    "src/bitmap/ui/TopBar.tsx:360",
+    "src/bitmap/ui/TopBar.tsx:361",
     "src/engine/pages/fx/SelfPanel.tsx:203",
     "src/panels/sprites2/Toolbar.tsx:35",
     "src/panels/sprites2/Toolbar.tsx:36",
     "src/sound2/ui/PianoRoll.tsx:2589"
   ],
   "清除 {n} 条参考线": [
-    "src/bitmap/ui/TopBar.tsx:617"
+    "src/bitmap/ui/TopBar.tsx:636"
   ],
   "清除图形特效": [
     "src/debug/session.ts:695"
@@ -22061,7 +22197,7 @@
     "src/engine/pages/fx/SelfPanel.tsx:203"
   ],
   "清除涂抹": [
-    "src/bitmap/ui/TopBar.tsx:169"
+    "src/bitmap/ui/TopBar.tsx:170"
   ],
   "清除筛选": [
     "src/history/HistoryPanel.tsx:620",
@@ -22081,7 +22217,7 @@
     "src/sound2/audio/soundfont.ts:141"
   ],
   "渐变": [
-    "src/bitmap/ui/Editor.tsx:52",
+    "src/bitmap/ui/Editor.tsx:53",
     "src/bitmap/ui/session.ts:180",
     "src/particles/groups/Advanced.tsx:63",
     "src/ui/keymap.ts:536"
@@ -22133,6 +22269,9 @@
   ],
   "渲染出错：{message}": [
     "src/engine/Section.tsx:580"
+  ],
+  "渲染引擎自研，运行时与积木基于 scratch-vm、scratch-blocks 与 Blockly。字标字体 D-DIN，图标 Lucide。": [
+    "src/ui/AboutPane.tsx:245"
   ],
   "渲染成音频": [
     "src/sound2/ui/SoundList.tsx:1093",
@@ -22212,7 +22351,7 @@
     "src/themes/ThemePanel.tsx:99"
   ],
   "滚轮": [
-    "src/bitmap/ui/TopBar.tsx:625"
+    "src/bitmap/ui/TopBar.tsx:644"
   ],
   "滤波": [
     "src/sound2/audio/effects.ts:99"
@@ -22298,19 +22437,25 @@
     "src/debug/DebugPanel.tsx:772"
   ],
   "点一下取色": [
-    "src/bitmap/ui/Editor.tsx:176"
+    "src/bitmap/ui/Editor.tsx:177"
+  ],
+  "点一下放一个；想自己定大小，就按住拖出底面，松手再定高度": [
+    "src/solid/ui/Stage.tsx:414"
   ],
   "点一下放大，按住 Alt 点缩小，左右拖动连续缩放": [
-    "src/bitmap/ui/TopBar.tsx:404"
+    "src/bitmap/ui/TopBar.tsx:405"
   ],
   "点一下画布开始输入": [
-    "src/bitmap/ui/TopBar.tsx:413"
+    "src/bitmap/ui/TopBar.tsx:414"
   ],
   "点一个键，再按新的": [
     "src/input/KeySettings.tsx:236"
   ],
   "点一个面填色，按住 Shift 填整个形体": [
-    "src/solid/ui/gestures.ts:604"
+    "src/solid/ui/gestures.ts:862"
+  ],
+  "点一个面，再从右边选材质；造型条和资源库里的图也能直接拖上来": [
+    "src/solid/ui/gestures.ts:863"
   ],
   "点一根柱子看那一帧。": [
     "src/debug/DebugPanel.tsx:864"
@@ -22405,10 +22550,10 @@
     "src/themes/sounds.ts:32"
   ],
   "点或拖动画布，放旋转中心": [
-    "src/bitmap/ui/TopBar.tsx:410"
+    "src/bitmap/ui/TopBar.tsx:411"
   ],
   "点空白处接着加点，拖线上任意一处弯曲，右键删除一个点": [
-    "src/bitmap/ui/TopBar.tsx:237"
+    "src/bitmap/ui/TopBar.tsx:238"
   ],
   "点缀": [
     "src/bitmap/model/library.ts:144"
@@ -22676,7 +22821,7 @@
     "src/engine/pages/fx/FxRoot.tsx:827"
   ],
   "环形": [
-    "src/bitmap/ui/Editor.tsx:107"
+    "src/bitmap/ui/Editor.tsx:108"
   ],
   "环形均布": [
     "src/particles/groups/Emit.tsx:158",
@@ -22685,6 +22830,9 @@
   "现在": [
     "src/blocks/VariableDialog.tsx:606",
     "src/debug/DebugPanel.tsx:993"
+  ],
+  "现在不能修改这个角色的积木": [
+    "src/solid/io/stage.ts:87"
   ],
   "现在可以演奏，请使用下方的键盘试奏。": [
     "src/sound2/ui/SamplerPanel.tsx:711"
@@ -22709,8 +22857,8 @@
   ],
   "球\u0004立体": [
     "src/solid/ui/gestures.ts:13",
-    "src/solid/ui/Toolbar.tsx:29",
-    "src/ui/keymap.ts:668"
+    "src/solid/ui/Toolbar.tsx:39",
+    "src/ui/keymap.ts:671"
   ],
   "琥珀黄": [
     "src/panels/sprites/folderIcons.tsx:65"
@@ -22864,10 +23012,10 @@
     "src/files/editor/MaterialInspector.tsx:237"
   ],
   "用一张只画了亮处的图": [
-    "src/solid/ui/Panels.tsx:163"
+    "src/solid/ui/Panels.tsx:247"
   ],
   "用一张法线贴图": [
-    "src/solid/ui/Panels.tsx:158"
+    "src/solid/ui/Panels.tsx:242"
   ],
   "用于小调，循环后回到起点，适合循环段落和游戏背景音乐。": [
     "src/sound2/model/chord.ts:247"
@@ -22892,7 +23040,7 @@
     "src/input/InputPanel.tsx:651"
   ],
   "用到整个形体": [
-    "src/solid/ui/Toolbar.tsx:130"
+    "src/solid/ui/Toolbar.tsx:140"
   ],
   "用到的颜色": [
     "src/paint2/ui/ReplaceColour.tsx:83"
@@ -22901,11 +23049,11 @@
     "src/files/editor/StatusBar.tsx:209"
   ],
   "用前景色填充": [
-    "src/bitmap/ui/TopBar.tsx:359"
+    "src/bitmap/ui/TopBar.tsx:360"
   ],
   "用图": [
-    "src/solid/ui/Panels.tsx:158",
-    "src/solid/ui/Panels.tsx:163"
+    "src/solid/ui/Panels.tsx:242",
+    "src/solid/ui/Panels.tsx:247"
   ],
   "用图像指定方向：红色通道控制水平方向（偏高向右、偏低向左），绿色通道控制垂直方向（偏高向下、偏低向上），中性灰表示静止": [
     "src/particles/groups/Move.tsx:58"
@@ -22958,10 +23106,10 @@
     "src/files/editor/StatusBar.tsx:204"
   ],
   "用识别模型找主体，图片不会上传": [
-    "src/bitmap/ui/TopBar.tsx:102"
+    "src/bitmap/ui/TopBar.tsx:103"
   ],
   "用识别模型找主体，图片不会上传。第一次使用要下载约 {n} MB": [
-    "src/bitmap/ui/TopBar.tsx:103"
+    "src/bitmap/ui/TopBar.tsx:104"
   ],
   "用途：{purpose}": [
     "src/agent/tools.tsx:314"
@@ -23041,17 +23189,17 @@
     "src/tilemap/editor/Toolbar.tsx:166"
   ],
   "画出舞台有多大": [
-    "src/bitmap/ui/TopBar.tsx:619"
+    "src/bitmap/ui/TopBar.tsx:638"
   ],
   "画出边界时自动扩大": [
-    "src/bitmap/ui/TopBar.tsx:542",
-    "src/bitmap/ui/TopBar.tsx:543"
+    "src/bitmap/ui/TopBar.tsx:560",
+    "src/bitmap/ui/TopBar.tsx:561"
   ],
   "画在后面": [
-    "src/bitmap/ui/TopBar.tsx:229"
+    "src/bitmap/ui/TopBar.tsx:230"
   ],
   "画完不抬笔，停一下，线条会变成规整的直线、圆或多边形。": [
-    "src/bitmap/ui/Editor.tsx:159"
+    "src/bitmap/ui/Editor.tsx:160"
   ],
   "画布": [
     "src/bitmap/model/library.ts:133",
@@ -23062,10 +23210,10 @@
   ],
   "画布大小": [
     "src/bitmap/ui/session.ts:1759",
-    "src/bitmap/ui/TopBar.tsx:492"
+    "src/bitmap/ui/TopBar.tsx:510"
   ],
   "画布大小、图像大小、翻转": [
-    "src/bitmap/ui/TopBar.tsx:632"
+    "src/bitmap/ui/TopBar.tsx:652"
   ],
   "画布太大或图层太多，内存放不下": [
     "src/bitmap/io/formats/psd.ts:414",
@@ -23103,10 +23251,10 @@
     "src/bitmap/model/library.ts:177"
   ],
   "画布背景": [
-    "src/bitmap/ui/TopBar.tsx:623"
+    "src/bitmap/ui/TopBar.tsx:642"
   ],
   "画斜线时自动去掉拐角上多余的一格": [
-    "src/bitmap/ui/TopBar.tsx:254"
+    "src/bitmap/ui/TopBar.tsx:255"
   ],
   "画笔": [
     "src/blocks/procedureAppearance.ts:49",
@@ -23117,14 +23265,14 @@
     "src/themes/model.ts:57"
   ],
   "画笔\u0004工具": [
-    "src/bitmap/ui/Editor.tsx:43",
+    "src/bitmap/ui/Editor.tsx:44",
     "src/bitmap/ui/session.ts:179",
     "src/paint2/ui/Tools.tsx:77",
     "src/ui/keymap.ts:319",
     "src/ui/keymap.ts:482"
   ],
   "画笔\u0004方块": [
-    "src/solid/ui/Toolbar.tsx:57"
+    "src/solid/ui/Toolbar.tsx:67"
   ],
   "画笔  B": [
     "src/tilemap/editor/Toolbar.tsx:153"
@@ -23151,7 +23299,7 @@
     "src/debug/session.ts:689"
   ],
   "画笔选区": [
-    "src/bitmap/ui/TopBar.tsx:326"
+    "src/bitmap/ui/TopBar.tsx:327"
   ],
   "画笔：涂抹选区，重复涂抹可加深": [
     "src/sound2/ui/SpectralTools.tsx:87"
@@ -23160,13 +23308,12 @@
     "src/bitmap/model/library.ts:132"
   ],
   "画质": [
-    "src/debug/f3/sources.ts:377",
     "src/engine/pages/fx/ScenePanel.tsx:214"
   ],
   "画轮廓": [
-    "src/solid/ui/Stage.tsx:144",
-    "src/solid/ui/Toolbar.tsx:30",
-    "src/ui/keymap.ts:669"
+    "src/solid/ui/Stage.tsx:106",
+    "src/solid/ui/Toolbar.tsx:40",
+    "src/ui/keymap.ts:672"
   ],
   "画面上显示已解决的": [
     "src/collab/comments/CollabIcons.tsx:217",
@@ -23263,6 +23410,9 @@
   "白场": [
     "src/bitmap/ui/FilterPanel.tsx:95"
   ],
+  "白墙\u0004材质": [
+    "src/solid/io/sources.ts:51"
+  ],
   "白猫": [
     "src/extensions/catalogue.ts:118",
     "src/extensions/catalogue.ts:129",
@@ -23289,7 +23439,7 @@
   ],
   "盖印可见图层": [
     "src/bitmap/ui/LayerPanel.tsx:144",
-    "src/bitmap/ui/LayerPanel.tsx:270"
+    "src/bitmap/ui/LayerPanel.tsx:249"
   ],
   "目标": [
     "src/animation/MachineMode.tsx:392",
@@ -23313,7 +23463,7 @@
   ],
   "直径 {n}": [
     "src/solid/ui/cubes.ts:419",
-    "src/solid/ui/gestures.ts:182"
+    "src/solid/ui/gestures.ts:255"
   ],
   "直接传值": [
     "src/gameUI/DataControls.tsx:60"
@@ -23322,7 +23472,7 @@
     "src/paint/TweenSettings.tsx:50"
   ],
   "直接去掉背景": [
-    "src/bitmap/ui/TopBar.tsx:165"
+    "src/bitmap/ui/TopBar.tsx:166"
   ],
   "直接画图形或添加控件。选中图层后，可将它用作按钮、容器等。": [
     "src/gameUI/CostumeControls.tsx:340"
@@ -23331,9 +23481,9 @@
     "src/agent/AIPane.tsx:213"
   ],
   "直线": [
-    "src/bitmap/ui/TopBar.tsx:384",
+    "src/bitmap/ui/TopBar.tsx:385",
     "src/paint2/ui/Tools.tsx:81",
-    "src/solid/ui/Toolbar.tsx:57",
+    "src/solid/ui/Toolbar.tsx:67",
     "src/tilemap/editor/Toolbar.tsx:417",
     "src/ui/keymap.ts:343"
   ],
@@ -23344,7 +23494,7 @@
     "src/sound2/audio/effects.ts:67"
   ],
   "相交": [
-    "src/bitmap/ui/TopBar.tsx:330"
+    "src/bitmap/ui/TopBar.tsx:331"
   ],
   "相似度门槛": [
     "src/paint/TweenSettings.tsx:75"
@@ -23372,7 +23522,7 @@
     "src/extensions/catalogue.ts:336"
   ],
   "相连": [
-    "src/solid/ui/Toolbar.tsx:65",
+    "src/solid/ui/Toolbar.tsx:75",
     "src/tilemap/editor/Toolbar.tsx:432"
   ],
   "相邻两个之间的空隙": [
@@ -23385,7 +23535,7 @@
     "src/engine/pages/fx/ScenePanel.tsx:26"
   ],
   "看全部": [
-    "src/ui/keymap.ts:700"
+    "src/ui/keymap.ts:704"
   ],
   "眼睛和嘴": [
     "src/themes/CatPage.tsx:250",
@@ -23442,11 +23592,11 @@
     "src/ui/ask.tsx:35"
   ],
   "矩形": [
-    "src/bitmap/ui/TopBar.tsx:323",
-    "src/bitmap/ui/TopBar.tsx:385",
+    "src/bitmap/ui/TopBar.tsx:324",
+    "src/bitmap/ui/TopBar.tsx:386",
     "src/paint2/ui/Tools.tsx:79",
     "src/particles/groups/Emit.tsx:27",
-    "src/solid/ui/Toolbar.tsx:57",
+    "src/solid/ui/Toolbar.tsx:67",
     "src/ui/keymap.ts:331"
   ],
   "矩形  R": [
@@ -23473,6 +23623,9 @@
   "石墙": [
     "src/tilemap/api.ts:424"
   ],
+  "石墙\u0004材质": [
+    "src/solid/io/sources.ts:51"
+  ],
   "石墨": [
     "src/bitmap/model/library.ts:118"
   ],
@@ -23481,6 +23634,9 @@
   ],
   "石板": [
     "src/tilemap/api.ts:424"
+  ],
+  "石板\u0004材质": [
+    "src/solid/io/sources.ts:51"
   ],
   "石板灰": [
     "src/blocks/procedureAppearance.ts:53"
@@ -23501,8 +23657,8 @@
     "src/bitmap/ui/BrushPanels.tsx:171"
   ],
   "硬边": [
-    "src/bitmap/ui/TopBar.tsx:201",
-    "src/bitmap/ui/TopBar.tsx:525"
+    "src/bitmap/ui/TopBar.tsx:202",
+    "src/bitmap/ui/TopBar.tsx:543"
   ],
   "硬边圆笔": [
     "src/bitmap/model/library.ts:149"
@@ -23616,8 +23772,11 @@
     "src/particles/groups/Move.tsx:230",
     "src/particles/rows.tsx:455"
   ],
+  "离地": [
+    "src/solid/ui/Panels.tsx:174"
+  ],
   "离地 {n}": [
-    "src/solid/ui/gestures.ts:397"
+    "src/solid/ui/gestures.ts:544"
   ],
   "离地高度": [
     "src/engine/pages/fx/SelfPanel.tsx:229",
@@ -23704,7 +23863,7 @@
     "src/codemode/CodeModeHost.tsx:287"
   ],
   "积木 / 工作区 / 代码框的菜单": [
-    "src/ui/keymap.ts:764"
+    "src/ui/keymap.ts:768"
   ],
   "积木、注释、变量": [
     "src/collab/ui/CollabPanel.tsx:27"
@@ -23946,12 +24105,12 @@
     "src/panels/sprites/menus.tsx:588"
   ],
   "移到最前": [
-    "src/paint2/ui/ContextMenu.tsx:157",
+    "src/paint2/ui/ContextMenu.tsx:168",
     "src/paint2/ui/Inspector.tsx:58",
     "src/ui/keymap.ts:397"
   ],
   "移到最后": [
-    "src/paint2/ui/ContextMenu.tsx:169",
+    "src/paint2/ui/ContextMenu.tsx:180",
     "src/paint2/ui/Inspector.tsx:61",
     "src/ui/keymap.ts:415"
   ],
@@ -23987,7 +24146,9 @@
     "src/paint/Timeline.tsx:1654",
     "src/panels/sprites/SpritesPanel.tsx:1398",
     "src/panels/sprites2/Dialogs.tsx:125",
-    "src/scenes/ScenesPanel.tsx:562"
+    "src/scenes/ScenesPanel.tsx:562",
+    "src/solid/ui/Toolbar.tsx:34",
+    "src/ui/keymap.ts:663"
   ],
   "移动 {STEPS} 步": [
     "src/debug/session.ts:638"
@@ -24064,14 +24225,14 @@
     "src/engine/pages/fx/EmitterPanel.tsx:20"
   ],
   "移动时吸附": [
-    "src/bitmap/ui/TopBar.tsx:615",
-    "src/bitmap/ui/TopBar.tsx:615"
+    "src/bitmap/ui/TopBar.tsx:634",
+    "src/bitmap/ui/TopBar.tsx:634"
   ],
   "移动状态": [
     "src/animation/Graph.tsx:745"
   ],
   "移动画布": [
-    "src/bitmap/ui/TopBar.tsx:626"
+    "src/bitmap/ui/TopBar.tsx:645"
   ],
   "移动输入": [
     "src/input/InputPanel.tsx:586",
@@ -24087,11 +24248,11 @@
     "src/blocks/VariableDialog.tsx:526"
   ],
   "移除": [
-    "src/bitmap/ui/Editor.tsx:59",
+    "src/bitmap/ui/Editor.tsx:60",
     "src/bitmap/ui/session.ts:181",
     "src/bitmap/ui/session.ts:1715",
     "src/collab/ui/CollabPanel.tsx:609",
-    "src/paint2/ui/bits.tsx:988",
+    "src/paint2/ui/bits.tsx:996",
     "src/particles/groups/Look.tsx:243",
     "src/plugins/PluginSettings.tsx:258",
     "src/themes/ThemePanel.tsx:842",
@@ -24130,7 +24291,7 @@
     "src/blocks/comments/snippetDom.ts:210"
   ],
   "移除选中的内容": [
-    "src/bitmap/ui/TopBar.tsx:355"
+    "src/bitmap/ui/TopBar.tsx:356"
   ],
   "程度": [
     "src/paint2/ui/More.tsx:78"
@@ -24215,7 +24376,7 @@
     "src/paint/Timeline.tsx:2606"
   ],
   "立体造型显示成立体，其他造型立着": [
-    "src/engine/standSection.ts:26"
+    "src/engine/standSection.ts:27"
   ],
   "立即": [
     "src/animation/Rules.tsx:160"
@@ -24230,7 +24391,7 @@
     "src/solid/ui/gestures.ts:14"
   ],
   "立着": [
-    "src/engine/standSection.ts:26"
+    "src/engine/standSection.ts:27"
   ],
   "竖": [
     "src/tilemap/editor/Inspector.tsx:265",
@@ -24294,13 +24455,14 @@
     "src/paint/Timeline.tsx:1596"
   ],
   "笔刷大小": [
-    "src/bitmap/ui/Editor.tsx:455"
+    "src/bitmap/ui/Editor.tsx:455",
+    "src/bitmap/ui/TopBar.tsx:428"
   ],
   "笔刷库": [
-    "src/bitmap/ui/TopBar.tsx:213"
+    "src/bitmap/ui/TopBar.tsx:214"
   ],
   "笔刷设置": [
-    "src/bitmap/ui/TopBar.tsx:220"
+    "src/bitmap/ui/TopBar.tsx:221"
   ],
   "笔型": [
     "src/paint2/ui/PaintBar.tsx:28"
@@ -24315,8 +24477,8 @@
     "src/bitmap/ui/BrushPanels.tsx:237"
   ],
   "笔迹贴着线走": [
-    "src/bitmap/ui/Editor.tsx:136",
-    "src/bitmap/ui/Editor.tsx:137"
+    "src/bitmap/ui/Editor.tsx:137",
+    "src/bitmap/ui/Editor.tsx:138"
   ],
   "笛管": [
     "src/sound2/audio/soundfont.ts:130"
@@ -24468,7 +24630,7 @@
     "src/particles/CodeReference.tsx:122"
   ],
   "等距": [
-    "src/bitmap/ui/Editor.tsx:134",
+    "src/bitmap/ui/Editor.tsx:135",
     "src/tilemap/editor/Inspector.tsx:876",
     "src/tilemap/editor/NewMap.tsx:30",
     "src/tilemap/editor/NewMap.tsx:37"
@@ -24659,7 +24821,7 @@
     "src/particles/groups/Advanced.tsx:39"
   ],
   "粗体": [
-    "src/bitmap/ui/TopBar.tsx:199"
+    "src/bitmap/ui/TopBar.tsx:200"
   ],
   "粗粉笔": [
     "src/bitmap/model/library.ts:180"
@@ -24681,13 +24843,13 @@
     "src/paint2/ui/Inspector.tsx:474",
     "src/paint2/ui/Inspector.tsx:501",
     "src/paint2/ui/PaintBar.tsx:177",
-    "src/solid/ui/Toolbar.tsx:60",
+    "src/solid/ui/Toolbar.tsx:70",
     "src/tilemap/editor/Toolbar.tsx:396"
   ],
   "粘贴": [
     "src/animation/Graph.tsx:822",
     "src/animation/Timeline.tsx:653",
-    "src/bitmap/ui/LayerPanel.tsx:269",
+    "src/bitmap/ui/LayerPanel.tsx:248",
     "src/bitmap/ui/session.ts:1456",
     "src/bitmap/ui/session.ts:1456",
     "src/dock/LayoutBar.tsx:271",
@@ -24697,13 +24859,13 @@
     "src/files/editor/editMenu.tsx:82",
     "src/paint/batchCostumes.ts:71",
     "src/paint/Timeline.tsx:1979",
-    "src/paint2/ui/ContextMenu.tsx:106",
+    "src/paint2/ui/ContextMenu.tsx:117",
     "src/quickadd/pasteDsl.ts:79",
-    "src/solid/ui/Editor.tsx:179",
+    "src/solid/ui/Editor.tsx:216",
     "src/sound/SoundEditor.tsx:332",
     "src/sound2/model/doc.ts:128",
     "src/sound2/ui/AutomationLane.tsx:1050",
-    "src/ui/keymap.ts:697"
+    "src/ui/keymap.ts:701"
   ],
   "粘贴  Ctrl+V": [
     "src/animation/Timeline.tsx:680"
@@ -24729,7 +24891,7 @@
     "src/engine/objects.ts:1913"
   ],
   "粘贴样式": [
-    "src/paint2/ui/ContextMenu.tsx:115",
+    "src/paint2/ui/ContextMenu.tsx:126",
     "src/paint2/ui/More.tsx:219"
   ],
   "粘贴状态": [
@@ -24769,7 +24931,7 @@
     "src/engine/pages/fx/ScenePanel.tsx:28"
   ],
   "精细度": [
-    "src/bitmap/ui/TopBar.tsx:493"
+    "src/bitmap/ui/TopBar.tsx:511"
   ],
   "精致": [
     "src/debug/f3/look.ts:46"
@@ -24878,7 +25040,7 @@
   ],
   "线性": [
     "src/animation/ClipMode.tsx:331",
-    "src/bitmap/ui/TopBar.tsx:304",
+    "src/bitmap/ui/TopBar.tsx:305",
     "src/particles/groups/Move.tsx:92",
     "src/sound2/ui/SpectrogramView.tsx:1201"
   ],
@@ -24926,12 +25088,14 @@
     "src/debug/rules.ts:271"
   ],
   "线稿有缺口时，不超过这个宽度就当成封上的": [
-    "src/bitmap/ui/TopBar.tsx:294"
+    "src/bitmap/ui/TopBar.tsx:295"
   ],
   "组": [
     "src/paint2/model/doc.ts:934",
-    "src/paint2/ui/CostumeEditor.tsx:3023",
-    "src/paint2/ui/LayerMark.tsx:15"
+    "src/paint2/ui/CostumeEditor.tsx:3033",
+    "src/paint2/ui/LayerMark.tsx:15",
+    "src/solid/ui/Editor.tsx:145",
+    "src/solid/ui/Panels.tsx:320"
   ],
   "组\u0004图层": [
     "src/bitmap/ui/session.ts:1280"
@@ -24965,7 +25129,7 @@
     "src/engine/pages/fx/FxRoot.tsx:129"
   ],
   "细化边缘": [
-    "src/bitmap/ui/TopBar.tsx:354"
+    "src/bitmap/ui/TopBar.tsx:355"
   ],
   "细线": [
     "src/datapanel/v2/DataPanel2.tsx:382",
@@ -25019,7 +25183,7 @@
     "src/paint2/ui/ArrayPanel.tsx:116"
   ],
   "绘制": [
-    "src/bitmap/ui/TopBar.tsx:257",
+    "src/bitmap/ui/TopBar.tsx:258",
     "src/debug/DebugPanel.tsx:804",
     "src/debug/DebugPanel.tsx:887",
     "src/debug/f3/overlay.ts:355",
@@ -25148,10 +25312,12 @@
   "编组": [
     "src/bitmap/ui/LayerPanel.tsx:133",
     "src/bitmap/ui/LayerPanel.tsx:145",
-    "src/bitmap/ui/LayerPanel.tsx:243",
+    "src/bitmap/ui/LayerPanel.tsx:276",
     "src/bitmap/ui/session.ts:1291",
-    "src/paint2/ui/ContextMenu.tsx:119",
+    "src/paint2/ui/ContextMenu.tsx:130",
     "src/paint2/ui/Inspector.tsx:514",
+    "src/solid/ui/Editor.tsx:219",
+    "src/solid/ui/Panels.tsx:320",
     "src/ui/keymap.ts:427"
   ],
   "编组：{group}": [
@@ -25224,7 +25390,7 @@
   ],
   "编辑器": [
     "src/engine/registry.ts:521",
-    "src/ui/keymap.ts:769",
+    "src/ui/keymap.ts:773",
     "src/ui/SettingsDialog.tsx:372"
   ],
   "编辑器出错了": [
@@ -25252,13 +25418,16 @@
     "src/ui/SettingsDialog.tsx:811"
   ],
   "编辑帧": [
-    "src/paint2/ui/CostumeEditor.tsx:1274"
+    "src/paint2/ui/CostumeEditor.tsx:1275"
   ],
   "编辑效果": [
     "src/engine/pages/fx/FxRoot.tsx:582"
   ],
   "编辑文件夹": [
     "src/panels/sprites2/Dialogs.tsx:153"
+  ],
+  "编辑时斜着看": [
+    "src/solid/ui/Panels.tsx:299"
   ],
   "编辑权限组": [
     "src/collab/ui/CollabPanel.tsx:38"
@@ -25279,7 +25448,7 @@
     "src/engine/pages/fx/FxRoot.tsx:858"
   ],
   "编辑蒙版": [
-    "src/bitmap/ui/LayerPanel.tsx:254"
+    "src/bitmap/ui/LayerPanel.tsx:261"
   ],
   "编辑该角色": [
     "src/engine/pages/fx/FxRoot.tsx:888",
@@ -25333,10 +25502,10 @@
   "缩放": [
     "src/animation/Timeline.tsx:715",
     "src/bitmap/ui/BrushPanels.tsx:307",
-    "src/bitmap/ui/Editor.tsx:62",
+    "src/bitmap/ui/Editor.tsx:63",
     "src/bitmap/ui/Navigator.tsx:92",
     "src/bitmap/ui/session.ts:181",
-    "src/bitmap/ui/TopBar.tsx:626",
+    "src/bitmap/ui/TopBar.tsx:645",
     "src/paint2/ui/Shell.tsx:248",
     "src/sound2/ui/PianoRoll.tsx:2462",
     "src/ui/keymap.ts:649"
@@ -25364,11 +25533,11 @@
     "src/paint2/ui/Shell.tsx:244"
   ],
   "缩放比例": [
-    "src/bitmap/ui/TopBar.tsx:565",
-    "src/bitmap/ui/TopBar.tsx:565"
+    "src/bitmap/ui/TopBar.tsx:583",
+    "src/bitmap/ui/TopBar.tsx:583"
   ],
   "缩放贴图": [
-    "src/solid/ui/Stage.tsx:109"
+    "src/solid/ui/Stage.tsx:71"
   ],
   "缩略图底": [
     "src/themes/ThemePanel.tsx:95"
@@ -25408,7 +25577,7 @@
     "src/tilemap/editor/Toolbar.tsx:106"
   ],
   "网格 {n}": [
-    "src/bitmap/ui/TopBar.tsx:132"
+    "src/bitmap/ui/TopBar.tsx:133"
   ],
   "网站授权凭据仅保存在此网站的浏览器存储中；同源脚本或 XSS 可读取它，请仅在可信网站授权。": [
     "src/agent/AIPane.tsx:131"
@@ -25435,7 +25604,7 @@
     "src/panels/sprites/folderIcons.tsx:36"
   ],
   "羽化": [
-    "src/bitmap/ui/TopBar.tsx:340",
+    "src/bitmap/ui/TopBar.tsx:341",
     "src/sound2/ui/SpectralTools.tsx:512"
   ],
   "羽化宽度": [
@@ -25515,10 +25684,10 @@
     "src/engine/menus.ts:109"
   ],
   "聚焦选中": [
-    "src/ui/keymap.ts:699"
+    "src/ui/keymap.ts:703"
   ],
   "背\u0004视图": [
-    "src/solid/ui/Stage.tsx:118"
+    "src/solid/ui/Stage.tsx:80"
   ],
   "背包": [
     "src/apps/BackpackPanel.tsx:127",
@@ -25583,7 +25752,7 @@
     "src/bitmap/ui/ColourPanel.tsx:275"
   ],
   "背面": [
-    "src/solid/ui/Panels.tsx:85"
+    "src/solid/ui/Panels.tsx:154"
   ],
   "脉冲": [
     "src/engine/pages/fx/LightPanel.tsx:20",
@@ -25627,7 +25796,7 @@
     "src/sound2/audio/soundfont.ts:255"
   ],
   "膨胀": [
-    "src/bitmap/ui/TopBar.tsx:143",
+    "src/bitmap/ui/TopBar.tsx:144",
     "src/paint2/ui/More.tsx:89"
   ],
   "自制积木": [
@@ -25684,10 +25853,10 @@
     "src/engine/pages/fx/SelfPanel.tsx:148",
     "src/engine/pages/fx/SelfPanel.tsx:233",
     "src/engine/pages/fx/SelfPanel.tsx:249",
-    "src/engine/standSection.ts:26",
+    "src/engine/standSection.ts:27",
     "src/history/HistoryPanel.tsx:39",
     "src/history/HistoryPanel.tsx:57",
-    "src/solid/ui/Panels.tsx:158",
+    "src/solid/ui/Panels.tsx:242",
     "src/tilemap/editor/Inspector.tsx:455",
     "src/ui/InterpolationConfig.tsx:24",
     "src/ui/SettingsDialog.tsx:424"
@@ -25742,7 +25911,7 @@
     "src/agent/AIPane.tsx:141"
   ],
   "自动选中画面里的主体": [
-    "src/bitmap/ui/TopBar.tsx:341"
+    "src/bitmap/ui/TopBar.tsx:342"
   ],
   "自动降低画质": [
     "src/engine/pages/fx/ScenePanel.tsx:225",
@@ -25928,6 +26097,7 @@
     "src/search/index.ts:103",
     "src/search/index.ts:315",
     "src/search/replace/valueMatch.ts:209",
+    "src/solid/ui/Panels.tsx:298",
     "src/sound2/io/vmBridge.ts:146",
     "src/stage/pictureInPicture.ts:235",
     "src/tour/steps.ts:67",
@@ -25974,7 +26144,7 @@
     "src/ui/ExportDialog.tsx:668"
   ],
   "舞台大小": [
-    "src/bitmap/ui/TopBar.tsx:517"
+    "src/bitmap/ui/TopBar.tsx:535"
   ],
   "舞台宽度": [
     "src/debug/session.ts:735",
@@ -26004,8 +26174,8 @@
     "src/engine/OverlayBar.tsx:131"
   ],
   "舞台框": [
-    "src/bitmap/ui/TopBar.tsx:619",
-    "src/bitmap/ui/TopBar.tsx:619",
+    "src/bitmap/ui/TopBar.tsx:638",
+    "src/bitmap/ui/TopBar.tsx:638",
     "src/paint2/ui/Shell.tsx:273"
   ],
   "舞台正在其他位置显示，返回此页面后将恢复": [
@@ -26171,6 +26341,9 @@
     "src/tilemap/api.ts:552",
     "src/tilemap/api.ts:553"
   ],
+  "草地\u0004材质": [
+    "src/solid/io/sources.ts:51"
+  ],
   "草稿": [
     "src/bitmap/model/library.ts:141"
   ],
@@ -26191,7 +26364,7 @@
     "src/tour/live.tsx:250"
   ],
   "菱形": [
-    "src/bitmap/ui/TopBar.tsx:305"
+    "src/bitmap/ui/TopBar.tsx:306"
   ],
   "菱形格子，斜视角的地面。瓦片按宽度对齐格子，超出格子高度的部分立于格子之上": [
     "src/tilemap/editor/Inspector.tsx:877"
@@ -26205,6 +26378,9 @@
   ],
   "落": [
     "src/animation/templates.ts:34"
+  ],
+  "落到下面": [
+    "src/solid/ui/Editor.tsx:221"
   ],
   "落笔": [
     "src/debug/session.ts:688"
@@ -26281,7 +26457,7 @@
     "src/datapanel/v2/DataPanel2.tsx:386"
   ],
   "行高": [
-    "src/bitmap/ui/TopBar.tsx:204",
+    "src/bitmap/ui/TopBar.tsx:205",
     "src/paint2/ui/Inspector.tsx:601",
     "src/paint2/ui/Inspector.tsx:603"
   ],
@@ -26332,12 +26508,12 @@
   ],
   "表面": [
     "src/engine/pages/fx/SelfPanel.tsx:145",
-    "src/solid/io/glb.ts:244",
     "src/themes/ThemePanel.tsx:78"
   ],
   "表面\u0004立体": [
-    "src/solid/ui/Panels.tsx:85",
-    "src/solid/ui/Panels.tsx:175"
+    "src/solid/io/trimesh.ts:105",
+    "src/solid/ui/Panels.tsx:154",
+    "src/solid/ui/Panels.tsx:259"
   ],
   "衬线": [
     "src/themes/ThemePanel.tsx:107"
@@ -26376,7 +26552,7 @@
     "src/datapanel/v2/VarTable.tsx:377"
   ],
   "被主体围住的背景也去掉": [
-    "src/bitmap/ui/TopBar.tsx:162"
+    "src/bitmap/ui/TopBar.tsx:163"
   ],
   "被保留的零散积木还在使用，不能清理": [
     "src/blocks/arrangePro.tsx:291"
@@ -26404,13 +26580,13 @@
     "src/sound2/model/doc.ts:136"
   ],
   "裁剪画布到选区": [
-    "src/bitmap/ui/TopBar.tsx:361"
+    "src/bitmap/ui/TopBar.tsx:362"
   ],
   "裁掉开头": [
     "src/sound2/ui/AudioClipPanel.tsx:96"
   ],
   "裁掉空白": [
-    "src/bitmap/ui/TopBar.tsx:538"
+    "src/bitmap/ui/TopBar.tsx:556"
   ],
   "装配": [
     "src/collab/comments/Comments.tsx:566",
@@ -26418,10 +26594,6 @@
     "src/panels/registry.tsx:200",
     "src/panels/sprites/menus.tsx:655",
     "src/ui/barEntries.ts:56",
-    "src/ui/keymap.ts:691",
-    "src/ui/keymap.ts:692",
-    "src/ui/keymap.ts:693",
-    "src/ui/keymap.ts:694",
     "src/ui/keymap.ts:695",
     "src/ui/keymap.ts:696",
     "src/ui/keymap.ts:697",
@@ -26440,7 +26612,11 @@
     "src/ui/keymap.ts:710",
     "src/ui/keymap.ts:711",
     "src/ui/keymap.ts:712",
-    "src/ui/keymap.ts:713"
+    "src/ui/keymap.ts:713",
+    "src/ui/keymap.ts:714",
+    "src/ui/keymap.ts:715",
+    "src/ui/keymap.ts:716",
+    "src/ui/keymap.ts:717"
   ],
   "装配分页": [
     "src/engine/registry.ts:318"
@@ -26488,7 +26664,7 @@
     "src/sound2/ui/SoundEditor.tsx:866"
   ],
   "覆盖原图；矢量和图层会栅格化。": [
-    "src/paint2/ui/CostumeEditor.tsx:1172"
+    "src/paint2/ui/CostumeEditor.tsx:1173"
   ],
   "覆盖原文件，所列信息无法保留。": [
     "src/sound2/ui/SoundEditor.tsx:866"
@@ -26497,7 +26673,7 @@
     "src/sound2/ui/SoundEditor.tsx:888"
   ],
   "覆盖原文件；矢量和图层将栅格化。": [
-    "src/paint2/ui/CostumeEditor.tsx:1130"
+    "src/paint2/ui/CostumeEditor.tsx:1131"
   ],
   "覆盖范围": [
     "src/particles/groups/Move.tsx:64"
@@ -26527,7 +26703,7 @@
     "src/library/LibraryPanel.tsx:1836"
   ],
   "视图选项": [
-    "src/bitmap/ui/TopBar.tsx:612"
+    "src/bitmap/ui/TopBar.tsx:631"
   ],
   "视差": [
     "src/tilemap/editor/Inspector.tsx:260",
@@ -26587,9 +26763,9 @@
     "src/bitmap/ui/BrushPanels.tsx:173",
     "src/bitmap/ui/FilterPanel.tsx:153",
     "src/bitmap/ui/LayerPanel.tsx:106",
-    "src/bitmap/ui/TopBar.tsx:124",
-    "src/bitmap/ui/TopBar.tsx:181",
-    "src/bitmap/ui/TopBar.tsx:305",
+    "src/bitmap/ui/TopBar.tsx:125",
+    "src/bitmap/ui/TopBar.tsx:182",
+    "src/bitmap/ui/TopBar.tsx:306",
     "src/paint2/ui/More.tsx:92"
   ],
   "角度渐变": [
@@ -26770,7 +26946,7 @@
     "src/tilemap/editor/Layers.tsx:392"
   ],
   "解锁图层": [
-    "src/bitmap/ui/LayerPanel.tsx:258"
+    "src/bitmap/ui/LayerPanel.tsx:265"
   ],
   "解锁布局": [
     "src/dock/LayoutBar.tsx:404",
@@ -26833,6 +27009,9 @@
   ],
   "让 {SOUND_MENU} {ACTION}": [
     "src/debug/session.ts:724"
+  ],
+  "让作品也斜着看": [
+    "src/solid/ui/Panels.tsx:306"
   ],
   "让你的作品开口说话。": [
     "src/extensions/catalogue.ts:187"
@@ -26953,10 +27132,10 @@
   ],
   "识别失败：{why}": [
     "src/bitmap/ui/session.ts:1562",
-    "src/bitmap/ui/TopBar.tsx:168"
+    "src/bitmap/ui/TopBar.tsx:169"
   ],
   "识别模型没有下载成功，再点一次「智能」重试": [
-    "src/bitmap/ui/TopBar.tsx:167"
+    "src/bitmap/ui/TopBar.tsx:168"
   ],
   "试一试": [
     "src/animation/MachineMode.tsx:479",
@@ -26967,7 +27146,7 @@
     "src/gameUI/Designer.tsx:358"
   ],
   "试光：放一盏能拖的灯，看凹凸和发光": [
-    "src/solid/ui/Toolbar.tsx:132"
+    "src/solid/ui/Toolbar.tsx:142"
   ],
   "试听": [
     "src/library/LibraryDetails.tsx:122",
@@ -27115,7 +27294,7 @@
   ],
   "误差扩散": [
     "src/bitmap/ui/ColourPanel.tsx:112",
-    "src/bitmap/ui/TopBar.tsx:503"
+    "src/bitmap/ui/TopBar.tsx:521"
   ],
   "说": [
     "src/debug/DebugPanel.tsx:328"
@@ -27215,7 +27394,7 @@
     "src/sound2/ui/SpectrogramView.tsx:1145"
   ],
   "请在跟随当前角色的造型窗口中编辑帧": [
-    "src/paint2/ui/CostumeEditor.tsx:1251"
+    "src/paint2/ui/CostumeEditor.tsx:1252"
   ],
   "请打开扩展库，手动查找并确认所需扩展": [
     "src/codemode/CodeView.tsx:192",
@@ -27259,7 +27438,7 @@
     "src/animation/ImportDialog.tsx:431"
   ],
   "请选择两条开放路径": [
-    "src/paint2/ui/useEditor.ts:3817"
+    "src/paint2/ui/useEditor.ts:3847"
   ],
   "读不了这个文件：{message}": [
     "src/debug/trace.ts:102"
@@ -27437,14 +27616,14 @@
     "src/paint2/ui/bits.tsx:67"
   ],
   "调色和滤镜": [
-    "src/bitmap/ui/Editor.tsx:403",
+    "src/bitmap/ui/Editor.tsx:390",
     "src/bitmap/ui/FilterPanel.tsx:216",
     "src/bitmap/ui/session.ts:2615"
   ],
   "调色板": [
+    "src/bitmap/ui/Desk.tsx:29",
     "src/bitmap/ui/session.ts:191",
-    "src/bitmap/ui/session.ts:1926",
-    "src/bitmap/ui/Side.tsx:78"
+    "src/bitmap/ui/session.ts:1926"
   ],
   "调色板已锁定，画面里的这个颜色一起变": [
     "src/bitmap/ui/ColourPanel.tsx:296"
@@ -27521,29 +27700,38 @@
     "src/bitmap/model/library.ts:143"
   ],
   "贴一张": [
-    "src/solid/ui/Toolbar.tsx:125"
+    "src/solid/ui/Toolbar.tsx:135"
+  ],
+  "贴到这个面，也可以拖到任意一个面上": [
+    "src/solid/ui/Materials.tsx:58"
   ],
   "贴合明暗": [
-    "src/bitmap/ui/TopBar.tsx:179"
+    "src/bitmap/ui/TopBar.tsx:180"
   ],
   "贴图": [
     "src/engine/pages/fx/SelfPanel.tsx:149",
     "src/particles/CodeReference.tsx:121",
     "src/particles/pops.tsx:144",
-    "src/solid/io/importer.ts:42",
-    "src/solid/io/importer.ts:42",
-    "src/solid/ui/Panels.tsx:145",
-    "src/solid/ui/Toolbar.tsx:31",
-    "src/ui/keymap.ts:672"
+    "src/solid/io/importer.ts:49",
+    "src/solid/io/importer.ts:49",
+    "src/solid/ui/Panels.tsx:229",
+    "src/solid/ui/Toolbar.tsx:41",
+    "src/ui/keymap.ts:676"
   ],
   "贴图片…": [
-    "src/bitmap/ui/TopBar.tsx:275"
+    "src/bitmap/ui/TopBar.tsx:276"
   ],
   "贴地": [
-    "src/engine/standSection.ts:27"
+    "src/engine/standSection.ts:28"
   ],
   "贴当前图层": [
-    "src/bitmap/ui/TopBar.tsx:276"
+    "src/bitmap/ui/TopBar.tsx:277"
+  ],
+  "贴满整个形体，也可以拖到某一个面上": [
+    "src/solid/ui/Materials.tsx:58"
+  ],
+  "贴着地面移动": [
+    "src/solid/ui/Handles.tsx:31"
   ],
   "资源": [
     "src/engine/registry.ts:605",
@@ -27656,7 +27844,7 @@
     "src/debug/DebugPanel.tsx:802"
   ],
   "越大线条越顺，也越跟不上手": [
-    "src/bitmap/ui/TopBar.tsx:243"
+    "src/bitmap/ui/TopBar.tsx:244"
   ],
   "跑": [
     "src/animation/templates.ts:32"
@@ -27682,7 +27870,7 @@
     "src/paint2/ui/ArrayPanel.tsx:131"
   ],
   "跟着照片原来的明暗变化，影子和光斑还在": [
-    "src/bitmap/ui/TopBar.tsx:179"
+    "src/bitmap/ui/TopBar.tsx:180"
   ],
   "跟着笔杆倒的方向，需要支持倾斜的压感笔": [
     "src/bitmap/ui/BrushPanels.tsx:277"
@@ -27751,7 +27939,7 @@
     "src/ui/ExportDialog.tsx:610"
   ],
   "跟随透视平面": [
-    "src/bitmap/ui/TopBar.tsx:261"
+    "src/bitmap/ui/TopBar.tsx:262"
   ],
   "跟随镜头": [
     "src/particles/groups/Emit.tsx:68",
@@ -27861,7 +28049,7 @@
     "src/search/replace/ReplacePanel.tsx:738"
   ],
   "跳转到选中的条目": [
-    "src/ui/keymap.ts:773"
+    "src/ui/keymap.ts:777"
   ],
   "跳过": [
     "src/codemode/CodeDebugControls.tsx:32",
@@ -27925,7 +28113,7 @@
     "src/sound2/ui/Inspector.tsx:515"
   ],
   "转 90°": [
-    "src/solid/ui/Toolbar.tsx:127"
+    "src/solid/ui/Toolbar.tsx:137"
   ],
   "转 90°  Z": [
     "src/tilemap/editor/Toolbar.tsx:207"
@@ -27933,19 +28121,19 @@
   "转为位图造型": [
     "src/paint/PaintPanel.tsx:776",
     "src/paint/Timeline.tsx:1704",
-    "src/paint2/ui/ContextMenu.tsx:155",
+    "src/paint2/ui/ContextMenu.tsx:166",
     "src/paint2/ui/Inspector.tsx:712"
   ],
   "转为矢量造型": [
-    "src/bitmap/ui/TopBar.tsx:554",
+    "src/bitmap/ui/TopBar.tsx:572",
     "src/paint/PaintPanel.tsx:765"
   ],
   "转为路径": [
     "src/paint2/ui/Inspector.tsx:495"
   ],
   "转为轮廓": [
-    "src/paint2/ui/ContextMenu.tsx:147",
-    "src/paint2/ui/CostumeEditor.tsx:3178",
+    "src/paint2/ui/ContextMenu.tsx:158",
+    "src/paint2/ui/CostumeEditor.tsx:3188",
     "src/paint2/ui/More.tsx:206",
     "src/ui/keymap.ts:463"
   ],
@@ -27955,7 +28143,7 @@
   ],
   "转像素画": [
     "src/bitmap/ui/session.ts:1872",
-    "src/bitmap/ui/TopBar.tsx:494"
+    "src/bitmap/ui/TopBar.tsx:512"
   ],
   "转到文件": [
     "src/files/FileEditor.tsx:536",
@@ -27971,11 +28159,11 @@
     "src/particles/groups/Kids.tsx:135"
   ],
   "转换后文字将变为矢量图形，可编辑锚点、进行布尔运算，但": [
-    "src/paint2/ui/CostumeEditor.tsx:3171"
+    "src/paint2/ui/CostumeEditor.tsx:3181"
   ],
   "转正": [
     "src/bitmap/ui/Navigator.tsx:101",
-    "src/bitmap/ui/TopBar.tsx:403"
+    "src/bitmap/ui/TopBar.tsx:404"
   ],
   "转移": [
     "src/animation/MachineMode.tsx:267",
@@ -28073,7 +28261,7 @@
     "src/files/FileSearchDialog.tsx:156"
   ],
   "输入文字": [
-    "src/bitmap/ui/Editor.tsx:484"
+    "src/bitmap/ui/Editor.tsx:487"
   ],
   "输入文字或拾取积木以开始查找": [
     "src/search/replace/ReplacePanel.tsx:907"
@@ -28141,7 +28329,7 @@
     "src/tilemap/editor/SliceDialog.tsx:204"
   ],
   "边数": [
-    "src/bitmap/ui/TopBar.tsx:388",
+    "src/bitmap/ui/TopBar.tsx:389",
     "src/paint2/ui/PaintBar.tsx:229"
   ],
   "边框\u0004积木": [
@@ -28151,7 +28339,7 @@
     "src/paint2/ui/Inspector.tsx:333"
   ],
   "边缘细化": [
-    "src/bitmap/ui/TopBar.tsx:161"
+    "src/bitmap/ui/TopBar.tsx:162"
   ],
   "边缘高光": [
     "src/engine/pages/fx/ScenePanel.tsx:191",
@@ -28233,6 +28421,9 @@
   "运行作品并录制一段后，最费时的积木会列在这里，工作区里也会按耗时发光。": [
     "src/debug/DebugPanel.tsx:1075"
   ],
+  "运行作品时镜头默认是平的，看不出立体。": [
+    "src/solid/ui/Panels.tsx:301"
+  ],
   "运行作品，数秒后将在此显示结论。": [
     "src/debug/DebugPanel.tsx:772"
   ],
@@ -28304,7 +28495,7 @@
     "src/paint/Timeline.tsx:1839"
   ],
   "返回上一级": [
-    "src/paint2/ui/CostumeEditor.tsx:3014"
+    "src/paint2/ui/CostumeEditor.tsx:3024"
   ],
   "返回修改": [
     "src/codemode/CodeModeHost.tsx:268",
@@ -28357,7 +28548,7 @@
     "src/particles/CodeReference.tsx:82"
   ],
   "返回造型": [
-    "src/bitmap/ui/TopBar.tsx:607",
+    "src/bitmap/ui/TopBar.tsx:625",
     "src/paint/GifTimeline.tsx:140",
     "src/paint/GifTimeline.tsx:141",
     "src/paint/PaintPanel.tsx:931"
@@ -28452,7 +28643,7 @@
     "src/paint2/ui/More.tsx:138"
   ],
   "还没有形体": [
-    "src/solid/ui/Panels.tsx:78"
+    "src/solid/ui/Panels.tsx:147"
   ],
   "还没有效果": [
     "src/sound2/ui/Mixer.tsx:320",
@@ -28492,10 +28683,10 @@
     "src/animation/Timeline.tsx:686"
   ],
   "这一层没有可以变换的内容": [
-    "src/bitmap/ui/TopBar.tsx:415"
+    "src/bitmap/ui/TopBar.tsx:416"
   ],
   "这一张": [
-    "src/paint/Timeline.tsx:2701"
+    "src/paint/Timeline.tsx:2704"
   ],
   "这一步无法撤销。": [
     "src/datapanel/ListText.tsx:172"
@@ -28538,6 +28729,9 @@
   ],
   "这不是一个 SVG 文件": [
     "src/themes/cats.ts:181"
+  ],
+  "这个 .fbx 是旧版格式，导出时选 FBX 2011 以后的版本，或者改用 .glb": [
+    "src/solid/io/fbx.ts:312"
   ],
   "这个 Aseprite 文件里没有帧": [
     "src/animation/aseFile.ts:368"
@@ -28582,7 +28776,7 @@
     "src/sound2/ui/SoundEditor.tsx:841"
   ],
   "这个格式无法保留矢量及图层。": [
-    "src/paint2/ui/CostumeEditor.tsx:1171"
+    "src/paint2/ui/CostumeEditor.tsx:1172"
   ],
   "这个格式暂不能编码；请选择支持的文件格式": [
     "src/sound2/ui/SoundEditor.tsx:907"
@@ -28732,6 +28926,9 @@
   "这里不能粘贴积木": [
     "src/quickadd/pasteDsl.ts:69"
   ],
+  "这里可以拖入 .glb、.fbx、.obj、.vox 模型，或者当贴图用的图片": [
+    "src/solid/ui/Stage.tsx:367"
+  ],
   "这里在选区外面": [
     "src/bitmap/ui/gestures.ts:457"
   ],
@@ -28801,15 +28998,15 @@
     "src/agent/LocalMcpStatus.tsx:106"
   ],
   "连接路径": [
-    "src/paint2/ui/ContextMenu.tsx:143",
+    "src/paint2/ui/ContextMenu.tsx:154",
     "src/ui/keymap.ts:470"
   ],
   "连接（延长至下一个音）": [
     "src/sound2/ui/PianoRoll.tsx:1937"
   ],
   "连续": [
-    "src/bitmap/ui/TopBar.tsx:296",
-    "src/bitmap/ui/TopBar.tsx:337"
+    "src/bitmap/ui/TopBar.tsx:297",
+    "src/bitmap/ui/TopBar.tsx:338"
   ],
   "连起来": [
     "src/sound2/ui/PianoRoll.tsx:2571"
@@ -28824,7 +29021,7 @@
     "src/ui/StageControls.tsx:176"
   ],
   "退出当前状态": [
-    "src/ui/keymap.ts:712"
+    "src/ui/keymap.ts:716"
   ],
   "退出画中画": [
     "src/panels/StagePanel.tsx:745"
@@ -28860,9 +29057,9 @@
     "src/engine/RigEditor.tsx:2251",
     "src/engine/RigEditor.tsx:2254",
     "src/paint2/ui/Shell.tsx:267",
-    "src/solid/ui/Editor.tsx:183",
-    "src/solid/ui/Toolbar.tsx:168",
-    "src/ui/keymap.ts:675"
+    "src/solid/ui/Editor.tsx:223",
+    "src/solid/ui/Toolbar.tsx:191",
+    "src/ui/keymap.ts:679"
   ],
   "适应宽度": [
     "src/animation/Timeline.tsx:717"
@@ -28873,8 +29070,8 @@
   "适应窗口": [
     "src/announcements/ImageViewer.tsx:241",
     "src/bitmap/ui/Navigator.tsx:95",
-    "src/bitmap/ui/TopBar.tsx:401",
-    "src/bitmap/ui/TopBar.tsx:582",
+    "src/bitmap/ui/TopBar.tsx:402",
+    "src/bitmap/ui/TopBar.tsx:600",
     "src/files/FileMedia.tsx:185",
     "src/files/VideoFilePreview.tsx:574",
     "src/files/VideoFilePreview.tsx:574"
@@ -28886,8 +29083,8 @@
     "src/animation/shared.tsx:23",
     "src/animation/templates.ts:64"
   ],
-  "选一个平面往里拖，比如圆柱的顶面、方块的正面": [
-    "src/solid/ui/gestures.ts:282"
+  "选一个平面往里拖，比如圆柱的顶面、方块的正面、屋顶的山墙": [
+    "src/solid/ui/gestures.ts:412"
   ],
   "选一个角色": [
     "src/animation/AnimRoot.tsx:48",
@@ -28936,7 +29133,7 @@
     "src/datapanel/v2/TargetsView.tsx:821"
   ],
   "选中一个形体后可在此调整": [
-    "src/solid/ui/Panels.tsx:235"
+    "src/solid/ui/Panels.tsx:345"
   ],
   "选中一项查看它的值、改动记录和引用。": [
     "src/datapanel/v2/Overview.tsx:94"
@@ -28954,7 +29151,7 @@
     "src/sound2/ui/Inspector.tsx:619"
   ],
   "选中所有图层": [
-    "src/bitmap/ui/LayerPanel.tsx:271"
+    "src/bitmap/ui/LayerPanel.tsx:250"
   ],
   "选中期间每次修改都会记在这里，包括是哪块积木改的。": [
     "src/datapanel/v2/Inspector.tsx:236"
@@ -28967,10 +29164,10 @@
     "src/paint2/ui/NodeTools.tsx:236"
   ],
   "选中的 {n} 层互相对齐": [
-    "src/bitmap/ui/TopBar.tsx:88"
+    "src/bitmap/ui/TopBar.tsx:89"
   ],
   "选中的 {n} 张": [
-    "src/paint/Timeline.tsx:2700"
+    "src/paint/Timeline.tsx:2703"
   ],
   "选中的 {n} 项都还有积木在用，没有删除。": [
     "src/datapanel/v2/actions.tsx:178"
@@ -28997,17 +29194,17 @@
     "src/gameUI/DataControls.tsx:105"
   ],
   "选区": [
-    "src/bitmap/ui/Editor.tsx:47",
+    "src/bitmap/ui/Editor.tsx:48",
     "src/bitmap/ui/session.ts:179",
     "src/bitmap/ui/session.ts:192",
-    "src/bitmap/ui/TopBar.tsx:344",
+    "src/bitmap/ui/TopBar.tsx:345",
     "src/ui/keymap.ts:506"
   ],
   "选区  V": [
     "src/tilemap/editor/Toolbar.tsx:174"
   ],
   "选区操作": [
-    "src/bitmap/ui/TopBar.tsx:344"
+    "src/bitmap/ui/TopBar.tsx:345"
   ],
   "选区静音": [
     "src/sound2/model/doc.ts:140"
@@ -29018,10 +29215,10 @@
     "src/files/FileSearchDialog.tsx:243",
     "src/paint2/ui/Tools.tsx:73",
     "src/search/SearchPalette.tsx:896",
-    "src/solid/ui/Toolbar.tsx:27",
+    "src/solid/ui/Toolbar.tsx:37",
     "src/ui/keymap.ts:291",
     "src/ui/keymap.ts:662",
-    "src/ui/keymap.ts:708"
+    "src/ui/keymap.ts:712"
   ],
   "选择、拖动、框选": [
     "src/engine/RigEditor.tsx:2355"
@@ -29030,7 +29227,7 @@
     "src/tilemap/editor/Toolbar.tsx:141"
   ],
   "选择一个{noun}": [
-    "src/paint/Timeline.tsx:2732",
+    "src/paint/Timeline.tsx:2735",
     "src/panels/AssetStrip.tsx:326"
   ],
   "选择一个{p}": [
@@ -29055,7 +29252,7 @@
     "src/library/LibraryPanel.tsx:1924"
   ],
   "选择主体": [
-    "src/bitmap/ui/TopBar.tsx:342"
+    "src/bitmap/ui/TopBar.tsx:343"
   ],
   "选择以比较": [
     "src/files/FileWindows.tsx:271",
@@ -29107,7 +29304,7 @@
     "src/gameUI/Inspector.tsx:212"
   ],
   "选择缩放比例": [
-    "src/bitmap/ui/TopBar.tsx:578"
+    "src/bitmap/ui/TopBar.tsx:596"
   ],
   "选择自动版本": [
     "src/history/HistoryPanel.tsx:550"
@@ -29134,7 +29331,7 @@
     "src/input/KeySettings.tsx:236"
   ],
   "选择预设尺寸": [
-    "src/bitmap/ui/TopBar.tsx:517"
+    "src/bitmap/ui/TopBar.tsx:535"
   ],
   "选择：拖动选取区域": [
     "src/sound2/ui/WaveView.tsx:1011"
@@ -29142,8 +29339,8 @@
   "选择：点击瓦片查看其设置  V": [
     "src/tilemap/editor/Toolbar.tsx:116"
   ],
-  "选方块或圆柱，在地面上按住拖出底面，松手后上下移动定高度": [
-    "src/solid/ui/Stage.tsx:449"
+  "选方块或圆柱，在地面上点一下就放好了，再拖手柄调整": [
+    "src/solid/ui/Stage.tsx:485"
   ],
   "选项": [
     "src/blocks/CustomBlockDialog.tsx:1205",
@@ -29168,21 +29365,21 @@
     "src/ui/ColourPicker.tsx:495"
   ],
   "透明的地方显示的方格，不会画进造型": [
-    "src/bitmap/ui/TopBar.tsx:623"
+    "src/bitmap/ui/TopBar.tsx:642"
   ],
   "透视变形": [
     "src/paint2/ui/FreeTransformPanel.tsx:138",
     "src/paint2/ui/More.tsx:202"
   ],
   "透视平面": [
-    "src/bitmap/ui/Editor.tsx:60",
+    "src/bitmap/ui/Editor.tsx:61",
     "src/bitmap/ui/session.ts:181",
     "src/bitmap/ui/session.ts:191",
     "src/ui/keymap.ts:572"
   ],
   "透视辅助线": [
-    "src/bitmap/ui/Editor.tsx:130",
-    "src/bitmap/ui/Editor.tsx:406"
+    "src/bitmap/ui/Editor.tsx:131",
+    "src/bitmap/ui/Editor.tsx:393"
   ],
   "逐像素": [
     "src/engine/pages/fx/SelfPanel.tsx:173"
@@ -29360,7 +29557,7 @@
     "src/tilemap/editor/Setup.tsx:315"
   ],
   "造型已删除": [
-    "src/solid/ui/Panels.tsx:148"
+    "src/solid/ui/Panels.tsx:232"
   ],
   "造型已被删除": [
     "src/files/mediaSource.ts:95",
@@ -29422,11 +29619,11 @@
     "src/ui/keymap.ts:659"
   ],
   "造型编辑器 · 帧": [
-    "src/ui/keymap.ts:676",
-    "src/ui/keymap.ts:677",
-    "src/ui/keymap.ts:678",
-    "src/ui/keymap.ts:679",
-    "src/ui/keymap.ts:680"
+    "src/ui/keymap.ts:680",
+    "src/ui/keymap.ts:681",
+    "src/ui/keymap.ts:682",
+    "src/ui/keymap.ts:683",
+    "src/ui/keymap.ts:684"
   ],
   "造型编辑器 · 矢量": [
     "src/ui/keymap.ts:292",
@@ -29475,7 +29672,11 @@
     "src/ui/keymap.ts:672",
     "src/ui/keymap.ts:673",
     "src/ui/keymap.ts:674",
-    "src/ui/keymap.ts:675"
+    "src/ui/keymap.ts:675",
+    "src/ui/keymap.ts:676",
+    "src/ui/keymap.ts:677",
+    "src/ui/keymap.ts:678",
+    "src/ui/keymap.ts:679"
   ],
   "造型轮廓": [
     "src/engine/pages/fx/SelfPanel.tsx:233"
@@ -29582,14 +29783,14 @@
     "src/sound2/ui/SynthPanel.tsx:462"
   ],
   "释放剪切蒙版": [
-    "src/paint2/ui/ContextMenu.tsx:139",
+    "src/paint2/ui/ContextMenu.tsx:150",
     "src/ui/keymap.ts:457"
   ],
   "释放复合": [
     "src/paint2/ui/More.tsx:195"
   ],
   "释放复合路径": [
-    "src/paint2/ui/ContextMenu.tsx:131",
+    "src/paint2/ui/ContextMenu.tsx:142",
     "src/ui/keymap.ts:445"
   ],
   "释放蒙版": [
@@ -29609,8 +29810,7 @@
     "src/sound2/ui/SamplerPanel.tsx:878"
   ],
   "重做": [
-    "src/bitmap/ui/Side.tsx:87",
-    "src/bitmap/ui/TopBar.tsx:610",
+    "src/bitmap/ui/TopBar.tsx:628",
     "src/debug/f3/EditUI.tsx:236",
     "src/files/editor/MaterialInspector.tsx:201",
     "src/gameUI/Designer.tsx:365",
@@ -29624,14 +29824,14 @@
     "src/themes/sounds.ts:37",
     "src/themes/ThemePanel.tsx:1101",
     "src/ui/keymap.ts:239",
-    "src/ui/keymap.ts:692"
+    "src/ui/keymap.ts:696"
   ],
   "重做  Ctrl+Shift+Z": [
     "src/animation/Timeline.tsx:675",
     "src/engine/pages/fx/FxRoot.tsx:1032",
     "src/paint2/ui/Shell.tsx:287",
     "src/particles/Hud.tsx:25",
-    "src/solid/ui/Toolbar.tsx:166",
+    "src/solid/ui/Toolbar.tsx:188",
     "src/tilemap/editor/Toolbar.tsx:480"
   ],
   "重做：{label}": [
@@ -29707,7 +29907,7 @@
     "src/paint/Timeline.tsx:1676",
     "src/paint/Timeline.tsx:1795",
     "src/paint2/ui/ComponentsPanel.tsx:85",
-    "src/solid/ui/Editor.tsx:181",
+    "src/solid/ui/Editor.tsx:218",
     "src/sound2/ui/ArrangeView.tsx:1366"
   ],
   "重命名「{p}」": [
@@ -29746,7 +29946,7 @@
     "src/engine/pages/fx/ScenePanel.tsx:74"
   ],
   "重复": [
-    "src/bitmap/ui/TopBar.tsx:316"
+    "src/bitmap/ui/TopBar.tsx:317"
   ],
   "重复执行": [
     "src/debug/session.ts:625"
@@ -29926,12 +30126,15 @@
   "铜管组": [
     "src/sound2/audio/soundfont.ts:152"
   ],
+  "铺在顶栏": [
+    "src/bitmap/ui/Desk.tsx:248"
+  ],
   "铺满": [
     "src/paint2/ui/GradientEditor.tsx:478",
     "src/themes/ThemePanel.tsx:884"
   ],
   "铺满平面": [
-    "src/bitmap/ui/TopBar.tsx:178"
+    "src/bitmap/ui/TopBar.tsx:179"
   ],
   "销毁": [
     "src/particles/groups/Move.tsx:31"
@@ -29957,7 +30160,7 @@
     "src/ui/keymap.ts:204"
   ],
   "锁定图层": [
-    "src/bitmap/ui/LayerPanel.tsx:258"
+    "src/bitmap/ui/LayerPanel.tsx:265"
   ],
   "锁定布局": [
     "src/dock/LayoutBar.tsx:404",
@@ -29974,14 +30177,14 @@
     "src/bitmap/ui/ColourPanel.tsx:220"
   ],
   "锁定透明：只能画在已有像素上": [
-    "src/bitmap/ui/LayerPanel.tsx:252"
+    "src/bitmap/ui/LayerPanel.tsx:259"
   ],
   "锁定，禁止绘制": [
     "src/tilemap/editor/Layers.tsx:392"
   ],
   "锐化": [
     "src/bitmap/ui/FilterPanel.tsx:21",
-    "src/bitmap/ui/TopBar.tsx:284"
+    "src/bitmap/ui/TopBar.tsx:285"
   ],
   "错开": [
     "src/tilemap/editor/Inspector.tsx:737",
@@ -30040,11 +30243,11 @@
     "src/paint2/ui/More.tsx:203"
   ],
   "镜像查看": [
-    "src/bitmap/ui/TopBar.tsx:628",
+    "src/bitmap/ui/TopBar.tsx:647",
     "src/ui/keymap.ts:644"
   ],
   "镜头倾斜时": [
-    "src/engine/standSection.ts:24"
+    "src/engine/standSection.ts:25"
   ],
   "镜头倾斜时此图层离地面的高度，可以为负。相邻格子高度不同时自动补出侧面": [
     "src/tilemap/editor/Inspector.tsx:237"
@@ -30054,7 +30257,7 @@
   ],
   "长": [
     "src/paint2/ui/NodeTools.tsx:114",
-    "src/solid/ui/gestures.ts:118"
+    "src/solid/ui/gestures.ts:180"
   ],
   "长刮瓜": [
     "src/sound2/audio/soundfont.ts:270"
@@ -30087,7 +30290,7 @@
     "src/sound2/ui/SoundEditor.tsx:182"
   ],
   "长边格数": [
-    "src/bitmap/ui/TopBar.tsx:500"
+    "src/bitmap/ui/TopBar.tsx:518"
   ],
   "长音、嗡嗡声": [
     "src/sound2/ui/SpectrogramView.tsx:175"
@@ -30108,10 +30311,10 @@
     "src/sound2/audio/soundfont.ts:254"
   ],
   "闭合\u0004曲线": [
-    "src/bitmap/ui/TopBar.tsx:236"
+    "src/bitmap/ui/TopBar.tsx:237"
   ],
   "闭合缝隙": [
-    "src/bitmap/ui/TopBar.tsx:294"
+    "src/bitmap/ui/TopBar.tsx:295"
   ],
   "闭合路径": [
     "src/particles/groups/Emit.tsx:198"
@@ -30130,8 +30333,8 @@
   "间距": [
     "src/bitmap/ui/BrushPanels.tsx:174",
     "src/bitmap/ui/BrushPanels.tsx:283",
-    "src/bitmap/ui/TopBar.tsx:203",
-    "src/bitmap/ui/TopBar.tsx:203",
+    "src/bitmap/ui/TopBar.tsx:204",
+    "src/bitmap/ui/TopBar.tsx:204",
     "src/paint2/ui/ArrayPanel.tsx:91",
     "src/particles/groups/Look.tsx:207",
     "src/particles/groups/Look.tsx:210",
@@ -30189,7 +30392,7 @@
     "src/paint2/ui/More.tsx:200"
   ],
   "阵列复制…": [
-    "src/paint2/ui/ContextMenu.tsx:111"
+    "src/paint2/ui/ContextMenu.tsx:122"
   ],
   "阻尼": [
     "src/gameUI/MotionTuning.tsx:71",
@@ -30258,6 +30461,9 @@
   ],
   "随内容撑大": [
     "src/debug/f3/EditUI.tsx:613"
+  ],
+  "随意移动": [
+    "src/solid/ui/Handles.tsx:82"
   ],
   "随时间变化": [
     "src/particles/sources.tsx:83",
@@ -30337,13 +30543,14 @@
     "src/bitmap/ui/LayerPanel.tsx:135",
     "src/bitmap/ui/LayerPanel.tsx:208",
     "src/debug/session.ts:654",
-    "src/paint2/ui/bits.tsx:985",
+    "src/paint2/ui/bits.tsx:993",
     "src/paint2/ui/Layers.tsx:190",
     "src/paint2/ui/Layers.tsx:489",
     "src/panels/sprites/Inspector.tsx:548",
     "src/panels/sprites/SpritesPanel.tsx:984",
     "src/panels/sprites2/Row.tsx:203",
-    "src/solid/ui/Panels.tsx:56",
+    "src/solid/ui/Panels.tsx:68",
+    "src/solid/ui/Panels.tsx:110",
     "src/stage/MonitorLayer.tsx:383",
     "src/tilemap/editor/Layers.tsx:205",
     "src/tilemap/editor/Layers.tsx:339"
@@ -30487,18 +30694,18 @@
     "src/ui/SettingsDialog.tsx:503"
   ],
   "靠上": [
-    "src/bitmap/ui/TopBar.tsx:91"
+    "src/bitmap/ui/TopBar.tsx:92"
   ],
   "靠下": [
-    "src/bitmap/ui/TopBar.tsx:91"
+    "src/bitmap/ui/TopBar.tsx:92"
   ],
   "靠右": [
-    "src/bitmap/ui/TopBar.tsx:90",
+    "src/bitmap/ui/TopBar.tsx:91",
     "src/blocks/paletteLayout.ts:26",
     "src/ui/SettingsDialog.tsx:638"
   ],
   "靠左": [
-    "src/bitmap/ui/TopBar.tsx:90",
+    "src/bitmap/ui/TopBar.tsx:91",
     "src/blocks/paletteLayout.ts:25",
     "src/ui/SettingsDialog.tsx:637"
   ],
@@ -30524,8 +30731,14 @@
   "面板之间露出来的最底层": [
     "src/themes/ThemePanel.tsx:68"
   ],
+  "面板位置": [
+    "src/bitmap/ui/Desk.tsx:310"
+  ],
   "面板可停靠、可浮动": [
     "src/tour/Tour.tsx:155"
+  ],
+  "面板布局": [
+    "src/bitmap/ui/Desk.tsx:448"
   ],
   "面板标题": [
     "src/themes/ThemePanel.tsx:94"
@@ -30763,7 +30976,7 @@
     "src/ui/ExportDialog.tsx:369"
   ],
   "顶\u0004视图": [
-    "src/solid/ui/Stage.tsx:120"
+    "src/solid/ui/Stage.tsx:82"
   ],
   "顶对齐": [
     "src/paint2/ui/Inspector.tsx:544"
@@ -30779,10 +30992,10 @@
     "src/tour/steps.ts:91"
   ],
   "顶面": [
-    "src/solid/ui/Panels.tsx:85"
+    "src/solid/ui/Panels.tsx:154"
   ],
   "顶面往里收，负数是往外张": [
-    "src/solid/ui/Panels.tsx:122"
+    "src/solid/ui/Panels.tsx:206"
   ],
   "项": [
     "src/debug/Watch.tsx:125",
@@ -30912,10 +31125,10 @@
   "颜色": [
     "src/animation/shared.tsx:55",
     "src/bitmap/model/blend.ts:30",
+    "src/bitmap/ui/Desk.tsx:28",
     "src/bitmap/ui/FilterPanel.tsx:177",
     "src/bitmap/ui/FilterPanel.tsx:191",
     "src/bitmap/ui/LayerPanel.tsx:79",
-    "src/bitmap/ui/Side.tsx:74",
     "src/blocks/CustomBlockDialog.tsx:87",
     "src/blocks/CustomBlockDialog.tsx:1018",
     "src/datapanel/v2/TargetsView.tsx:55",
@@ -30954,7 +31167,7 @@
     "src/bitmap/io/formats/procreate.ts:470"
   ],
   "颜色从图片提取": [
-    "src/bitmap/ui/TopBar.tsx:501"
+    "src/bitmap/ui/TopBar.tsx:519"
   ],
   "颜色值": [
     "src/blocks/CustomBlockDialog.tsx:1175"
@@ -31097,14 +31310,13 @@
     "src/sound2/audio/effects.ts:126"
   ],
   "高": [
-    "src/bitmap/ui/TopBar.tsx:507",
-    "src/debug/f3/sources.ts:378",
+    "src/bitmap/ui/TopBar.tsx:525",
     "src/paint2/ui/Inspector.tsx:570",
     "src/particles/groups/Emit.tsx:87",
     "src/particles/groups/Emit.tsx:115",
     "src/particles/groups/Move.tsx:66",
-    "src/solid/ui/gestures.ts:118",
-    "src/solid/ui/Panels.tsx:113",
+    "src/solid/ui/gestures.ts:180",
+    "src/solid/ui/Panels.tsx:197",
     "src/tilemap/editor/Inspector.tsx:344",
     "src/tilemap/editor/Inspector.tsx:675",
     "src/tilemap/editor/Inspector.tsx:914",
@@ -31148,7 +31360,11 @@
   "高斯模糊": [
     "src/bitmap/ui/FilterPanel.tsx:21"
   ],
-  "高清画笔": [
+  "高清": [
+    "src/debug/f3/sources.ts:378"
+  ],
+  "高清画布": [
+    "src/ui/ExportDialog.tsx:433",
     "src/ui/ProjectSettings.tsx:185"
   ],
   "高级": [
@@ -31156,9 +31372,6 @@
     "src/themes/ThemePanel.tsx:57",
     "src/ui/ExportDialog.tsx:33",
     "src/ui/SettingsDialog.tsx:791"
-  ],
-  "高质量画笔": [
-    "src/ui/ExportDialog.tsx:433"
   ],
   "高通 · 削减低频": [
     "src/sound2/ui/SynthPanel.tsx:482"
@@ -31204,7 +31417,7 @@
     "src/bitmap/model/library.ts:123"
   ],
   "魔棒": [
-    "src/bitmap/ui/TopBar.tsx:325"
+    "src/bitmap/ui/TopBar.tsx:326"
   ],
   "鱼眼": [
     "src/animation/shared.tsx:56",
@@ -31237,7 +31450,7 @@
     "src/themes/presets.ts:191"
   ],
   "默认": [
-    "src/bitmap/ui/Editor.tsx:153",
+    "src/bitmap/ui/Editor.tsx:154",
     "src/blocks/CustomBlockDialog.tsx:1038",
     "src/engine/objects.ts:708",
     "src/panels/sprites/FolderDialog.tsx:85",
@@ -31301,9 +31514,9 @@
     "src/debug/f3/sources.ts:384",
     "src/particles/groups/Move.tsx:46",
     "src/particles/groups/Move.tsx:235",
-    "src/ui/keymap.ts:764",
-    "src/ui/keymap.ts:802",
-    "src/ui/keymap.ts:808",
+    "src/ui/keymap.ts:768",
+    "src/ui/keymap.ts:806",
+    "src/ui/keymap.ts:812",
     "src/ui/KeymapSettings.tsx:254"
   ],
   "鼠标\u0004积木栏": [
@@ -31439,7 +31652,7 @@
     "src/debug/DebugPanel.tsx:791"
   ],
   "，字体、字号和文字内容都不再保留。": [
-    "src/paint2/ui/CostumeEditor.tsx:3173"
+    "src/paint2/ui/CostumeEditor.tsx:3183"
   ],
   "，它是「不刷新屏幕」的过程": [
     "src/debug/rules.ts:215"

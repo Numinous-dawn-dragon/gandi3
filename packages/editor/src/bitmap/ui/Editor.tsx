@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
     LuBlend, LuBrush, LuCrosshair, LuDroplets, LuEllipsis, LuEraser, LuFlipHorizontal2, LuGrid2X2, LuHand, LuImage, LuLasso, LuMove, LuPaintBucket, LuPin,
     LuPinOff, LuPipette, LuPointer, LuScissors, LuGrid3X3, LuBandage, LuSquare, LuSquareDashed, LuStamp, LuType, LuWaves, LuX, LuSettings2, LuSunMoon, LuBoxes, LuZoomIn
@@ -13,8 +13,9 @@ import {setPrefs} from '../io/prefs';
 import {BitmapSession, CutModal, TextModal, TransformModal, Tool, inkToolOf, viewMatrix} from './session';
 import {BrushLibrary, BrushStudio} from './BrushPanels';
 import FilterPanel, {CurveBox} from './FilterPanel';
-import Side, {SideStrip} from './Side';
-import TopBar from './TopBar';
+import {Pair} from './ColourPanel';
+import {Column, DeskFloats, useClosePopup, useDesk, useRoom} from './Desk';
+import TopBar, {ToolPane} from './TopBar';
 import {canPaste, copyFrom, pasteInto} from './clipboard';
 import View, {stepZoom} from './View';
 import {Btn, imagePiece, pickFile, usePrefs, useSession} from './use';
@@ -272,20 +273,6 @@ export const Workspace: React.FC<{
         setPanel(was => (was === 'library' || was === 'studio' ? was : null));
     }, [session]);
 
-    // 舞台小窗要让开右栏。它盯的是造型窗口自己的行内样式，所以写在那上面，右栏一开一合它才知道要挪。
-    useLayoutEffect(() => {
-        const panel = root.current?.closest<HTMLElement>('.paint-panel');
-        const bar = root.current?.querySelector<HTMLElement>('.be-side, .be-strip');
-        const tell = (): void => panel?.style.setProperty('--be-side-w', `${bar?.offsetWidth ?? 0}px`);
-        tell();
-        const ro = new ResizeObserver(tell);
-        if (bar) ro.observe(bar);
-        return () => {
-            ro.disconnect();
-            panel?.style.removeProperty('--be-side-w');
-        };
-    }, [side]);
-
     const latest = useRef({undo, redo, choose, side, onBack});
     latest.current = {undo, redo, choose, side, onBack};
     useEffect(() => {
@@ -416,6 +403,17 @@ export const Workspace: React.FC<{
     // 没固定的工具拿在手上时，临时出现在工具栏里。
     const onRail = extras.filter(x => pinned.includes(x.id) || (x.on && EXTRA.includes(x.id as Tool)));
 
+    const room = useRoom(root);
+    const desk = useDesk(session, root, room, side, {
+        name: t(TOOLS[tool].name), body: <ToolPane session={session} panel={panel} setPanel={p => open(p as Panel)} />
+    });
+    useClosePopup(desk);
+    // 笔刷库、滤镜这一栏开着、又摆不下时，先把左栏让给它。
+    const crowded = Boolean(panel) && room < 1240;
+    const left = desk.shown.left.length && !crowded ? <Column side="left" api={desk} /> : null;
+    const sliders = desk.shown.sliders || (crowded && desk.shown.left.some(g => g.tabs.includes('tool')));
+    const colourShown = [...(left ? desk.shown.left : []), ...desk.shown.right, ...desk.shown.floats].some(g => g.tabs.includes('colour'));
+
     const maxSize = doc.pixel ? 32 : 500;
     const hand = hands[slot ?? 'brush'];
     const screen = blocked ? viewMatrix(view).transformPoint(blocked) : null;
@@ -439,7 +437,9 @@ export const Workspace: React.FC<{
                     void imagePiece(file).then(piece => session.paste(piece)).catch((error: Error) => toast.error(error.message));
                 }
             }}>
-            <TopBar session={session} panel={panel} setPanel={p => open(p as Panel)} side={side} setSide={setSide} size={size}
+            {/* 先量有多宽再摆，画布第一次适应窗口用的才是对的大小。 */}
+            {room ? <>
+            <TopBar session={session} panel={panel} setPanel={p => open(p as Panel)} side={side} setSide={setSide} desk={desk} size={size}
                 undo={undo} redo={redo} onVector={onVector && (() => onVector(session))} onBack={onBack} sharpens={sharpens} stage={stage} name={name ?? t('图片')} />
             <div className="be-body">
                 <div className="be-rail" role="toolbar" aria-orientation="vertical" aria-label={t('工具')}>
@@ -451,13 +451,16 @@ export const Workspace: React.FC<{
                     {onRail.map(x => <Btn key={x.id} title={x.name} on={x.on} onClick={x.run}>{x.icon}</Btn>)}
                     <Btn title={t('更多工具')} on={panel === 'more'} onClick={() => open('more')}><LuEllipsis /></Btn>
                     <span className="be-gap" />
-                    {slot && !modal ? <>
+                    {slot && !modal && sliders ? <>
                         <VSlider label={t('大小')} title={`${t('笔刷大小')}  [`} value={Math.log(Math.max(1, hand.size)) / Math.log(maxSize)}
                             text={String(Math.round(hand.size))} onChange={n => session.setHand({size: Math.max(1, Math.round(maxSize ** n))})} />
                         {tool === 'remove' ? null : <VSlider label={tool === 'smudge' ? t('强度') : t('不透明度')} title={tool === 'smudge' ? t('涂抹强度') : t('不透明度')}
                             value={hand.opacity} text={String(Math.round(hand.opacity * 100))} onChange={n => session.setHand({opacity: n})} />}
                     </> : null}
+                    {/* 颜色面板没摆在外面时，当前颜色还看得见，点一下打开它。 */}
+                    {colourShown ? null : <Pair session={session} onOpen={() => (side && !crowded ? desk.reveal('colour') : crowded ? setPanel(null) : setSide(true))} />}
                 </div>
+                {left}
                 {panel === 'more' ? <div className="be-col be-more">
                     <div className="be-head"><b>{t('更多工具')}</b></div>
                     {extras.map(x => <div className="be-more-row" key={x.id}>
@@ -489,9 +492,11 @@ export const Workspace: React.FC<{
                             if (e.key === 'Escape') text.apply();
                         }} /> : null}
                     {reference ? <Reference url={reference} onClose={() => setReference(null)} onPick={c => session.set({colour: c})} /> : null}
+                    <DeskFloats api={desk} />
                 </div>
-                {side ? <Side session={session} undo={undo} redo={redo} /> : <SideStrip session={session} onOpen={() => setSide(true)} />}
+                {desk.shown.right.length ? <Column side="right" api={desk} /> : null}
             </div>
+            </> : null}
         </div>
     );
 };
