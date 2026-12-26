@@ -8,6 +8,7 @@ import {PenSkin} from './skins/PenSkin';
 import {SceneSkin} from './skins/SceneSkin';
 import {VectorSkin} from './skins/VectorSkin';
 import {extensionSkinFor, inertGL} from './skins/ExtensionSkin';
+import {Folders} from './Folders';
 
 const ortho = (left, right, bottom, top) => new Float32Array([
     2 / (right - left), 0, 0, 0,
@@ -103,6 +104,11 @@ export const installLegacyStage = Stage => {
             if (!this.fakeGL) this.fakeGL = inertGL(this.canvas);
             return this.fakeGL;
         },
+        /** 「图层管理」扩展：第一次有人要才建。 */
+        layerManager () {
+            if (!this.folders) this.folders = new Folders(this);
+            return this.folders;
+        },
         exports () {
             return {Skin: this.getSkinClass(), Drawable: this.constructor.Drawable, BitmapSkin, SVGSkin: VectorSkin, CanvasSkin, TextBubbleSkin: BubbleSkin, PenSkin, SceneSkin};
         }
@@ -143,6 +149,15 @@ export const installLegacyStage = Stage => {
         },
         getSkin (id) {
             return this.skins[id];
+        },
+        getDrawableLayerFolder (id) {
+            return this.layerManager.folderOf(id);
+        },
+        getDrawableLayerIndex (id) {
+            return this.layerManager.indexOf(id);
+        },
+        setDrawableLayerIndex (id, index) {
+            this.layerManager.setIndex(id, index);
         },
         _penSkinId: null,
         dispose () {

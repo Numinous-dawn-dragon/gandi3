@@ -88,6 +88,7 @@ export class Stage extends EventEmitter {
         this.targetGroup = null;
         this.budget = {maxRatio: Infinity, maxPixels: Infinity, minRatio: 0.5};
         this.empty = NONE;
+        this.folders = null; // 「图层管理」扩展用的图层文件夹，见 Folders
         this.world = this._makeWorld();
         this.worlds = new Map(); // 后台场景
         this.lighting = new StageLighting(this);
@@ -327,6 +328,7 @@ export class Stage extends EventEmitter {
         const id = this._takeId(this.freeDrawables, this.drawables);
         const world = this.targetGroup === null ? this.world : this.worldOf(this.targetGroup);
         this.drawables[id] = new Drawable(this, id, world, group);
+        if (this.folders) this.folders.adopt(this.drawables[id]);
         this.dirty = true;
         return id;
     }
@@ -336,6 +338,7 @@ export class Stage extends EventEmitter {
         if (!drawable) return;
         drawable.dispose();
         this.lighting.drop(id);
+        if (this.folders) this.folders.drop(id);
         this.drawables[id] = null;
         this.freeDrawables.push(id);
         this.dirty = true;
@@ -579,6 +582,7 @@ export class Stage extends EventEmitter {
     getDrawableOrder (id) {
         const drawable = this.drawables[id];
         if (!drawable) return NONE;
+        if (this.folders) this.folders.settle();
         let before = 0;
         for (const order of drawable.world.layers.values()) {
             if (order === drawable.world.home[drawable.row]) return before + order.rank(drawable.row);
@@ -614,6 +618,11 @@ export class Stage extends EventEmitter {
         const {world, row} = drawable;
         const offset = this._offsetOf(world, group);
         if (order === 0) return this.getDrawableOrder(id);
+        const folder = this.folders && this.folders.layerSortingEnabled && this.folders.folderOf(id);
+        if (folder) {
+            folder.changeDrawableOrder(id, this.folders.order, relative ? order : order - offset, relative);
+            return this.getDrawableOrder(id);
+        }
         world.reorder(row, list => {
             if (order === Infinity) list.toFront(row);
             else if (order === -Infinity && min === 0) list.toBack(row);
@@ -666,7 +675,9 @@ export class Stage extends EventEmitter {
 
     moveDrawableOnstage (id) {
         const drawable = this.drawables[id];
-        if (drawable) drawable.transfer(this.world);
+        if (!drawable) return;
+        drawable.transfer(this.world);
+        if (this.folders) this.folders.dirty = true;
     }
 
     offstageDrawablesOf (key) {
@@ -1081,6 +1092,7 @@ export class Stage extends EventEmitter {
         for (const skin of this.scenes) skin.tick();
         this._adoptProjection();
         for (const prepare of [...this.preparers]) prepare();
+        if (this.folders) this.folders.settle();
         this.solids.update();
         this.tilemap.update();
         this.materials.update();

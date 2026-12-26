@@ -882,6 +882,7 @@ test('按造型名创建的界面独立于角色的位置和可见性，按图�
     t.equal(ui.get('商店/金额').display, '42');
     t.equal(ui.get('市场/买').onStage, true);
     const ref = ext.elementMenu(actor.id).find(e => e.text.endsWith(' / 买')).value;
+    t.equal(ext.element({ELEMENT: ref}, util), ui.get('市场/买').ref, '不在事件里时取最后创建的那份');
     util.thread.hatParam = {gandiUI: {instance: '商店', ref: ui.get('商店/买').ref, event: 'click'}};
     const id = ext.element({ELEMENT: ref}, util);
     t.equal(id, ui.get('商店/买').ref);
@@ -890,6 +891,11 @@ test('按造型名创建的界面独立于角色的位置和可见性，按图�
     t.equal(ui.manualCostumes.size, 1);
     t.ok(ui.get('市场/买'));
     t.notOk(ui.get('商店/买'));
+    util.thread = {};
+    ext.remove({ID: '市场'});
+    t.equal(ext.element({ELEMENT: ref}, util), '', '都移除之后取不到');
+    ext.mountCostume({COSTUME: first.name, ID: '商店'}, util);
+    t.equal(ext.element({ELEMENT: ref}, util), ui.get('商店/买').ref);
     vm.quit();
 });
 

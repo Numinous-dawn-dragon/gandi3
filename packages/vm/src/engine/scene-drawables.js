@@ -194,7 +194,7 @@ class SceneDrawables {
         if (back.length === 0) return;
         // 从上往下放：每个都插在锚点正上方，后放的会把先放的往上顶，于是原来的相对次序保住
         back.sort((a, b) => b[1].order - a[1].order);
-        const sorting = renderer.layerManager && renderer.layerManager.layerSortingEnabled;
+        const sorting = renderer.folders && renderer.folders.layerSortingEnabled;
         const canOrder = !sorting && typeof renderer.getDrawableOrder === 'function' &&
             typeof renderer.setDrawableOrder === 'function';
         back.forEach(([id, entry]) => {

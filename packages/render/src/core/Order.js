@@ -69,6 +69,21 @@ export class Order {
         this._mark(low, high + 1);
     }
 
+    /** 整个重排成 ids 这个次序，没提到的留在最后面。返回真的变了没有。 */
+    rearrange (ids) {
+        this._compact();
+        const {list, slot, head, tail} = this;
+        const named = new Set(ids);
+        const next = [...list.subarray(head, tail)].filter(id => !named.has(id)).concat(ids);
+        if (next.every((id, i) => list[head + i] === id)) return false;
+        next.forEach((id, i) => {
+            list[head + i] = id;
+            slot[id] = head + i;
+        });
+        this._mark(head, tail);
+        return true;
+    }
+
     /** 保证装得下编号 id。 */
     reserve (id) {
         if (id < this.slot.length) return;

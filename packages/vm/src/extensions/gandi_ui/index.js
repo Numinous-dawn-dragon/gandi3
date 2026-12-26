@@ -466,9 +466,10 @@ class GandiUI {
         if (String(ELEMENT).startsWith('@layer:') && util?.target) {
             const ui = this.ui;
             const event = util.thread?.hatParam?.gandiUI;
-            const root = event && ui.get(event.instance);
-            const instance = root?.owner === util.target && root.partsById?.has(ELEMENT) ?
-                root : costumes.sync(ui, util.target);
+            const mine = root => root?.owner === util.target && ui.refs.has(root.ref) && root.partsById?.has(ELEMENT);
+            // 依次看触发事件的那一份、正穿着的造型、用积木创建的（同一张建了几份时取最后建的）、头顶名牌。
+            const instance = [event && ui.get(event.instance), costumes.sync(ui, util.target),
+                ...Array.from(ui.manualCostumes).reverse(), ui.badges.get(util.target)].find(mine);
             const part = instance?.partsById.get(ELEMENT);
             return part && ui.refs.has(part.ref) ? part.ref : '';
         }

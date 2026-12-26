@@ -171,3 +171,48 @@ test('着色器：GLSL 翻成 WGSL，不认识的说得出哪里不对', t => {
     t.throws(() => glsl.translate('vec4 shade (Surface s) { return nothing(s.uv); }', 'g0_', new Map()), /nothing/);
     t.end();
 });
+
+test('图层文件夹：按层级和排序值排，前移后移只在自己那一层，克隆多了也不乱', t => {
+    const {outputFiles} = esbuild.buildSync({entryPoints: [path.resolve(CORE, '../stage/Folders.js')], bundle: true, write: false, format: 'cjs', platform: 'node'});
+    const built = new Module('folders');
+    built._compile(outputFiles[0].text, 'folders.cjs');
+    const world = new World.World(['background', 'sprite']);
+    world.owners = [];
+    const stage = {world, drawables: [], dirty: false};
+    const folders = [];
+    const add = () => {
+        const drawable = {id: stage.drawables.length, group: 'sprite', world, row: world.create('sprite'), leader: null, followers: null};
+        world.owners[drawable.row] = drawable;
+        stage.drawables.push(drawable);
+        folders.forEach(f => f.adopt(drawable));
+        return drawable.id;
+    };
+    const [a, b, c] = [add(), add(), add()];
+    folders.push(new built.exports.Folders(stage));
+    const [manager] = folders;
+    const order = () => {
+        manager.settle();
+        return world.inOrder().map(row => world.owners[row].id);
+    };
+    t.same(order(), [a, b, c], '没开时不动');
+    manager.enableLayerSorting(true);
+    const back = manager.createLayerFolder('背景层');
+    const front = manager.createLayerFolder('UI层');
+    back.layerIndex = -1;
+    front.layerIndex = 1;
+    front.add(a);
+    back.add(c);
+    t.same(order(), [c, b, a]);
+    t.equal(manager.createLayerFolder('UI层'), front, '重名的是同一个');
+    const d = add();
+    front.add(d);
+    manager.setIndex(d, -5);
+    t.same(order(), [c, b, d, a], '层级内按排序值');
+    front.changeDrawableOrder(d, 1, Infinity);
+    t.same(order(), [c, b, a, d], '移到最前，仍在自己那一层');
+    manager.setSortInAscendingOrder(false);
+    t.equal(order()[0], a, '反过来');
+    manager.drop(d);
+    t.equal(front.items.length, 1);
+    t.end();
+});
