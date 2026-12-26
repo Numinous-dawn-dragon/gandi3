@@ -1,9 +1,10 @@
 import {Doc, NodeId, findNode, localBounds, matrixTo} from '../model/doc';
 import {Guide, SpacingGuide} from '../model/snap';
-import {Mat, Rect, Vec, apply, rectTransform, vec} from '../model/geom';
+import {Rect, Vec, apply, rectTransform, vec} from '../model/geom';
 import {segments} from '../model/path';
 import {PenTip, backward, forward, tipIndex} from '../model/penEdit';
-import {HandleId, handlePositions, selectionBounds} from '../model/transform';
+import {selectionBounds} from '../model/transform';
+import {drawFrame, drawHover} from './frame';
 import {GradientRig, drawGradientRig} from './gradientHandles';
 import {Theme} from './render';
 import {Viewport, toScreen, zoomOf} from './viewport';
@@ -17,45 +18,6 @@ import {Viewport, toScreen, zoomOf} from './viewport';
  * geometry is converted to screen coordinates first and drawn without a
  * transform, and neither of which is possible if the canvas is scaled.
  */
-
-export const HANDLE_SIZE = 7;
-export const ROTATE_GAP = 22;
-
-/** Where each handle is on screen, for drawing and for hit testing. */
-export const screenHandles = (
-    view: Viewport, box: Rect
-): Record<HandleId, Vec> => {
-    const points = handlePositions(box);
-    const out = {} as Record<HandleId, Vec>;
-    for (const key of Object.keys(points) as HandleId[]) {
-        out[key] = toScreen(view, points[key]);
-    }
-    // The rotation handle stands off the top edge by a fixed screen distance,
-    // so it never lands on top of the box however small the selection is.
-    out.rotate = vec(out.n.x, out.n.y - ROTATE_GAP);
-    return out;
-};
-
-const dot = (
-    ctx: CanvasRenderingContext2D, at: Vec, theme: Theme, size = HANDLE_SIZE
-): void => {
-    const half = size / 2;
-    ctx.fillStyle = theme.handle;
-    ctx.strokeStyle = theme.handleEdge;
-    ctx.lineWidth = 1.25;
-    // Rounded rather than square: a square handle at a rotated corner reads as
-    // part of the drawing.
-    ctx.beginPath();
-    ctx.roundRect?.(
-        Math.round(at.x - half) + 0.5, Math.round(at.y - half) + 0.5,
-        size, size, 1.5
-    );
-    if (!ctx.roundRect) {
-        ctx.rect(Math.round(at.x - half) + 0.5, Math.round(at.y - half) + 0.5, size, size);
-    }
-    ctx.fill();
-    ctx.stroke();
-};
 
 /**
  * The outline of a node, following its actual shape.
@@ -690,20 +652,9 @@ export const drawOverlay = (
         ctx.restore();
     }
 
-    // What the pointer is over, before it is chosen.
-    if (state.hover && !state.selection.includes(state.hover)) {
-        ctx.save();
-        ctx.beginPath();
-        if (traceNodeOutline(ctx, state.doc, state.hover, view)) {
-            ctx.strokeStyle = theme.selection;
-            ctx.globalAlpha = 0.55;
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-        }
-        ctx.restore();
-    }
+    drawHover(ctx, view, state);
 
-    if (state.selection.length > 0) {
+    if (state.selection.length > 0 && (state.nodeMode || state.pen)) {
         ctx.save();
         ctx.beginPath();
         let any = false;
@@ -719,44 +670,11 @@ export const drawOverlay = (
         }
         ctx.restore();
 
-        const box = state.nodeMode || state.pen
-            ? null : selectionBounds(state.doc, state.selection);
-        if (box && !state.dragging) {
-            const onScreen = rectTransform(view.matrix, box);
-            ctx.save();
-            /*
-             * The bounding box is dashed and the shape's own outline is solid,
-             * so the two are never confused: one is what is selected, the
-             * other is what the handles act on.
-             */
-            ctx.strokeStyle = theme.selection;
-            ctx.globalAlpha = 0.5;
-            ctx.setLineDash([4, 3]);
-            ctx.lineWidth = 1;
-            ctx.strokeRect(
-                Math.round(onScreen.x) + 0.5, Math.round(onScreen.y) + 0.5,
-                Math.round(onScreen.width), Math.round(onScreen.height)
-            );
-            ctx.restore();
-
-            const handles = screenHandles(view, box);
-            ctx.save();
-            // The stalk up to the rotation handle.
-            ctx.strokeStyle = theme.selection;
-            ctx.globalAlpha = 0.5;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(Math.round(handles.n.x) + 0.5, Math.round(handles.n.y) + 0.5);
-            ctx.lineTo(Math.round(handles.rotate.x) + 0.5, Math.round(handles.rotate.y) + 0.5);
-            ctx.stroke();
-            ctx.restore();
-
-            for (const key of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as HandleId[]) {
-                dot(ctx, handles[key], theme);
-            }
-            dot(ctx, handles.rotate, theme, HANDLE_SIZE + 1);
-        }
-        // 拖的时候也画：对正造型中心正是在拖着的时候。
+    }
+    if (!state.nodeMode && !state.pen) {
+        drawFrame(ctx, view, state);
+        // 对正造型中心正是在拖着的时候。
+        const box = state.dragging && !state.band ? selectionBounds(state.doc, state.selection) : null;
         if (box) {
             drawSelectionCentre(ctx, view, box, state.doc.rotationCentre, theme);
         }
@@ -787,33 +705,4 @@ export const drawOverlay = (
     if (state.gradient) {
         drawGradientRig(ctx, state.gradient, theme);
     }
-};
-
-/** Which handle is under a screen point, if any. */
-export const handleAt = (
-    view: Viewport, box: Rect, at: Vec
-): HandleId | null => {
-    const handles = screenHandles(view, box);
-    const near = HANDLE_SIZE + 2;
-    for (const key of Object.keys(handles) as HandleId[]) {
-        const p = handles[key];
-        if (Math.abs(p.x - at.x) <= near && Math.abs(p.y - at.y) <= near) {
-            return key;
-        }
-    }
-    return null;
-};
-
-/** The cursor for a handle, allowing for how far the box has been rotated. */
-export const handleCursor = (handle: HandleId, m: Mat): string => {
-    if (handle === 'rotate') {
-        return 'grab';
-    }
-    const angles: Record<Exclude<HandleId, 'rotate'>, number> = {
-        e: 0, se: 45, s: 90, sw: 135, w: 180, nw: 225, n: 270, ne: 315
-    };
-    const spin = (Math.atan2(m.b, m.a) * 180) / Math.PI;
-    const turned = ((angles[handle as Exclude<HandleId, 'rotate'>] + spin) % 360 + 360) % 360;
-    const names = ['ew', 'nwse', 'ns', 'nesw'];
-    return `${names[Math.round(turned / 45) % 4]}-resize`;
 };

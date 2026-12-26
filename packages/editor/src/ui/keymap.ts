@@ -643,8 +643,10 @@ export const COMMANDS: Command[] = [
         id: 'paint.be.mirror',
         label: tm('镜像查看'),
         group: tm('造型编辑器 · 位图造型'),
-        fallback: 'h'
+        fallback: 'shift+h'
     },
+    {id: 'paint.be.hand', label: tm('抓手'), group: tm('造型编辑器 · 位图造型'), fallback: 'h'},
+    {id: 'paint.be.zoom', label: tm('缩放'), group: tm('造型编辑器 · 位图造型'), fallback: 'z'},
     {
         id: 'paint.be.turnLeft',
         label: tm('画布左转'),

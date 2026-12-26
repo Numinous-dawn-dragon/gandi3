@@ -1,18 +1,24 @@
 import React, {useEffect, useRef} from 'react';
 import {Sample} from '../model/brush';
 import {curveAt} from '../model/adjust';
-import {Point, edgesOf} from '../model/select';
+import {Point, edgesOf, loopsOf} from '../model/select';
 import {GuideKind, axesAt, pointsOf} from '../model/guides';
 import {onPrefs, prefs} from '../io/prefs';
 import {meshPoint} from '../model/transform';
 import {Plane, spotsOf} from '../model/plane';
-import {CurveDraw, CutDrag, PlaneCorners, PolyLasso, Gesture, Mods, RemoveBrush, beginGesture, colourAt, planeAt} from './gestures';
+import {
+    CurveModal, CutDrag, PlaneCorners, PolyLasso, Gesture, Mods, Pick, RemoveBrush, beginGesture, colourAt, handleAt, pinHandleAt, planeAt
+} from './gestures';
+import {RING_MOST, bucket, cross, pipette, ring, speck, spin, stretch} from './cursors';
+import {ScrollEdges} from './Navigator';
 import {Rulers, dragLine} from './Ruler';
 import {usePrefs} from './use';
-import {BitmapSession, CutModal, LiquifyModal, PinModal, TransformModal, inkToolOf, viewMatrix} from './session';
+import {BitmapSession, CutModal, Handle, LiquifyModal, PinModal, TransformModal, View as Look, inkToolOf, viewMatrix} from './session';
 import type {OnionGhost} from '@/paint2/ui/CostumeEditor';
 import {RESOLUTION} from '../io/costume';
 import {tinted} from '@/paint/onion';
+import {compositeOver} from '@/themes/colour';
+import {endAsk, registerPickSource} from '@/ui/pickSource';
 import {collabActive, dragsOn, livePeers, onCollabActive, onLivePeers, registerSurface, reportDrag, surfaceMoved} from '@/collab/surfaces';
 
 /**
@@ -51,6 +57,16 @@ export const stepZoom = (session: BitmapSession, at: Point, dir: 1 | -1): void =
     session.zoomAt(at, doc.pixel ?
         (dir > 0 ? STEPS.find(s => s > scale + 1e-6) : [...STEPS].reverse().find(s => s < scale - 1e-6)) ?? scale :
         scale * (dir > 0 ? 1.25 : 0.8));
+};
+
+/** 没转过时，画布的左上角落在整个屏幕像素上：差半个像素，整张画都是糊的。 */
+const crisp = (view: Look, dpr: number): DOMMatrix => {
+    const m = viewMatrix(view);
+    if (Math.abs(m.b) < 1e-9 && Math.abs(m.c) < 1e-9) {
+        m.e = Math.round(m.e * dpr) / dpr;
+        m.f = Math.round(m.f * dpr) / dpr;
+    }
+    return m;
 };
 
 const checker = (a: string, b: string, size: number): HTMLCanvasElement => {
@@ -140,20 +156,26 @@ const View: React.FC<{
         const canvas = base.current as HTMLCanvasElement;
         const top = over.current as HTMLCanvasElement;
         const css = getComputedStyle(el);
-        const light = checker('#ffffff', '#e4e6ea', 8);
-        const cells = checker('#ffffff', '#e9ebee', 2);
+        const squares = {light: checker('#ffffff', '#e4e6ea', 8), dark: checker('#2b2e35', '#363a42', 8)};
+        const cells = {light: checker('#ffffff', '#e9ebee', 2), dark: checker('#2b2e35', '#33373f', 2)};
         let raf = 0;
         let dirty = true;
         let hover: Point | null = null;
         let inside = false;
         let space = false;
         let pan: {id: number; x: number; y: number; turn: boolean} | null = null;
-        let bending: CurveDraw | null = null;
+        /** 缩放工具正拖着：从多大开始，拖了没有。 */
+        let zooming: {id: number; at: Point; scale: number; moved: boolean} | null = null;
+        let keys = {alt: false, ctrl: false, shift: false};
+        /** 拖变换框时按下的是哪个手柄；光标一直是它。 */
+        let held: Handle | null = null;
+        let stylus = false;
+        let cursor = '';
         let corners: PolyLasso | PlaneCorners | null = null;
         let pen = false;
         let pressure = curveAt(prefs().pressure);
         let pressureFrom = prefs().pressure;
-        let ants: {selection: unknown; path: Path2D} | null = null;
+        let ants: {selection: unknown; loops: number[][]; at: string; path: Path2D} | null = null;
         const touches = new Map<number, Point>();
         let pinch: {distance: number; angle: number; middle: Point; moved: boolean; count: number; at: number} | null = null;
         let wheel = 0;
@@ -198,13 +220,14 @@ const View: React.FC<{
             const dpr = window.devicePixelRatio || 1;
             const {width, height} = size.current;
             const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
-            const m = viewMatrix(view);
+            const m = crisp(view, dpr);
             const place = (): void => {
                 ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
                 ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
             };
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            ctx.fillStyle = css.getPropertyValue('--g-page') || '#191e25';
+            // 主题带背景图时底色是半透明的，直接铺盖不掉上一帧，画布一动就拖出残影。压成不透明的再铺。
+            ctx.fillStyle = compositeOver(css.getPropertyValue('--g-page').trim() || '#191e25', css.getPropertyValue('--g-bg-solid').trim() || '#16191f');
             ctx.fillRect(0, 0, width, height);
             const [w, h] = [doc.width, doc.height];
             const {shown} = session;
@@ -214,20 +237,26 @@ const View: React.FC<{
             ctx.beginPath();
             spots.forEach(([x, y]) => ctx.rect(x + shown.x, y + shown.y, shown.width, shown.height));
             ctx.clip();
-            ctx.imageSmoothingEnabled = false;
-            if (!doc.pixel) {
-                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            }
-            ctx.fillStyle = ctx.createPattern(doc.pixel ? cells : light, 'repeat') as CanvasPattern;
+            const {backdrop} = prefs();
+            ctx.fillStyle = ctx.createPattern(doc.pixel ? cells[backdrop] : squares[backdrop], 'repeat') as CanvasPattern;
             if (doc.pixel) {
+                ctx.imageSmoothingEnabled = false;
                 ctx.fillRect(-w, -h, w * 3, h * 3);
             } else {
-                ctx.fillRect(0, 0, width, height);
+                // 方格钉在画布上，跟着一起挪、一起转；只有大小不变，缩得再小也看得清。
+                const {x, y} = m.transformPoint(doc.origin ?? {x: 0, y: 0});
+                const k = view.scale;
+                const far = Math.hypot(x, y) + Math.hypot(x - width, y - height) + width + height;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                ctx.transform(m.a / k, m.b / k, m.c / k, m.d / k, x, y);
+                ctx.imageSmoothingEnabled = Math.abs(m.b) > 1e-9;
+                ctx.fillRect(-far, -far, far * 2, far * 2);
             }
             ctx.restore();
             ctx.save();
             place();
-            ctx.imageSmoothingEnabled = !doc.pixel && view.scale * dpr < 3;
+            // 放大到两倍就能看清一个个像素，再平滑只会糊。
+            ctx.imageSmoothingEnabled = !doc.pixel && (view.scale < 1.999 || view.angle !== 0) && view.scale < 3;
             ctx.imageSmoothingQuality = 'high';
             const {frame: playing, ghosts: onion} = live.current;
             if (playing) {
@@ -247,9 +276,9 @@ const View: React.FC<{
                     ctx.lineTo(right, y);
                 }
             };
-            if (doc.pixel && grid && view.scale >= 6) {
+            if (grid && view.scale >= 6) {
                 ctx.lineWidth = 1 / view.scale / dpr;
-                ctx.strokeStyle = 'rgba(20,24,32,.2)';
+                ctx.strokeStyle = prefs().backdrop === 'dark' ? 'rgba(140,146,158,.34)' : 'rgba(20,24,32,.2)';
                 ctx.beginPath();
                 rule(1);
                 ctx.stroke();
@@ -360,16 +389,23 @@ const View: React.FC<{
             if (live.current.frame) {
                 return;
             }
-            const m = viewMatrix(view);
+            const m = crisp(view, dpr);
             const at = (p: Point): Point => {
                 const q = m.transformPoint(p);
                 return {x: q.x, y: q.y};
             };
             const accent = css.getPropertyValue('--g-accent') || '#2d8cff';
             drawPeers(ctx, m);
+            // 横平竖直的线落在屏幕像素正中，才是清清楚楚的一像素。
+            const mid = (v: number): number => (Math.floor(v * dpr) + 0.5) / dpr;
             const line = (points: readonly Point[], closed: boolean): void => {
                 ctx.beginPath();
-                points.map(at).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+                const spots = points.map(at);
+                const square = spots.every((p, i) => {
+                    const q = spots[i ? i - 1 : closed ? spots.length - 1 : 0];
+                    return Math.abs(p.x - q.x) < 0.01 || Math.abs(p.y - q.y) < 0.01;
+                });
+                spots.map(p => (square ? {x: mid(p.x), y: mid(p.y)} : p)).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
                 if (closed) {
                     ctx.closePath();
                 }
@@ -380,7 +416,7 @@ const View: React.FC<{
                 ctx.lineWidth = 3;
                 ctx.strokeStyle = 'rgba(0,0,0,.45)';
                 ctx.stroke();
-                ctx.lineWidth = 1.25;
+                ctx.lineWidth = 1;
                 ctx.setLineDash(dash);
                 ctx.strokeStyle = colour;
                 ctx.stroke();
@@ -390,12 +426,15 @@ const View: React.FC<{
             const {stage: frameSize} = live.current;
             const unit = RESOLUTION / doc.cell;
             const [sw, sh] = [(frameSize?.width ?? 0) * unit / 2, (frameSize?.height ?? 0) * unit / 2];
-            if (frameSize) line([{x: doc.centre.x - sw, y: doc.centre.y - sh}, {x: doc.centre.x + sw, y: doc.centre.y - sh},
+            if (frameSize && prefs().stageFrame) line([{x: doc.centre.x - sw, y: doc.centre.y - sh}, {x: doc.centre.x + sw, y: doc.centre.y - sh},
                 {x: doc.centre.x + sw, y: doc.centre.y + sh}, {x: doc.centre.x - sw, y: doc.centre.y + sh}], true);
-            if (frameSize) {
+            if (frameSize && prefs().stageFrame) {
                 ctx.lineWidth = 1;
                 ctx.strokeStyle = css.getPropertyValue('--g-line-strong') || '#566276';
                 ctx.stroke();
+            }
+            // 旋转中心只在拿着它的工具时才画，平时像是选中了什么。
+            if (frameSize && tool === 'centre') {
                 const c = at(doc.centre);
                 ctx.beginPath();
                 ctx.moveTo(c.x - 7, c.y);
@@ -419,23 +458,28 @@ const View: React.FC<{
 
             const selection = modal instanceof TransformModal ? modal.selection : doc.selection;
             if (selection) {
-                if (ants?.selection !== selection) {
+                const where = `${m.a},${m.b},${m.c},${m.d},${m.e},${m.f},${dpr}`;
+                if (ants?.selection !== selection || ants.at !== where) {
+                    const loops: number[][] = ants?.selection === selection ? ants.loops : loopsOf(edgesOf(selection, doc.width));
                     const path = new Path2D();
-                    const edges = edgesOf(selection, doc.width);
-                    for (let i = 0; i < edges.length; i += 4) {
-                        path.moveTo(edges[i], edges[i + 1]);
-                        path.lineTo(edges[i + 2], edges[i + 3]);
+                    const square = Math.abs(m.b) < 1e-9 && Math.abs(m.c) < 1e-9;
+                    for (const loop of loops) {
+                        for (let i = 0; i < loop.length; i += 2) {
+                            const [x, y] = [(loop[i] * m.a) + (loop[i + 1] * m.c) + m.e, (loop[i] * m.b) + (loop[i + 1] * m.d) + m.f];
+                            const [px, py] = square ? [mid(x), mid(y)] : [x, y];
+                            if (i) path.lineTo(px, py); else path.moveTo(px, py);
+                        }
+                        path.closePath();
                     }
-                    ants = {selection, path};
+                    ants = {selection, loops, at: where, path};
                 }
                 ctx.save();
-                ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
-                ctx.lineWidth = 1.25 / view.scale;
+                ctx.lineWidth = 1;
                 ctx.strokeStyle = '#ffffff';
                 ctx.stroke(ants.path);
                 ctx.strokeStyle = '#000000';
-                ctx.setLineDash([4 / view.scale, 4 / view.scale]);
-                ctx.lineDashOffset = -(time / 60 % 8) / view.scale;
+                ctx.setLineDash([4, 4]);
+                ctx.lineDashOffset = -Math.floor(time / 60 % 8);
                 ctx.stroke(ants.path);
                 ctx.restore();
             }
@@ -492,10 +536,10 @@ const View: React.FC<{
             const knob = (q: Point): void => {
                 const p = at(q);
                 ctx.beginPath();
-                ctx.rect(p.x - 4.5, p.y - 4.5, 9, 9);
+                ctx.rect(mid(p.x) - 4, mid(p.y) - 4, 8, 8);
                 ctx.fillStyle = '#ffffff';
                 ctx.fill();
-                ctx.lineWidth = 1.5;
+                ctx.lineWidth = 1;
                 ctx.strokeStyle = accent;
                 ctx.stroke();
             };
@@ -563,15 +607,10 @@ const View: React.FC<{
                     line(modal.quad, true);
                 }
                 both([], accent);
-                (mesh ? mesh.points : [...modal.quad, ...modal.edges]).map(at).forEach(p => {
-                    ctx.beginPath();
-                    ctx.rect(p.x - 4.5, p.y - 4.5, 9, 9);
-                    ctx.fillStyle = '#ffffff';
-                    ctx.fill();
-                    ctx.lineWidth = 1.5;
-                    ctx.strokeStyle = accent;
-                    ctx.stroke();
-                });
+                (mesh ? mesh.points : [...modal.quad, ...modal.edges]).forEach(knob);
+            }
+            if (modal instanceof CurveModal) {
+                modal.points.forEach(knob);
             }
 
             if (tool === 'clone' && session.cloneFrom) {
@@ -585,40 +624,166 @@ const View: React.FC<{
                 both();
             }
 
-            const picking = Boolean(hold && !hold.timer);
-            if (!hover || pan || (!inside && !picking)) {
+            const gesture = session.gesture;
+            const picking = gesture instanceof Pick || Boolean(hold && !hold.timer);
+            if (!hover || pan || zooming || (!inside && !picking)) {
                 return;
             }
             const spot = toDoc(hover);
-            const slot = inkToolOf(tool);
-            if (!picking && (modal instanceof LiquifyModal || modal instanceof CutModal || (slot && !modal))) {
-                const hand = state.hands[slot ?? 'brush'];
-                ctx.beginPath();
-                if (slot && !modal && hand.brush.pixel) {
-                    const n = Math.max(1, Math.round(hand.size));
-                    const [x, y] = [Math.floor(spot.x) - ((n - 1) >> 1), Math.floor(spot.y) - ((n - 1) >> 1)];
-                    line([{x, y}, {x: x + n, y}, {x: x + n, y: y + n}, {x, y: y + n}], true);
-                } else {
-                    const radius = (modal instanceof LiquifyModal || modal instanceof CutModal ? modal.radius : hand.size / 2) * view.scale;
-                    ctx.arc(hover.x, hover.y, Math.max(1.5, radius), 0, Math.PI * 2);
-                }
-                both();
-            } else if (picking || tool === 'pick') {
+            if (picking) {
+                // 上半圈是取到的颜色，下半圈是原来的。手指挡着，圈要大一些。
+                const wide = hold ? 50 : 22;
                 const colour = colourAt(session, spot);
-                // 手指挡着，圈要大一些。
-                const wide = picking ? 28 : 0;
-                ctx.beginPath();
-                ctx.arc(hover.x, hover.y, 26 + wide, 0, Math.PI * 2);
-                ctx.lineWidth = 12;
-                ctx.strokeStyle = colour ?? 'rgba(128,128,128,.4)';
-                ctx.stroke();
-                ctx.lineWidth = 1;
-                ctx.strokeStyle = 'rgba(0,0,0,.5)';
-                [20, 32].forEach(r => {
+                const [x, y] = [hover.x, hover.y];
+                const arc = (r: number, width: number, style: string, from = 0, to = Math.PI * 2): void => {
                     ctx.beginPath();
-                    ctx.arc((hover as Point).x, (hover as Point).y, r + wide, 0, Math.PI * 2);
+                    ctx.arc(x, y, r, from, to);
+                    ctx.lineWidth = width;
+                    ctx.strokeStyle = style;
                     ctx.stroke();
-                });
+                };
+                arc(wide, 12, '#ffffff');
+                arc(wide, 9, colour ?? '#c9ccd2', Math.PI, Math.PI * 2);
+                arc(wide, 9, gesture instanceof Pick ? gesture.before : colour ?? '#c9ccd2', 0, Math.PI);
+                arc(wide + 6.5, 1, 'rgba(0,0,0,.45)');
+                arc(wide - 6.5, 1, 'rgba(0,0,0,.45)');
+                return;
+            }
+            if (space || tool === 'hand' || tool === 'zoom' || session.asking) {
+                return;
+            }
+            const slot = inkToolOf(tool);
+            const inking = slot && !modal && !(tool === 'shape' && doc.pixel);
+            if (doc.pixel && !modal && view.scale >= 4 && (!inking || state.hands[slot].brush.pixel) || (inking && state.hands[slot].brush.pixel)) {
+                // 框住要画的那几格。
+                const n = inking ? Math.max(1, Math.round(state.hands[slot].size)) : 1;
+                const [x, y] = [Math.floor(spot.x) - ((n - 1) >> 1), Math.floor(spot.y) - ((n - 1) >> 1)];
+                line([{x, y}, {x: x + n, y}, {x: x + n, y: y + n}, {x, y: y + n}], true);
+                both();
+                return;
+            }
+            const radius = ringOf();
+            if (radius !== null && (stylus || radius > RING_MOST)) {
+                ctx.beginPath();
+                ctx.arc(hover.x, hover.y, Math.max(1.5, radius), 0, Math.PI * 2);
+                both();
+            }
+        };
+
+        /** 笔尖在屏幕上多大；手上不是画笔一类的是 null。 */
+        const ringOf = (): number | null => {
+            const {modal, tool, hands, select, doc, view: {scale}} = session.state;
+            if (modal instanceof LiquifyModal || modal instanceof CutModal) {
+                return modal.radius * scale;
+            }
+            const slot = inkToolOf(tool);
+            if (modal || (!slot && !(tool === 'select' && select.kind === 'brush'))) {
+                return null;
+            }
+            const hand = hands[slot ?? 'brush'];
+            return tool === 'shape' || (slot && hand.brush.pixel) || (doc.pixel && !slot) ? null : hand.size / 2 * scale;
+        };
+
+        /** 按下去会做什么，光标就是什么样。 */
+        const cursorNow = (): string => {
+            const {state} = session;
+            const {tool, modal, doc, select, view} = state;
+            const {scale} = view;
+            if (session.asking || session.gesture instanceof Pick) {
+                return pipette();
+            }
+            if (space || pan || tool === 'hand') {
+                return pan?.turn || (space && keys.shift) ? spin(hover ? Math.atan2(hover.y - (size.current.height / 2), hover.x - (size.current.width / 2)) : 0) :
+                    pan ? 'grabbing' : 'grab';
+            }
+            if (tool === 'zoom') {
+                return zooming?.moved ? 'ew-resize' : keys.alt ? 'zoom-out' : 'zoom-in';
+            }
+            if (!hover) {
+                return cross();
+            }
+            const [spot, reach] = [toDoc(hover), 1 / scale];
+            const m = viewMatrix(view);
+            const angleFrom = (a: Point, b: Point): number => {
+                const [p, q] = [m.transformPoint(a), m.transformPoint(b)];
+                return Math.atan2(q.y - p.y, q.x - p.x);
+            };
+            if (modal instanceof TransformModal) {
+                const handle = held ?? handleAt(modal, spot, reach);
+                if (handle === 'move' || typeof handle === 'object') {
+                    return 'move';
+                }
+                if (handle === 'rotate') {
+                    return spin(angleFrom(modal.centre, spot));
+                }
+                if (typeof handle === 'number') {
+                    return keys.ctrl ? 'move' : stretch(angleFrom(modal.centre, modal.quad[handle]));
+                }
+                const [a, b, c] = modal.quad;
+                const upright = handle === 'top' || handle === 'bottom';
+                // Ctrl 拖边是斜切，沿着边走。
+                return stretch(upright === keys.ctrl ? angleFrom(a, b) : angleFrom(b, c));
+            }
+            if (modal instanceof PinModal) {
+                const at = pinHandleAt(modal, spot, reach);
+                const middle = modal.plane.toImage(modal.pin) ?? spot;
+                return at === 'move' ? 'move' : at === 'turn' ? spin(angleFrom(middle, spot)) : stretch(angleFrom(middle, spot));
+            }
+            if (modal instanceof CurveModal) {
+                const {point, segment} = modal.hit(spot, reach);
+                return point >= 0 ? 'move' : cross(segment >= 0 ? 'add' : 'curve');
+            }
+            const along = prefs().rulers && !modal ? lineAt(hover) : null;
+            if (along) {
+                return along.axis === 'x' ? 'ew-resize' : 'ns-resize';
+            }
+            const slot = inkToolOf(tool);
+            if (keys.alt && !modal && ['brush', 'eraser', 'fill', 'lassoFill', 'gradient', 'pick'].includes(tool)) {
+                return pipette();
+            }
+            const radius = ringOf();
+            if (radius !== null) {
+                return stylus ? 'none' : radius > RING_MOST ? cross() : ring(radius);
+            }
+            if (modal) {
+                return cross();
+            }
+            switch (tool) {
+            case 'pick':
+                return pipette();
+            case 'fill':
+                return bucket();
+            case 'text':
+                return 'text';
+            case 'move':
+                return 'default';
+            case 'lassoFill':
+                return cross('lasso');
+            case 'gradient':
+                return cross('gradient');
+            case 'shape':
+                return cross(state.shape.kind);
+            case 'plane':
+                return planeAt(session, spot, reach) ? 'move' : cross();
+            case 'select': {
+                const inside = spot.x >= 0 && spot.y >= 0 && spot.x < doc.width && spot.y < doc.height &&
+                    doc.selection?.mask[(Math.floor(spot.y) * doc.width) + Math.floor(spot.x)];
+                return select.how !== 'new' ? cross(select.how) :
+                    inside && !['brush', 'wand', 'object'].includes(select.kind) ? 'move' :
+                        cross(select.kind === 'wand' || select.kind === 'object' ? 'wand' : select.kind === 'lasso' || select.kind === 'polygon' ? 'lasso' : undefined);
+            }
+            default: {
+                // 像素笔：格子够大时十字缩到最小，不挡住要画的那一格。
+                const wide = slot ? Math.max(1, Math.round(state.hands[slot].size)) * scale : 0;
+                return wide >= 12 ? speck() : cross();
+            }
+            }
+        };
+        const point = (): void => {
+            const next = cursorNow();
+            if (next !== cursor) {
+                cursor = next;
+                el.style.cursor = next;
             }
         };
 
@@ -632,6 +797,7 @@ const View: React.FC<{
                 live.current.onSettled();
             }
             drawOver(time);
+            point();
             if (more) {
                 all();
             } else if (session.gesture || session.state.doc.selection) {
@@ -780,8 +946,8 @@ const View: React.FC<{
                 need();
                 return;
             }
-            if (bending) {
-                bending.move([sampleOf(e)]);
+            if (session.asking) {
+                if (e.button === 0) finish(beginGesture(session, sampleOf(e), modsOf(e)));
                 return;
             }
             const line = e.button === 0 && prefs().rulers ? lineAt(p) : null;
@@ -789,7 +955,17 @@ const View: React.FC<{
                 dragLine(session, line.axis, line.index, el, e);
                 return;
             }
-            const {tool, select, modal} = session.state;
+            const {tool, select, modal, view} = session.state;
+            if (e.button === 0 && tool === 'hand') {
+                pan = {id: e.pointerId, ...p, turn: false};
+                need();
+                return;
+            }
+            if (e.button === 0 && tool === 'zoom') {
+                zooming = {id: e.pointerId, at: p, scale: view.scale, moved: false};
+                need();
+                return;
+            }
             if (e.button === 0 && tool === 'select' && select.kind === 'polygon' && !modal) {
                 const at = toDoc(p);
                 if (!corners) {
@@ -815,21 +991,28 @@ const View: React.FC<{
             }
             corners = null;
             if (e.button === 2) {
-                const found = colourAt(session, toDoc(p));
-                if (found) {
-                    session.set({colour: found});
+                const hit = modal instanceof CurveModal ? modal.hit(toDoc(p), 1 / view.scale).point : -1;
+                if (hit >= 0) {
+                    (modal as CurveModal).remove(hit);
+                } else {
+                    // 右键取色，按着可以拖着找。
+                    session.gesture?.cancel();
+                    session.gesture = new Pick(session, toDoc(p));
+                    all();
                 }
                 return;
             }
             if (e.button === 0) {
+                held = modal instanceof TransformModal ? handleAt(modal, toDoc(p), 1 / view.scale) : null;
                 finish(beginGesture(session, sampleOf(e), modsOf(e)));
             }
         };
-        const start = {x: 0, y: 0};
         const onMove = (e: PointerEvent): void => {
             const p = local(e);
             hover = p;
             inside = true;
+            stylus = e.pointerType === 'pen';
+            keys = {alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey};
             if (touches.has(e.pointerId)) {
                 touches.set(e.pointerId, p);
             }
@@ -871,12 +1054,21 @@ const View: React.FC<{
                 pan = {...pan, ...p};
                 return;
             }
+            if (zooming?.id === e.pointerId) {
+                // 往右拖放大，往左拖缩小。
+                const by = p.x - zooming.at.x;
+                zooming.moved ||= Math.abs(by) > 4;
+                if (zooming.moved) {
+                    const to = zooming.scale * Math.exp(by * 0.01);
+                    session.zoomAt(zooming.at, session.state.doc.pixel && to > 1 ? Math.round(to) : to);
+                }
+                need();
+                return;
+            }
             const events = e.getCoalescedEvents?.() ?? [];
             const samples = (events.length ? events : [e]).map(sampleOf);
             if (corners) {
                 corners.to(samples[samples.length - 1]);
-            } else if (bending) {
-                bending.move(samples);
             } else {
                 session.gesture?.move(samples, modsOf(e));
                 tell(samples);
@@ -906,28 +1098,17 @@ const View: React.FC<{
                 need();
                 return;
             }
-            if (bending) {
-                bending.up();
-                bending = null;
-                finish(null);
+            if (zooming?.id === e.pointerId) {
+                if (!zooming.moved) {
+                    stepZoom(session, zooming.at, e.altKey ? -1 : 1);
+                }
+                zooming = null;
+                need();
                 return;
             }
+            held = null;
             const {gesture} = session;
             if (!gesture) {
-                return;
-            }
-            const {tool, shape} = session.state;
-            if (tool === 'shape' && shape.kind === 'curve') {
-                // 曲线分两步：先定两头，再移动调弯，点一下落定。
-                gesture.cancel();
-                session.makeRoom();
-                const end = toDoc(local(e));
-                const target = session.target(end);
-                bending = target && new CurveDraw(session, target, toDoc(start), end);
-                if (!bending) {
-                    session.shrink();
-                }
-                finish(null);
                 return;
             }
             session.gesture = null;
@@ -940,17 +1121,17 @@ const View: React.FC<{
             letGo();
             pan = null;
             pinch = null;
+            zooming = null;
+            held = null;
             drop();
-        };
-        const remember = (e: PointerEvent): void => {
-            if (!bending) {
-                Object.assign(start, local(e));
-            }
         };
         const onWheel = (e: WheelEvent): void => {
             e.preventDefault();
             const {view, doc} = session.state;
-            if (!e.ctrlKey && !e.metaKey) {
+            // 触控板两指捏合也报成按着 Ctrl 的滚轮，那个永远是缩放。
+            const held = e.ctrlKey || e.metaKey;
+            const zooms = held && !ctrl ? true : held !== (prefs().wheel === 'zoom');
+            if (!zooms || e.shiftKey) {
                 const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
                 session.set({view: {...view, x: view.x - dx, y: view.y - dy}});
                 return;
@@ -966,12 +1147,18 @@ const View: React.FC<{
                 wheel = 0;
             }
         };
+        let ctrl = false;
         const onKey = (e: KeyboardEvent): void => {
+            ctrl = e.key === 'Control' || e.key === 'Meta' ? e.type === 'keydown' : e.ctrlKey || e.metaKey;
+            keys = {alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey};
+            if (inside) {
+                need();
+            }
             if (e.code === 'Space' && (e.type === 'keyup' || el.closest('.paint-panel')?.matches(':hover'))) {
                 const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]');
                 if (!typing) {
                     space = e.type === 'keydown';
-                    el.classList.toggle('is-pan', space);
+                    need();
                     if (space) e.preventDefault();
                 }
             } else if (corners && e.type === 'keydown' && (e.key === 'Escape' || e.key === 'Enter')) {
@@ -980,11 +1167,14 @@ const View: React.FC<{
                 if (e.key === 'Enter') corners.close();
                 corners = null;
                 need();
-            } else if (e.key === 'Escape' && e.type === 'keydown' && (bending || session.gesture)) {
+            } else if (e.key === 'Escape' && e.type === 'keydown' && session.gesture) {
                 e.stopImmediatePropagation();
-                bending?.cancel();
-                bending = null;
                 drop();
+            } else if (e.key === 'Escape' && e.type === 'keydown' && session.asking) {
+                e.stopImmediatePropagation();
+                session.asking = null;
+                endAsk();
+                need();
             }
         };
         const onLeave = (): void => {
@@ -1001,9 +1191,14 @@ const View: React.FC<{
             const first = !size.current.width;
             const before = size.current;
             size.current = session.viewport = {width: box.width, height: box.height};
+            // 画布的每个像素正好对着屏幕的一个像素：面板的宽、位置常带小数，直接铺满会整张糊掉。
+            const shift = [box.left, box.top].map(v => (Math.ceil((v * dpr) - 0.01) / dpr) - v);
             for (const layer of [canvas, top]) {
-                layer.width = Math.round(box.width * dpr);
-                layer.height = Math.round(box.height * dpr);
+                layer.width = Math.ceil(box.width * dpr);
+                layer.height = Math.ceil(box.height * dpr);
+                Object.assign(layer.style, {
+                    left: `${shift[0]}px`, top: `${shift[1]}px`, width: `${layer.width / dpr}px`, height: `${layer.height / dpr}px`
+                });
             }
             if (first) {
                 session.fitView(box.width, box.height, false);
@@ -1012,15 +1207,26 @@ const View: React.FC<{
                 const {view} = session.state;
                 session.set({view: {...view, x: view.x + ((box.width - before.width) / 2), y: view.y + ((box.height - before.height) / 2)}});
             }
-            all();
+            // 改了尺寸画布就空了，等下一帧再画会闪一下。
+            cancelAnimationFrame(raf);
+            dirty = true;
+            paint(performance.now());
         };
         size.current = {width: 0, height: 0};
         measure();
         const ro = new ResizeObserver(measure);
         ro.observe(el);
         const stopPaint = session.onPaint(all);
+        const offPick = registerPickSource({host: el, ask: take => {
+            session.asking = take;
+            need();
+        }});
         const prevent = (e: Event): void => e.preventDefault();
-        el.addEventListener('pointerdown', remember);
+        const onDouble = (): void => {
+            const {modal} = session.state;
+            if (modal instanceof CurveModal) modal.apply();
+        };
+        el.addEventListener('dblclick', onDouble);
         el.addEventListener('pointerdown', onDown);
         el.addEventListener('pointermove', onMove);
         el.addEventListener('pointerup', onUp);
@@ -1035,12 +1241,12 @@ const View: React.FC<{
             hush();
             session.gesture?.cancel();
             session.gesture = null;
-            bending?.cancel();
             ro.disconnect();
             stopPaint();
             window.removeEventListener('keydown', onKey, true);
             window.removeEventListener('keyup', onKey, true);
-            el.removeEventListener('pointerdown', remember);
+            el.removeEventListener('dblclick', onDouble);
+            offPick();
             el.removeEventListener('pointerdown', onDown);
             el.removeEventListener('pointermove', onMove);
             el.removeEventListener('pointerup', onUp);
@@ -1058,6 +1264,7 @@ const View: React.FC<{
                 <canvas ref={over} />
             </div>
             {rulers ? <Rulers session={session} host={host} /> : null}
+            <ScrollEdges session={session} />
         </>
     );
 };

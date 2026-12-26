@@ -790,7 +790,8 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
     // 「改哪个角色的造型」现在由编辑器自己管，见 paint2/ui/CostumeEditor 里
     // 保存那一段 —— 它得在写回的那一刻才知道当时打开的是谁。
 
-    /** 固定属性栏的那颗钮，矢量和立体两种编辑器都放在属性栏的标题上。 */
+    // 浮在画布上的两栏、把手和图钉只有立体编辑器在用；矢量和位图自己带着停靠的栏。
+    /** 固定属性栏的那颗钮，放在属性栏的标题上。 */
     const inspectorPin = (
         <button
             type="button"
@@ -812,12 +813,12 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
 
     return (
         <div
-            className={`paint-panel is-w-${size}${dockOff ? ' is-dock-off' : ''}` +
+            className={asSolid ? `paint-panel is-w-${size}${dockOff ? ' is-dock-off' : ''}` +
                 (propsPinned ? ' is-inspector-pinned' : '') +
                 (narrowDrawers ? ' is-narrow' : '') +
-                (panelHeight < 280 ? ' is-short' : '')}
+                (panelHeight < 280 ? ' is-short' : '') : 'paint-panel is-docked'}
             ref={setShell}
-            style={size === 'lg' ? {
+            style={!asSolid ? undefined : size === 'lg' ? {
                 ['--p2-layers-w' as string]: `calc(${sideW.layers}px * var(--g-ui, 1))`,
                 ['--p2-dock-w' as string]: `calc(${sideW.dock}px * var(--g-ui, 1))`
             } : size === 'xs' && propsPinned ? {
@@ -839,7 +840,7 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
                     {imageFile.dataFormat.toLowerCase() === 'gif' ? t('保存 GIF') : t('保存文件')}
                 </button>
             </div> : null}
-            {size === 'lg' ? (
+            {asSolid && size === 'lg' ? (
                 <>
                     <SideResize
                         side="layers"
@@ -874,13 +875,6 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
                         followMedia={followMedia}
                         targetId={targetId}
                         index={shown}
-                        compactTools={narrow}
-                        narrowLayers={narrowDrawers ? {
-                            open: narrowOpen === 'layers',
-                            onToggle: () => setNarrowOpen(was => (was === 'layers' ? null : 'layers'))
-                        } : undefined}
-                        onSelectionChange={onSelectionChange}
-                        inspectorPin={inspectorPin}
                         onionUrls={imageFile ? (gifOnion && gif ? skinsAt(fileFrame, gif.frames.length, true, onionPrefs)
                             .map(skin => gifGhost(skin.pos, skin)).filter((g): g is OnionGhost => !!g) : null) :
                             (onion && targetId ? onionNeighbours(targetId, costumes, shown, order, onionPrefs) : null)}
@@ -902,7 +896,7 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
                   * 铺开,而序列帧是这一层的东西 —— 状态放在共同的祖先上,两边才
                   * 不会各算各的。
                   */}
-                <button
+                {asSolid ? <button
                     ref={dockHandle}
                     type="button"
                     className={`paint-dock-handle${dockHoverHeld ? ' is-hover-held' : ''}`}
@@ -924,9 +918,9 @@ const PaintPanel: React.FC<{targetId: string | null; followMedia?: boolean}> = (
                     }}
                 >
                     {dockOff ? <LuChevronLeft size={13} /> : <LuChevronRight size={13} />}
-                </button>
+                </button> : null}
                 {/* 收起后贴右边缘的碰撞区，鼠标碰到就把属性栏推出来；见 paint.css。 */}
-                {dockOff ? <div className="paint-dock-edge" /> : null}
+                {asSolid && dockOff ? <div className="paint-dock-edge" /> : null}
                 {imageFile?.dataFormat.toLowerCase() === 'gif' && gif ? (
                     <GifTimeline groups={gifGroups} gif={gif} selected={fileFrame} playing={gifPlaying} onion={gifOnion}
                         onSelect={at => { setGifPlaying(false); setFileFrame(at); }}

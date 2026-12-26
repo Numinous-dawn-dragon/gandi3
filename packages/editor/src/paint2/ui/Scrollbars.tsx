@@ -26,7 +26,7 @@ interface Span {
     to: number;
 }
 
-interface Bar {
+export interface Bar {
     /** 滑块在轨道里的起点和长度，CSS 像素。 */
     start: number;
     size: number;
@@ -35,7 +35,7 @@ interface Bar {
 }
 
 /** 一条轴上：可见区 [v0, v1]，内容 [c0, c1]（屏幕坐标），算滑块。没得滚就是 null。 */
-const barFor = (visible: Span, c0: number, c1: number): Bar | null => {
+export const barFor = (visible: Span, c0: number, c1: number): Bar | null => {
     const length = visible.to - visible.from;
     if (length < MIN_THUMB * 2) {
         return null;

@@ -360,7 +360,7 @@ const Canvas: React.FC<CanvasProps> = ({
             }
             const options: DrawOptions = {
                 doc, view, theme: paintTheme(canvasTheme),
-                width, height, ratio, showGrid,
+                width, height, ratio, showGrid, showOrigin: showGrid,
                 stage: stageShown || doc.frame ? stageRect(doc) : null
             };
             // 除了文档以外，画出来的样子由这些决定；有一样变了，拆好的层就作废。

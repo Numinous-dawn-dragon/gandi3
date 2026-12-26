@@ -247,10 +247,6 @@ export interface Settings {
     paintNudgeStep: number;
     /** Scale path strokes with geometry, consistently inside and outside groups. */
     paintScaleStrokes: boolean;
-    /** 造型编辑器右侧属性栏显示高级「路径」操作分组（轮廓化描边、偏移、粗糙化、封套、锯齿等，#554）。 */
-    paintShowAdvancedPath: boolean;
-    /** 造型编辑器工具栏显示画布明暗底色（黑板 / 白板）切换按钮（#554）。 */
-    paintShowBoardToggle: boolean;
     /**
      * 精简动效。
      *
@@ -425,8 +421,6 @@ const DEFAULTS: Settings = {
     minimapCorner: 'bottom-right',
     paintNudgeStep: 1,
     paintScaleStrokes: false,
-    paintShowAdvancedPath: false,
-    paintShowBoardToggle: false,
     hoverExpand: true,
     dockedStageAutoFit: true,
     dockedStageCollapseSide: true,
@@ -492,8 +486,6 @@ const read = (): Settings => {
             }
             return {...DEFAULTS, ...parsed, paintNudgeStep: normalizePaintNudgeStep(parsed.paintNudgeStep),
                 paintScaleStrokes: parsed.paintScaleStrokes === true,
-                paintShowAdvancedPath: parsed.paintShowAdvancedPath === true,
-                paintShowBoardToggle: parsed.paintShowBoardToggle === true,
                 toolboxGiveWay: parsed.toolboxGiveWay !== false,
                 dockedStageCollapseSide: parsed.dockedStageCollapseSide !== false,
                 lockedFloatTitlebar: parsed.lockedFloatTitlebar === true,

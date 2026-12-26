@@ -85,20 +85,28 @@ const TileMenu: React.FC<{at: {x: number; y: number}; name: string; onClose: () 
     return createPortal(<div ref={root} className="p2-comp-menu" style={{left: pos.x, top: pos.y}}><div className="p2-comp-menu-name">{name}</div><button type="button" onClick={pick(onRename)}>{t('重命名…')}</button><button type="button" className="is-danger" onClick={pick(onRemove)}>{t('删除')}</button></div>, document.body);
 };
 
-const DEFAULT_H = 190;
-const MIN_H = 34;
-
 const ComponentsPanel: React.FC<{editor: Editor; onStamp: (item: Component) => void}> = ({editor, onStamp}) => {
     const [list, setList] = useState(components);
     useEffect(() => onComponentsChanged(() => setList(components())), []);
     const some = editor.selection.length > 0;
     const [menu, setMenu] = useState<{x: number; y: number; name: string} | null>(null);
     const [rename, setRename] = useState<string | null>(null);
-    const [height, setHeight] = useState(() => { const saved = Number(window.localStorage.getItem('paint2.compsHeight')); return Number.isFinite(saved) && saved >= MIN_H ? saved : DEFAULT_H; });
-    const root = useRef<HTMLDivElement>(null);
-    const onGrab = (e: React.PointerEvent): void => { e.preventDefault(); const top = root.current?.getBoundingClientRect().top ?? 0; const card = root.current?.parentElement?.getBoundingClientRect(); const max = Math.max(MIN_H, (card ? card.bottom - top : 600) - 120); let last = height; const move = (ev: PointerEvent) => { last = Math.round(Math.min(max, Math.max(MIN_H, ev.clientY - top))); setHeight(last); }; const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.localStorage.setItem('paint2.compsHeight', String(last)); }; window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); };
     const save = (): void => { const nodes = some ? editor.selection.map(id => { const node = findNode(editor.doc, id); return node ? {...node, transform: matrixTo(editor.doc, id)} : null; }).filter((n): n is SceneNode => !!n) : editor.doc.children; const name = addComponent(t('组件 {p}', {p: components().length + 1}), nodes); editor.say(name ? t('已存为「{name}」', {name}) : t('无法将当前内容保存为组件')); };
-    return <div className="p2-comps" ref={root} style={{height}}><div className="p2-comps-head"><span className="p2-comps-title">{t('组件')}</span><button type="button" className="p2-comps-add" title={some ? t('将所选图形存为组件') : t('将整张造型存为组件')} onMouseDown={e => e.preventDefault()} onClick={save}><LuPackagePlus size={14} /></button></div>{list.length === 0 ? <div className="p2-hint p2-hint-tight">{t('已保存的组件可拖入画布重复使用。组件库在本机的所有作品间共享。')}</div> : <div className="p2-comps-grid">{list.map(item => <Tile key={item.name} item={item} onStamp={() => onStamp(item)} onMenu={at => setMenu({...at, name: item.name})} />)}</div>}<div className="p2-comps-grip" title={t('拖动调整高度')} onPointerDown={onGrab} />{menu ? <TileMenu at={menu} name={menu.name} onClose={() => setMenu(null)} onRename={() => setRename(menu.name)} onRemove={() => removeComponent(menu.name)} /> : null}{rename ? <RenameDialog name={rename} onCancel={() => setRename(null)} onRename={next => { renameComponent(rename, next); setRename(null); }} /> : null}</div>;
+    return (
+        <div className="p2-comps">
+            <button type="button" className="ve-wide" onMouseDown={e => e.preventDefault()} onClick={save}>
+                <LuPackagePlus />{some ? t('将所选图形存为组件') : t('将整张造型存为组件')}</button>
+            {list.length ? <div className="p2-comps-grid">
+                {list.map(item => <Tile key={item.name} item={item} onStamp={() => onStamp(item)} onMenu={at => setMenu({...at, name: item.name})} />)}
+            </div> : <p className="ve-note">{t('存好的组件可以拖进任何造型，本机所有作品都能用。')}</p>}
+            {menu ? <TileMenu at={menu} name={menu.name} onClose={() => setMenu(null)} onRename={() => setRename(menu.name)}
+                onRemove={() => removeComponent(menu.name)} /> : null}
+            {rename ? <RenameDialog name={rename} onCancel={() => setRename(null)} onRename={next => {
+                renameComponent(rename, next);
+                setRename(null);
+            }} /> : null}
+        </div>
+    );
 };
 
 export default ComponentsPanel;

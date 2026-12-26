@@ -1,55 +1,14 @@
-import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react';
+import React, {useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {LuEye, LuEyeOff, LuLock, LuLockOpen} from 'react-icons/lu';
 import {
-    Doc, NodeId, SceneNode, docBounds, findNode, groupNode, isParent, nodeLabel, parentOf,
-    pathTo, updateNode
+    NodeId, SceneNode, findNode, groupNode, parentOf, pathTo, updateNode
 } from '../model/doc';
 import {moveNode} from '../model/commands';
-import {vec} from '../model/geom';
 import ContextMenu, {type Item as MenuItem} from './ContextMenu';
-import {draw, paintTheme} from '../render/render';
-import {fit} from '../render/viewport';
-import {useTheme, useThemeRevision} from '@/theme';
 import {Editor, heldByOthers, onPaintLocks, paintLocks} from './useEditor';
+import {LayerMark, layerName, numberLayers} from './LayerMark';
+import {layerNames} from '@/gameUI/costume';
 import {t} from '@/i18n';
-
-/** 单个图层的小缩略图:把这个节点单独渲到一张小画布上。 */
-const THUMB = 26;
-const LayerThumb: React.FC<{node: SceneNode}> = ({node}) => {
-    const ref = useRef<HTMLCanvasElement>(null);
-    const theme = useTheme();
-    const rev = useThemeRevision();
-    useEffect(() => {
-        const el = ref.current;
-        if (!el) {
-            return;
-        }
-        const doc = {children: [node], rotationCentre: vec(0, 0)};
-        const bounds = docBounds(doc);
-        const ratio = window.devicePixelRatio || 1;
-        el.width = THUMB * ratio;
-        el.height = THUMB * ratio;
-        const ctx = el.getContext('2d');
-        if (!ctx) {
-            return;
-        }
-        ctx.clearRect(0, 0, el.width, el.height);
-        if (!bounds) {
-            return;
-        }
-        draw(ctx, {
-            doc,
-            view: fit(bounds, {x: 0, y: 0, width: THUMB, height: THUMB}, 3),
-            theme: paintTheme(theme),
-            width: THUMB * ratio,
-            height: THUMB * ratio,
-            ratio,
-            showGrid: false,
-            showOrigin: false
-        });
-    }, [node, theme, rev]);
-    return <canvas ref={ref} className="p2-layer-thumb" width={THUMB} height={THUMB} />;
-};
 
 /**
  * 图层树。
@@ -101,8 +60,13 @@ const Row: React.FC<{
     renamingId: NodeId | null;
     setRenamingId: (id: NodeId | null) => void;
     onMenu: (at: {x: number; y: number}, id: NodeId) => void;
-}> = ({node, depth, editor, open, setOpen, dnd, renamingId, setRenamingId, onMenu}) => {
+    /** 界面造型里每一层运行时的名字：积木按它找控件，所以照原样显示。 */
+    names: Map<NodeId, string> | null;
+    /** 它外面的组选中了。 */
+    inside: boolean;
+}> = ({node, depth, editor, open, setOpen, dnd, renamingId, setRenamingId, onMenu, names, inside}) => {
     const selected = editor.selection.includes(node.id);
+    const name = layerName(node, names);
     const isGroup = node.kind === 'group';
     const expanded = open.has(node.id);
     const renaming = renamingId === node.id;
@@ -128,12 +92,12 @@ const Row: React.FC<{
     return (
         <>
             <div
-                className={`p2-layer${selected ? ' is-on' : ''}${
+                className={`p2-layer${selected ? ' is-on' : inside ? ' is-inside' : ''}${editor.hover === node.id ? ' is-hover' : ''}${
                     node.hidden ? ' is-hidden' : ''}${over ? ` is-drop-${over}` : ''}${
                     dnd.dragId === node.id ? ' is-lifted' : ''}`}
                 data-layer-id={node.id}
                 data-layer-group={isGroup ? '1' : undefined}
-                style={{paddingLeft: 6 + (depth * 14)}}
+                style={{paddingLeft: `calc(${4 + (depth * 16)}px * var(--g-ui, 1))`}}
                 onPointerDown={draggable ? e => dnd.press(e, node.id) : undefined}
                 onClick={e => {
                     if (e.shiftKey) {
@@ -144,6 +108,8 @@ const Row: React.FC<{
                         editor.setSelection([node.id]);
                     }
                 }}
+                onPointerEnter={() => editor.setHover(node.id)}
+                onPointerLeave={() => editor.setHover(null)}
                 onDoubleClick={() => setRenaming(true)}
                 onContextMenu={e => {
                     e.preventDefault();
@@ -180,19 +146,21 @@ const Row: React.FC<{
                     </button>
                 ) : <span className="p2-caret-space" />}
 
-                <span className="p2-layer-icon"><LayerThumb node={node} /></span>
+                <span className="p2-layer-icon"><LayerMark node={node} role={editor.doc.costumeUI?.layers[node.id]?.kind as string | undefined} /></span>
 
                 {renaming ? (
                     <input
                         className="p2-layer-rename"
                         autoFocus
-                        defaultValue={nodeLabel(node)}
+                        defaultValue={name}
                         onClick={e => e.stopPropagation()}
                         onKeyDown={e => {
                             e.stopPropagation();
                             if (e.key === 'Enter') {
                                 // 改名不受「正在编辑哪一层」限制，见 useEditor 的 renameNode。
-                                editor.renameNode(node.id, (e.target as HTMLInputElement).value);
+                                const next = (e.target as HTMLInputElement).value;
+                                // 没改就不写：把「路径 3」这种自动名字存成真名字，它就再也不会跟着变了。
+                                if (next !== name) editor.renameNode(node.id, next);
                                 // 卸载时还会补一个 blur，那一份闭包里的文档是改名前的，别再写一次。
                                 renameCancelled.current = true;
                                 setRenaming(false);
@@ -206,16 +174,14 @@ const Row: React.FC<{
                         onBlur={e => {
                             if (renameCancelled.current) {
                                 renameCancelled.current = false;
-                            } else if (e.target.value !== nodeLabel(node)) {
-                                // 没改就不写：把「路径」这种自动标签存成真名字，之后
-                                // 改成复合路径它也不会跟着变了。
+                            } else if (e.target.value !== name) {
                                 editor.renameNode(node.id, e.target.value);
                             }
                             setRenaming(false);
                         }}
                     />
                 ) : (
-                    <span className="p2-layer-name">{nodeLabel(node)}</span>
+                    <span className="p2-layer-name">{name}</span>
                 )}
 
                 <button
@@ -254,85 +220,12 @@ const Row: React.FC<{
                         renamingId={renamingId}
                         setRenamingId={setRenamingId}
                         onMenu={onMenu}
+                        names={names}
+                        inside={inside || selected}
                     />
                 ))
                 : null}
         </>
-    );
-};
-
-/**
- * 选中的东西还能不能往这个方向再挪一层。
- *
- * `up` 是「往画布前面」，也就是 children 里下标变大的方向。reorder() 是在每一
- * 层各自的 children 里搬的，所以判断也得逐层看：只要某一层里有个选中项，它那
- * 边的邻居不是选中项，这一层就还挪得动。
- */
-const canMove = (doc: Doc, ids: NodeId[], up: boolean): boolean => {
-    const want = new Set(ids);
-    const scan = (list: SceneNode[]): boolean => {
-        for (let i = 0; i < list.length; i++) {
-            if (!want.has(list[i].id)) {
-                continue;
-            }
-            const j = up ? i + 1 : i - 1;
-            if (j >= 0 && j < list.length && !want.has(list[j].id)) {
-                return true;
-            }
-        }
-        return list.some(n => isParent(n) && scan(n.children));
-    };
-    return scan(doc.children);
-};
-
-/* 四个层序图标：上下箭头是逐层，多一条横杠的是到底。 */
-const ORDER_ICONS = {
-    forward: 'M8 13.2V4.4M4.4 8L8 4.4L11.6 8',
-    backward: 'M8 2.8v8.8M4.4 8L8 11.6L11.6 8',
-    front: 'M3 2.6h10M8 13.4V6M4.4 9.4L8 5.8L11.6 9.4',
-    back: 'M3 13.4h10M8 2.6V10M4.4 6.6L8 10.2L11.6 6.6'
-};
-
-const OrderIcon: React.FC<{d: string}> = ({d}) => (
-    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
-        <path
-            d={d}
-            fill="none" stroke="currentColor" strokeWidth="1.5"
-            strokeLinecap="round" strokeLinejoin="round"
-        />
-    </svg>
-);
-
-/** 原版画笔编辑器的那四个层序按钮：往前 / 往后 ｜ 最前 / 最后。 */
-const OrderBar: React.FC<{editor: Editor}> = ({editor}) => {
-    const some = editor.selection.length > 0;
-    const up = some && canMove(editor.doc, editor.selection, true);
-    const down = some && canMove(editor.doc, editor.selection, false);
-
-    const btn = (
-        to: 'front' | 'back' | 'forward' | 'backward', title: string, off: boolean
-    ): React.ReactElement => (
-        <button
-            type="button"
-            className="p2-order-btn"
-            title={title}
-            disabled={off}
-            // 别把焦点抢过去，不然接着按 Ctrl Z 之前得先点回画布。
-            onMouseDown={e => e.preventDefault()}
-            onClick={() => editor.reorderSelection(to)}
-        >
-            <OrderIcon d={ORDER_ICONS[to]} />
-        </button>
-    );
-
-    return (
-        <div className="p2-layers-order">
-            {btn('forward', t('往前一层'), !up)}
-            {btn('backward', t('往后一层'), !down)}
-            <span className="p2-order-sep" />
-            {btn('front', t('移到最前'), !up)}
-            {btn('back', t('移到最后'), !down)}
-        </div>
     );
 };
 
@@ -344,6 +237,10 @@ const Layers: React.FC<{editor: Editor}> = ({editor}) => {
     /** 右键菜单开在哪、指着哪一层。 */
     const [menu, setMenu] = useState<{at: {x: number; y: number}; id: NodeId | null} | null>(null);
     const list = [...editor.doc.children].reverse();
+    const names = useMemo(() => {
+        numberLayers(editor.doc);
+        return editor.doc.costumeUI ? layerNames(editor.doc) : null;
+    }, [editor.doc]);
     // 协作里谁拿着哪几个图形变了，拖不拖得动跟着变。
     useSyncExternalStore(onPaintLocks, paintLocks);
 
@@ -613,11 +510,6 @@ const Layers: React.FC<{editor: Editor}> = ({editor}) => {
                 setMenu({at: {x: e.clientX, y: e.clientY}, id: null});
             }}
         >
-            {/* 收起交给外面的 Drawer，这里只是个普通标题。 */}
-            <div className="p2-layers-head">
-                <span className="p2-layers-title">{t('图层')}</span>
-                <OrderBar editor={editor} />
-            </div>
             <div
                 ref={listRef}
                 className={`p2-layers-list${dragId ? ' is-dragging' : ''}${dragId && over === 'end' ? ' is-drop-end' : ''}`}
@@ -636,6 +528,8 @@ const Layers: React.FC<{editor: Editor}> = ({editor}) => {
                         renamingId={renamingId}
                         setRenamingId={setRenamingId}
                         onMenu={(at, id) => setMenu({at, id})}
+                        names={names}
+                        inside={false}
                     />
                 ))}
             </div>

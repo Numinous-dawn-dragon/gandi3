@@ -1,20 +1,11 @@
 import React from 'react';
 
 /**
- * 一颗把标签、进度和数字揉进同一个胶囊里的数值控件。
+ * 一颗把标签、进度和数字揉进同一个胶囊里的数值控件：左边是名字，右边是数字，底下亮起来的一段就是现在的值。
  *
- * 原来位图选项行是「原生 range 滑杆 + 独立数字框」：滑杆是浏览器默认长相（只设
- * 了 accent-color），又胖又跟周围的控件不是一套；数字框还跟自己的滑杆离着老远，
- * 看不出是同一个值。这里按 Blender / Figma 那套做：一个胶囊，左边是名字、右边是
- * 数字，底下一条比槽亮一档的中性进度说明现在在量程的哪儿 —— 它只是个刻度，不值
- * 一个颜色。
- *
- * 三种操作，各有各的用场：
- *
- * - **横着拖**（整个胶囊都能拖）：大概调一下。按住 Shift 是精调，按住 Alt 十倍。
- * - **点数字**（或者双击胶囊）：要一个准数时直接打字，回车 / 失焦落，Esc 撤销。
- * - 拖的时候捕获指针，手甩出胶囊外面也照样跟着，触摸屏上顺带把页面的滚动/缩放
- *   压住（touch-action: none）。
+ * - **点哪儿到哪儿，按着拖就跟着指针走**：亮着的边一直在指针底下，拖到两头正好是最小和最大。按住 Shift 是精调。
+ * - **点数字**：要一个准数时直接打字，回车 / 失焦落，Esc 撤销。从数字上拖不会先跳一下。
+ * - 拖的时候捕获指针，手甩出胶囊外面也照样跟着，触摸屏上顺带把页面的滚动/缩放压住（touch-action: none）。
  */
 
 const clampTo = (n: number, min: number, max: number): number => Math.max(min, Math.min(max, n));
@@ -26,8 +17,6 @@ export const Scrub: React.FC<{
     max: number;
     onChange: (value: number) => void;
     suffix?: string;
-    /** 拖一像素改多少（线性时）。 */
-    scale?: number;
     /**
      * 按对数走。
      *
@@ -36,16 +25,22 @@ export const Scrub: React.FC<{
      */
     log?: boolean;
     title?: string;
-}> = ({label, value, min, max, onChange, suffix, scale = 0.5, log = false, title}) => {
+}> = ({label, value, min, max, onChange, suffix, log = false, title}) => {
     const [text, setText] = React.useState<string | null>(null);
     const [scrubbing, setScrubbing] = React.useState(false);
-    const drag = React.useRef<{from: number; base: number; moved: boolean; onValue: boolean} | null>(null);
+    const drag = React.useRef<{from: number; base: number; width: number; moved: boolean; onValue: boolean} | null>(null);
     const input = React.useRef<HTMLInputElement>(null);
 
     /* 进度条的占比：对数量程下按对数画，不然 1..400 的笔尖一路到 200 都还贴着左边。 */
     const fraction = log
         ? Math.log(Math.max(1, value) / Math.max(1, min)) / Math.log(Math.max(2, max) / Math.max(1, min))
         : (value - min) / Math.max(1, max - min);
+
+    /** 占比换回数值。 */
+    const at = (part: number): number => {
+        const k = clampTo(part, 0, 1);
+        return clampTo(Math.round(log ? Math.max(1, min) * Math.exp(k * Math.log(Math.max(2, max) / Math.max(1, min))) : min + (k * (max - min))), min, max);
+    };
 
     const commit = (raw: string): void => {
         setText(null);
@@ -71,17 +66,19 @@ export const Scrub: React.FC<{
             className={`p2-scrub${scrubbing ? ' is-scrub' : ''}${typing ? ' is-typing' : ''}`}
             title={title}
             onPointerDown={e => {
-                if (typing) {
+                if (typing || e.button !== 0) {
                     return;
                 }
                 e.preventDefault();
-                drag.current = {
-                    from: e.clientX,
-                    base: value,
-                    moved: false,
-                    onValue: (e.target as HTMLElement).classList.contains('p2-scrub-value')
-                };
+                const box = e.currentTarget.getBoundingClientRect();
+                const onValue = (e.target as HTMLElement).classList.contains('p2-scrub-value');
+                const base = onValue ? clampTo(fraction, 0, 1) : (e.clientX - box.left) / box.width;
+                drag.current = {from: e.clientX, base, width: box.width, moved: !onValue, onValue};
                 (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                if (!onValue) {
+                    setScrubbing(true);
+                    onChange(at(base));
+                }
             }}
             onPointerMove={e => {
                 const d = drag.current;
@@ -96,12 +93,7 @@ export const Scrub: React.FC<{
                     d.moved = true;
                     setScrubbing(true);
                 }
-                const speed = e.shiftKey ? 0.15 : e.altKey ? 4 : 1;
-                const next = log
-                    // 对数量程按比例走：拖同样远，大数改得多、小数改得少。
-                    ? d.base * Math.exp(dx * 0.012 * speed)
-                    : d.base + (dx * scale * speed);
-                onChange(clampTo(Math.round(next), min, max));
+                onChange(at(d.base + (dx / d.width * (e.shiftKey ? 0.15 : 1))));
             }}
             onPointerUp={e => {
                 const d = drag.current;
@@ -114,11 +106,6 @@ export const Scrub: React.FC<{
                     setScrubbing(false);
                 } else if (d.onValue) {
                     // 没拖动、又点在数字上 = 要打字。
-                    startTyping();
-                }
-            }}
-            onDoubleClick={() => {
-                if (!typing) {
                     startTyping();
                 }
             }}

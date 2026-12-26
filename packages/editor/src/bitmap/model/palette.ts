@@ -90,7 +90,9 @@ export type Dither = 'none' | 'bayer2' | 'bayer4' | 'bayer8' | 'diffuse';
 
 /** 把像素换成板上最近的颜色，原地改。透明度也收成全有或全无。 */
 export const toPalette = (
-    pixels: Uint8ClampedArray, width: number, palette: readonly string[], dither: Dither, origin = {x: 0, y: 0}
+    pixels: Uint8ClampedArray, width: number, palette: readonly string[], dither: Dither, origin = {x: 0, y: 0},
+    /** 透明只有有和没有两种；普通位图留着半透明的边。 */
+    hard = true
 ): void => {
     const colours = palette.map(parseHex);
     if (!colours.length) {
@@ -115,7 +117,7 @@ export const toPalette = (
     for (let y = 0, i = 0; y < height; y++) {
         for (let x = 0; x < width; x++, i++) {
             const p = i * 4;
-            pixels[p + 3] = pixels[p + 3] >= 128 ? 255 : 0;
+            if (hard) pixels[p + 3] = pixels[p + 3] >= 128 ? 255 : 0;
             if (!pixels[p + 3]) {
                 continue;
             }

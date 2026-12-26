@@ -1,20 +1,17 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {Editor} from './useEditor';
-import {applyToSelection, selectionBounds} from '../model/transform';
-import {reflectionMatrix} from '../model/freeTransform';
+import {selectionBounds} from '../model/transform';
 import {type ProjectionIssue, projectionIssue, projectSelection} from '../model/projectSelection';
 import {type Doc, findNode, matrixTo, pathTo} from '../model/doc';
 import {scopeDirectIds} from '../model/isolation';
-import {type Rect, type Vec, invert, vec} from '../model/geom';
+import {type Rect, type Vec, vec} from '../model/geom';
 import {snapBox, snapTargets, stageRect} from '../model/snap';
 import {toScreen, zoomOf} from '../render/viewport';
 import {draw, paintTheme} from '../render/render';
 import {useCanvasTheme, useRulers, useSnapping, useStageFrame} from './canvasPrefs';
 import {useThemeRevision} from '@/theme';
-import {LuFlipHorizontal2} from 'react-icons/lu';
 import {toast} from '@/ui/toast';
-import Popover from './Popover';
-import {InSlot} from './ContextBar';
+import {InModeBar, useModeStart} from './Modes';
 import {t} from '@/i18n';
 
 /** 四角各拉向不同方向的梯形：透视变形。 */
@@ -52,9 +49,7 @@ const warnGeometry = (): void => {
 };
 
 const FreeTransformPanel: React.FC<{editor: Editor}> = ({editor}) => {
-    const [axis, setAxis] = useState('0');
     const [state, setState] = useState<Session | null>(null);
-    const [pop, setPop] = useState<{x: number; y: number} | null>(null);
     const latest = useRef(editor); latest.current = editor;
     const session = useRef<Session | null>(null);
     const dragging = useRef<{pointer: number; corner: number} | null>(null);
@@ -123,20 +118,6 @@ const FreeTransformPanel: React.FC<{editor: Editor}> = ({editor}) => {
         const observer = new ResizeObserver(align); observer.observe(source);
         return () => observer.disconnect();
     }, [active, editor.view, rulers, theme, themeRevision, stageShown]);
-    const mirror = (): void => {
-        const box = selectionBounds(editor.doc, editor.selection), angle = Number(axis);
-        if (!box || !axis.trim() || !Number.isFinite(angle)) return;
-        const selected = new Set(editor.selection);
-        const ids: string[] = [];
-        for (const id of selected) {
-            const chain = pathTo(editor.doc.children, id), world = matrixTo(editor.doc, id);
-            if (!chain || chain.some(node => node.locked || node.hidden) ||
-                !Object.values(world).every(Number.isFinite) || !invert(world)) return;
-            if (!chain.slice(0, -1).some(node => selected.has(node.id))) ids.push(id);
-        }
-        const matrix = reflectionMatrix(angle, vec(box.x + box.width / 2, box.y + box.height / 2));
-        if (matrix) editor.setDoc(applyToSelection(editor.doc, ids, matrix));
-    };
     const start = (): void => {
         const issue = projectionIssue(editor.doc, editor.selection);
         if (issue) {toast.warn(issueMessage(issue)); return;}
@@ -149,39 +130,17 @@ const FreeTransformPanel: React.FC<{editor: Editor}> = ({editor}) => {
         change({base: editor.doc, draft: editor.doc, ids: [...editor.selection], box, quad,
             tool: editor.tool, isolation: [...editor.isolation]});
     };
+    useModeStart('warp', start);
     return <div className="p2-free-transform" ref={host}>
         {active ? <canvas ref={preview} aria-hidden="true" style={{position: 'absolute',
             pointerEvents: 'none', background: 'transparent'}} /> : null}
-        {active ? <InSlot slot="mode">
-            <span className="p2-ctx-title"><PerspectiveIcon />{t('变形')}</span>
+        {active ? <InModeBar>
+            <span className="p2-ctx-title"><PerspectiveIcon />{t('透视变形')}</span>
             <span className="p2-ctx-hint">{t('拖动四角调整透视')}</span>
             <button type="button" className="p2-ctx-button" onClick={cancel}>{t('取消')}</button>
             <button type="button" className="p2-ctx-button is-primary" onClick={apply}
                 title={t('应用后，圆角、描边轮廓和星形参数会固化为路径；可撤销')}>{t('应用')}</button>
-        </InSlot> : <InSlot slot="ops">
-            <button type="button" className="p2-ctx-button" style={{order: 0}} disabled={!editor.selection.length}
-                title={t('沿轴线镜像')}
-                onClick={e => {
-                    const r = e.currentTarget.getBoundingClientRect();
-                    setPop(pop ? null : {x: r.left, y: r.bottom});
-                }}><LuFlipHorizontal2 size={14} />{t('对称')}</button>
-            <button type="button" className="p2-ctx-button" style={{order: 1}} disabled={!editor.selection.length}
-                title={t('拖动四个角做透视变形')} onClick={start}><PerspectiveIcon />{t('变形')}</button>
-        </InSlot>}
-        {pop && !active ? <Popover at={pop} title={t('对称')} onClose={() => setPop(null)}>
-            <div className="p2-ctx-pop">
-                <label className="p2-ctx-field"><span>{t('轴线角度')}</span>
-                    <input type="number" value={axis} aria-label={t('轴线角度')}
-                        onChange={e => setAxis(e.target.value)} /></label>
-                <div className="p2-ctx-presets">
-                    {[['0', t('上下翻转')], ['90', t('左右翻转')]].map(([angle, name]) =>
-                        <button key={angle} type="button" className={`p2-text-button${axis === angle ? ' is-on' : ''}`}
-                            onClick={() => setAxis(angle)}>{name}</button>)}
-                </div>
-                <button type="button" className="p2-text-button is-on" onClick={() => {mirror(); setPop(null);}}>
-                    {t('应用')}</button>
-            </div>
-        </Popover> : null}
+        </InModeBar> : null}
         {active ? <svg className="p2-free-overlay" ref={overlay} aria-label={t('变形控制框')}>
             <polygon points={active.quad.map(p => {const s = toScreen(editor.view, p); return `${s.x},${s.y}`;}).join(' ')} />
             {active.quad.map((p, i) => {

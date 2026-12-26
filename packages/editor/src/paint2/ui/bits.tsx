@@ -1,7 +1,7 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {LuChevronDown, LuEye, LuEyeOff, LuMinus} from 'react-icons/lu';
-import {ColourPicker} from '@/ui/ColourPicker';
+import {ColourPicker, type ColourStore} from '@/ui/ColourPicker';
 import {t as i18nT, tm} from '@/i18n';
 
 /**
@@ -656,7 +656,11 @@ export const ColourField: React.FC<{
     disabled?: boolean;
     /** 多选时几个图形颜色不一样：色块画斜纹、色值留空，改了就是全部设成新值。 */
     mixed?: boolean;
-}> = ({value, onChange, alpha, onAlpha, onPick, disabled, mixed}) => {
+    /** 这三样原样交给拾色器。 */
+    top?: React.ReactNode;
+    swatches?: string[];
+    store?: ColourStore;
+}> = ({value, onChange, alpha, onAlpha, onPick, disabled, mixed, top, swatches, store}) => {
     const {hex, opacity} = splitColour(value);
     const [text, setText] = useState<string | null>(null);
     const [picking, setPicking] = useState<DOMRect | null>(null);
@@ -713,6 +717,10 @@ export const ColourField: React.FC<{
                         onAlpha(split.opacity);
                     }}
                     anchor={picking}
+                    home={chip.current}
+                    top={top}
+                    swatches={swatches}
+                    store={store}
                     onClose={() => setPicking(null)}
                 />
             ) : null}

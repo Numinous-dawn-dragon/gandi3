@@ -4,10 +4,11 @@ import {parseColour} from '@/themes/colour';
 import './colour-picker.css';
 import {t} from '@/i18n';
 import {uiPx} from '@/ui/uiScale';
+import {askCanvas, askedAt, hasCanvas, isAsking, stopAsking} from '@/ui/pickSource';
 
 /**
  * 通用 HSV 拾色器：一个饱和度/明度方块（正方形）、一条色相条、一条透明度条、hex 输入、
- * HSB / RGB / HSL 三种数值、一排备选色板、一支吸管（浏览器有 EyeDropper 才有）。
+ * HSB / RGB / HSL 三种数值、一排备选色板、一支吸管（开着造型画布就从画布上取，见 pickSource；没有就用浏览器的 EyeDropper）。
  *
  * 编辑器里**只有这一个**拾色器：造型编辑器、主题工作室、调试面板的发光色，全走它。
  * 以前造型编辑器自己有一份，两套外观各长各的（色板、吸管只有一边有），换个地方调
@@ -167,6 +168,11 @@ const saveMode = (mode: Mode): void => {
 const CARD_WIDTH = 248;
 const CARD_HEIGHT = 372;
 const SWATCHES_HEIGHT = 44;
+const SWATCH_ROW = 26;
+const SWATCHES_A_ROW = 8;
+const TOP_HEIGHT = 40;
+
+export interface ColourStore {add: (colour: string) => void; drop: (colour: string) => void}
 
 /** 在一个矩形里拖动取相对位置（0..1），拖出去也不断。 */
 const useDrag = (
@@ -203,7 +209,13 @@ export const ColourPicker: React.FC<{
     alpha?: boolean;
     /** 一排备选：主题里已经在用的颜色。 */
     swatches?: string[];
-}> = ({value, onChange, anchor, onClose, alpha = true, swatches}) => {
+    /** 备选那一排能存能删（右键删）。 */
+    store?: ColourStore;
+    /** 打开它的那个控件。在矢量编辑器里就换成那边的样子；在它的右栏里就开到栏的左边，不盖住正在改的那一行。 */
+    home?: Element | null;
+    /** 方块上面再放点什么，比如填充类型。 */
+    top?: React.ReactNode;
+}> = ({value, onChange, anchor, onClose, alpha = true, swatches, store, home, top}) => {
     const [hsv, setHsv] = useState<HSV>(() => parse(value));
     const [hexText, setHexText] = useState<string | null>(null);
     const [mode, setModeState] = useState<Mode>(loadMode);
@@ -231,13 +243,17 @@ export const ColourPicker: React.FC<{
 
     useEffect(() => {
         const onDown = (e: PointerEvent): void => {
-            if (!root.current?.contains(e.target as Node)) {
+            if (!root.current?.contains(e.target as Node) && !askedAt(e.target)) {
                 onClose();
             }
         };
         const onKey = (e: KeyboardEvent): void => {
             if (e.key === 'Escape') {
                 e.stopPropagation();
+                if (isAsking()) {
+                    stopAsking();
+                    return;
+                }
                 onClose();
             }
         };
@@ -266,10 +282,15 @@ export const ColourPicker: React.FC<{
      * 宁可压住色块也别伸出窗口。
      */
     const width = uiPx(CARD_WIDTH);
-    const height = uiPx(CARD_HEIGHT + (swatches?.length ? SWATCHES_HEIGHT : 0));
+    const count = (swatches?.length ?? 0) + (store ? 1 : 0);
+    const height = uiPx(CARD_HEIGHT + (top ? TOP_HEIGHT : 0) +
+        (count ? SWATCHES_HEIGHT + ((Math.ceil(count / SWATCHES_A_ROW) - 1) * SWATCH_ROW) : 0));
+    const side = home?.closest('.ve-right, .gui-inspector')?.getBoundingClientRect();
     const below = window.innerHeight - anchor.bottom;
     const left = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 12));
-    const style: React.CSSProperties = below > height + 14
+    const style: React.CSSProperties = side
+        ? {left: Math.max(8, side.left - width - 8), top: Math.max(8, Math.min(anchor.top - 12, window.innerHeight - height - 8))}
+        : below > height + 14
         ? {left, top: anchor.bottom + 6}
         : anchor.top > height + 14
             ? {left, bottom: window.innerHeight - anchor.top + 6}
@@ -279,7 +300,25 @@ export const ColourPicker: React.FC<{
     const hueDrag = useDrag(fx => set({...hsv, h: fx * 360}));
     const alphaDrag = useDrag(fx => set({...hsv, a: fx}));
 
-    const pickFromScreen = async (): Promise<void> => {
+    const [asking, setAsking] = useState(false);
+    useEffect(() => () => {
+        if (isAsking()) stopAsking();
+    }, []);
+    const latest = useRef({hsv, set});
+    latest.current = {hsv, set};
+    /** anywhere：不管画布，用浏览器自带的，屏幕上哪里都能取。 */
+    const pickFromScreen = async (anywhere: boolean): Promise<void> => {
+        if (asking) {
+            stopAsking();
+            return;
+        }
+        if (!(anywhere && hasEyeDropper()) && askCanvas(colour => latest.current.set({...parse(colour, latest.current.hsv), a: latest.current.hsv.a}), () => setAsking(false))) {
+            setAsking(true);
+            return;
+        }
+        if (!hasEyeDropper()) {
+            return;
+        }
         try {
             const Ctor = (window as unknown as {EyeDropper: new () => EyeDropperLike}).EyeDropper;
             const got = await new Ctor().open();
@@ -290,7 +329,8 @@ export const ColourPicker: React.FC<{
     };
 
     return createPortal(
-        <div ref={root} className="cp" style={style} role="dialog" aria-label={t('取色')}>
+        <div ref={root} className={`cp${home?.closest('.ve, .fly') ? ' is-flat' : ''}`} style={style} role="dialog" aria-label={t('取色')}>
+            {top}
             <div
                 className="cp-sv"
                 style={{background:
@@ -350,8 +390,8 @@ export const ColourPicker: React.FC<{
                         onChange={e => set({...hsv, a: clamp01((Number(e.target.value) || 0) / 100)})}
                     />
                 ) : null}
-                {hasEyeDropper() ? (
-                    <button type="button" className="cp-eye" title={t('从屏幕上取色')} onClick={pickFromScreen}>
+                {hasEyeDropper() || hasCanvas() ? (
+                    <button type="button" className={`cp-eye${asking ? ' is-on' : ''}`} aria-pressed={asking} title={hasCanvas() && hasEyeDropper() ? t('从画布上取色，按住 Alt 点可以取屏幕上任何地方') : t('取色')} onClick={e => void pickFromScreen(e.altKey)}>
                         <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
                             <path
                                 d="M10.6 2.2a2 2 0 0 1 2.9 2.9l-1.2 1.2 1 1-1.4 1.4-1-1L5.4 13.2H2.8v-2.6l5.5-5.5-1-1L8.7 2.7l1 1 .9-.9Z"
@@ -405,18 +445,24 @@ export const ColourPicker: React.FC<{
                     ));
                 })()}
             </div>
-            {swatches && swatches.length ? (
+            {count ? (
                 <div className="cp-swatches">
-                    {swatches.map((s, i) => (
+                    {(swatches ?? []).map((s, i) => (
                         <button
                             type="button"
                             key={`${s}-${i}`}
                             className="cp-swatch"
-                            title={s}
+                            title={store ? t('{colour}，右键从色板删除', {colour: s}) : s}
                             style={{background: s}}
                             onClick={() => set(parse(s, hsv))}
+                            onContextMenu={store ? e => {
+                                e.preventDefault();
+                                store.drop(s);
+                            } : undefined}
                         />
                     ))}
+                    {store ? <button type="button" className="cp-swatch is-add" title={t('将当前颜色存入色板')}
+                        onClick={() => store.add(`#${hexOf(hsv)}`)}>＋</button> : null}
                 </div>
             ) : null}
         </div>,
@@ -457,6 +503,7 @@ export const ColourSwatch: React.FC<{
                     value={value}
                     onChange={onChange}
                     anchor={anchor}
+                    home={chip.current}
                     alpha={alpha}
                     swatches={swatches}
                     onClose={() => setAnchor(null)}

@@ -1,6 +1,7 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import './anchor-pop.css';
+import {askedAt} from './pickSource';
 
 /**
  * 贴着一个控件弹出来的浮层：选样子的卡片、曲线、渐变这类「点一下、挑一个或者调两下」的东西。
@@ -84,7 +85,7 @@ export const AnchorPop: React.FC<{
     useEffect(() => {
         const onDown = (e: PointerEvent): void => {
             const node = e.target as Element | null;
-            if (node?.closest?.('.cp, .p2-select-menu, .context-menu, .anchor-pop') || (opener && opener.contains(node))) {
+            if (node?.closest?.('.cp, .p2-select-menu, .context-menu, .anchor-pop') || (opener && opener.contains(node)) || askedAt(node)) {
                 return;
             }
             onClose();

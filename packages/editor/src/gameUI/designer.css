@@ -139,23 +139,15 @@
 .gui-path span, .gui-path b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gui-palette { display: flex; margin-left: auto; gap: 4px; }
 .gui-paint { flex: 1; min-height: 0; }
-.gui-paint .p2 { --p2-lane-l: 8px; --p2-lane-r: 8px; }
-.gui-paint .p2-lane { left: 8px; right: 8px; top: 10px; bottom: 10px; align-content: flex-start; }
-.gui-paint .p2-hud { position: absolute; right: 5px; bottom: 4px; }
-.gui-paint .p2-zoom > :nth-child(-n+3) { display: none; }
-.gui-paint .p2-tools { flex-wrap: wrap; max-width: 100%; }
 .gui-designer .gui-tree { display: flex; flex-direction: column; }
 .gui-library { flex: none; }
-.gui-native-layers { flex: 1; min-height: 210px; display: flex; --p2-layers-w: 100%; }
-.gui-native-layers .p2-layers { width: 100%; }
-.gui-native-layers .p2-layers-head { padding-inline: 3px; }
+.gui-native-layers { flex: 1; min-height: 210px; display: flex; margin-inline: -8px; }
 .gui-design-host { margin-inline: -8px; }
 .gui-properties { position: sticky; top: -10px; z-index: 3; background: var(--g-panel-solid, var(--g-panel)); padding-block: 6px; border-bottom: 1px solid var(--g-border); }
 .gui-properties .gui-tabs button { flex: 1; }
 .gui-inspector:has(.gui-design-host:not([hidden])) { width: clamp(275px, 23cqw, 326px); }
 .gui-designer .gui-path .gui-palette { margin-left: auto; }
 .gui-path .gui-palette button { border-color: var(--g-border); padding-inline: 8px; }
-.gui-paint .p2-toolbar { max-width: 100%; }
 .gui-designer .gui-path { flex-wrap: wrap; }
 .gui-designer .gui-path > span { max-width: 9em; }
 .gui-designer .gui-path > b { max-width: 11em; }

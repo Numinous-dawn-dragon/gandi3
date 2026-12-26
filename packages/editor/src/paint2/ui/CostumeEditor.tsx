@@ -1,16 +1,16 @@
 import React, {
     useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore
 } from 'react';
-import {LuChevronLeft, LuEye, LuEyeOff, LuMaximize, LuMinus, LuPlus, LuRedo2, LuUndo2} from 'react-icons/lu';
+import {LuChevronLeft} from 'react-icons/lu';
 import {engine} from '@/vm/engine';
 import {useSettings} from '@/settings';
 import {
-    Doc, Fill, RasterMedia, clearTextCache, emptyDoc, findNode, localBounds, matrixTo, nodeLabel, updateNode
+    Doc, Fill, RasterMedia, clearTextCache, emptyDoc, findNode, localBounds, matrixTo, updateNode
 } from '../model/doc';
 import {editFills} from '../model/commands';
 import {stageRect} from '../model/snap';
 import {selectionBounds} from '../model/transform';
-import {useCanvasTheme, useRulers, useStageFrame} from './canvasPrefs';
+import {useCanvasTheme, useGrid, useRulers, useStageFrame} from './canvasPrefs';
 import Rulers from './Rulers';
 import Scrollbars from './Scrollbars';
 import {penCursor} from './penCursor';
@@ -28,25 +28,25 @@ import {gradientRig} from '../render/gradientHandles';
 import {MAX_ZOOM, MIN_ZOOM, Viewport, fit, toDocument, toScreen, viewportOf, zoomBy, zoomOf} from '../render/viewport';
 import Canvas from './Canvas';
 import ImageEditor from '@/bitmap/ui/ImageEditor';
-import Tools, {CurrentColour, SHAPE_TOOLS} from './Tools';
+import type {ToolId} from './Tools';
 import BrushCursor from './BrushCursor';
 import PickLoupe, {Peek, peekPixels} from './PickLoupe';
+import {pipette} from '@/bitmap/ui/cursors';
 import MeasurementPanel from './MeasurementPanel';
-import ContextBar, {ContextSlots} from './ContextBar';
+import {Modes} from './Modes';
+import {Column, Lane, LeftColumn, TopBar, useShell, type ViewProps} from './Shell';
 import FreeTransformPanel from './FreeTransformPanel';
 import ShapeBuilderPanel from './ShapeBuilderPanel';
 import ArrayPanel from './ArrayPanel';
-import PaintBar, {BucketBar, PenBar, ShapeBar} from './PaintBar';
-import Design from './Design';
+import Inspector from './Inspector';
 import TextEditor from './TextEditor';
 import ContextMenu, {type Item as MenuItem} from './ContextMenu';
-import SharedMenu from '@/ui/ContextMenu';
 import {splitGifCostume} from '@/paint/splitGif';
-import Drawer from './Drawer';
 import Hold from './Hold';
 import {installInstantTips} from '@/ui/instantTips';
 import Layers from './Layers';
-import ComponentsPanel, {COMPONENT_MIME} from './ComponentsPanel';
+import {layerName} from './LayerMark';
+import {COMPONENT_MIME} from './ComponentsPanel';
 import {Component, components, hydrate} from './components';
 import {asCtrl, comboFor, comboOf, idsForCombo} from '@/ui/keymap';
 import {register} from './transfer';
@@ -58,7 +58,6 @@ import {useCostumePreview} from '@/gameUI/useCostumePreview';
 import {useDataPreview} from '@/gameUI/useDataPreview';
 import {BrushKind, brushSpec} from './brushes';
 import {ConfirmDialog} from './bits';
-import {onSidePanelsChanged, setSidePanel, sidePanels} from '@/paint/panelPrefs';
 import {tinted} from '@/paint/onion';
 import {toast} from '@/ui/toast';
 import ChoiceDialog from '@/ui/ChoiceDialog';
@@ -76,7 +75,7 @@ import {MediaSession, openPaint} from '@/collab/sync/media';
 import {collabActive, heldByOthers, onCollabActive, onLivePeers, registerSurface, reportHolding, surfaceMoved} from '@/collab/surfaces';
 import {setPaintLocks} from './useEditor';
 import './paint2.css';
-import {onUiScale, uiScale} from '@/ui/uiScale';
+import './shell.css';
 import {t as i18nT} from '@/i18n';
 import {createFile, currentFiles, freeName} from '@/files/gandiFiles';
 import {canEditMedia, mediaFileOf, readMediaBytes, writeMediaBytes} from '@/files/mediaSource';
@@ -287,31 +286,6 @@ export interface GifFrameOps {
     tween: (at: number, count: number, ease: (t: number) => number) => Promise<number | null>;
 }
 
-/**
- * 工具栏那条轨道（工具 + 缩放组）宽度不够放一行时换紧凑的一档：按钮收窄、间距收紧。
- *
- * 不收的话缩放组先折到第二行，压在画布上；笔记本上把图层和属性栏都打开就是这样。
- * 比的是「100% 界面时的像素」：工具栏一行在 100% 时约 800 宽，紧凑后约 640。
- */
-const LANE_ROOMY = 810;
-
-const useLaneTight = (lane: React.RefObject<HTMLDivElement | null>): boolean => {
-    const [tight, setTight] = useState(false);
-    useEffect(() => {
-        const el = lane.current;
-        if (!el) return undefined;
-        const check = (): void => setTight(el.clientWidth / uiScale() < LANE_ROOMY);
-        const ro = new ResizeObserver(check);
-        ro.observe(el);
-        const off = onUiScale(check);
-        return () => {
-            ro.disconnect();
-            off();
-        };
-    }, [lane]);
-    return tight;
-};
-
 const CostumeEditor: React.FC<{
     targetId: string | null;
     onEditSceneUI?: () => void;
@@ -329,14 +303,6 @@ const CostumeEditor: React.FC<{
     /** Only the unpinned panel may consume global media files and own their leave guard. */
     followMedia?: boolean;
     index: number;
-    compactTools: boolean;
-    /**
-     * 窄档（小窗）里图层抽屉的开合由外面管：只在这一刻有效、不写进偏好，并且和属性栏一次只开
-     * 一边（见 PaintPanel 的 narrowOpen）。不给就是平常那套（偏好里记着钉没钉住）。
-     */
-    narrowLayers?: {open: boolean; onToggle: () => void};
-    onSelectionChange: (selected: boolean) => void;
-    inspectorPin: React.ReactNode;
     onionUrls?: OnionGhost[] | null;
     /**
      * 造型条在播放：把这一帧整个盖在画布上，别的什么都不动。
@@ -363,11 +329,12 @@ const CostumeEditor: React.FC<{
     gifOpsRef?: {current: GifFrameOps | null};
 }> = ({
     targetId, studio, onEditSceneUI, onSaveUIGroup, onBitmap, followMedia = false, index, onionUrls, previewFrame = null, fileFrame = 0, fileFrameTick = 0, gifDocument, onFileFrames,
-    saveFileRequest, onFileDirty, gifOpsRef, onGifGroups, compactTools, narrowLayers, onSelectionChange, inspectorPin
+    saveFileRequest, onFileDirty, gifOpsRef, onGifGroups
 }) => {
     const editor = useEditor(studio?.initial);
     const [previewData, setPreviewData] = useState(true);
-    const [drawMode, setDrawMode] = useState(false);
+    /** 右栏在哪一页：绘制，还是界面。 */
+    const [drawMode, setDrawMode] = useState(true);
     const globalImageSource = useImageSource();
     const fileSource = followMedia ? globalImageSource : null;
     /** 正在改的那张图片里，还没放回文档的改动；见 bitmap/ui/ImageEditor。 */
@@ -608,31 +575,15 @@ const CostumeEditor: React.FC<{
     const rev = useThemeRevision();
     const {shown: stageShown} = useStageFrame();
     const {on: rulersOn} = useRulers();
+    const {on: gridOn} = useGrid();
     const host = useRef<HTMLDivElement>(null);
     // 全局只装一次，只管 data-instant-tips 范围里的控件
     useEffect(installInstantTips, []);
-    const lane = useRef<HTMLDivElement>(null);
-    const laneTight = useLaneTight(lane);
     const [loading, setLoading] = useState(!studio);
     const [problem, setProblem] = useState<string | null>(null);
     /** 右键菜单开在哪儿，页面坐标；null 是没开。 */
     const [menuAt, setMenuAt] = useState<{x: number; y: number} | null>(null);
-    /* 缩放读数：点一下改成输入框，右键出常用倍数。 */
-    const [zoomEdit, setZoomEdit] = useState<string | null>(null);
-    const [zoomMenu, setZoomMenu] = useState<{x: number; y: number} | null>(null);
-    /*
-     * 左侧图层抽屉开着没有；默认收起，用户点过就记住。见 paint/panelPrefs。
-     *
-     * 跟右边属性栏、下面的序列帧同一套：打开画板先给一整块画布，三边只留把手。
-     */
-    const panels = useSyncExternalStore(onSidePanelsChanged, sidePanels);
-    const layersOff = narrowLayers ? !narrowLayers.open : !panels.layers;
-    const {hoverExpand, paintNudgeStep} = useSettings();
-    // PaintPanel 用同一份开合状态摆放属性栏和造型条。加选、换选不改变开合。
-    const hasSelection = editor.selection.length > 0;
-    useEffect(() => {
-        onSelectionChange(hasSelection || !!editor.doc.costumeUI || !!onEditSceneUI);
-    }, [hasSelection, !!editor.doc.costumeUI, !!onEditSceneUI, onSelectionChange]);
+    const {paintNudgeStep} = useSettings();
     /*
      * Which costume the document currently *is*.
      *
@@ -641,11 +592,8 @@ const CostumeEditor: React.FC<{
      * costume it came from -- not to the one now open.
      */
     const loaded = useRef<Loaded | null>(null);
-    const inspectorScroll = useRef<HTMLDivElement>(null);
-    useLayoutEffect(() => {
-        if (isUI) inspectorScroll.current?.scrollTo(0, 0);
-    }, [drawMode, isUI, editor.selection[0]]);
-    useEffect(() => { setDrawMode(false); setUIPage(undefined); }, [isUI, targetId, index]);
+    // 界面造型先看到「界面」那一页，普通造型是「绘制」。
+    useEffect(() => { setDrawMode(!isUI); setUIPage(undefined); }, [isUI, targetId, index]);
     /*
      * 现在开着哪张造型，作为 effect 的依赖。不能直接读 loaded.current：它在装载回调里改，
      * 改的那一下不触发渲染，读到的永远慢一拍，协作会话就一直开不起来。
@@ -2020,6 +1968,7 @@ const CostumeEditor: React.FC<{
      * 空着：空是安静的，跳不是。
      */
     const [posed, setPosed] = useState(false);
+    const shell = useShell(host, editor, posed, Boolean(studio));
     // 换角色时重新允许 fit 一次。
     useEffect(() => {
         fittedOnce.current = false;
@@ -2032,14 +1981,9 @@ const CostumeEditor: React.FC<{
      * 宽高不到位（面板还在展开、这一刻量出来是 0 或者上一个布局的数）就不算数：
      * 拿那种尺寸算出来的 fit 正是「第一帧是错的」的来源。文档还没读完也不算。
      */
-    const fitInterface = (width: number, height: number, doc: Doc, cap?: number) => {
-        const edge = lane.current;
-        const dock = edge?.closest('.p2')?.querySelector<HTMLElement>('.p2-costume-dock');
-        const x = Math.min(width / 3, edge?.offsetLeft || 0);
-        const right = Math.min(width / 2, (dock?.offsetWidth || 0) + 18);
-        return fit(docBounds(doc), {x, y: 62, width: Math.max(100, width - x - right),
-            height: Math.max(100, height - 170)}, 28, cap);
-    };
+    /** 界面造型按整块画布对，上面让开工具条。 */
+    const fitInterface = (width: number, height: number, doc: Doc, cap?: number) =>
+        fit(docBounds(doc), {x: 0, y: 56, width, height: Math.max(100, height - 72)}, 28, cap);
     const poseCamera = useCallback((width: number, height: number): boolean => {
         if (touched.current || fittedOnce.current || width < 2 || height < 2 || loading) {
             return false;
@@ -2047,9 +1991,8 @@ const CostumeEditor: React.FC<{
         const bounds = studio ? stageRect(editor.doc) : docBounds(editor.doc);
         // 空造型没内容可对，fit 给的是「原点居中的 100%」—— 那也是对的第一帧。
         if (studio) {
-            editor.setView(fit(bounds, {x: 0, y: 90, width, height: height - 130}, 26, MAX_ZOOM));
-        } else if (editor.doc.costumeUI && lane.current) {
-            // 界面造型会自动打开属性栏，首次对齐时避开它和底部的造型条。
+            editor.setView(fit(bounds, {x: 0, y: 56, width, height: height - 72}, 26, MAX_ZOOM));
+        } else if (editor.doc.costumeUI) {
             editor.setView(fitInterface(width, height, editor.doc));
         } else {
             editor.setView(fit(bounds, {x: 0, y: 0, width, height}));
@@ -2682,7 +2625,7 @@ const CostumeEditor: React.FC<{
             }
 
             const file = findClipboardImage(e.clipboardData);
-            const rect = hostEl.getBoundingClientRect();
+            const rect = hostEl.querySelector('.p2-canvas')?.getBoundingClientRect() ?? new DOMRect();
             const middle = editor.toDocumentPoint(vec(
                 (rect.width || 800) / 2, (rect.height || 600) / 2
             ));
@@ -2747,7 +2690,8 @@ const CostumeEditor: React.FC<{
                 width: ctx.canvas.width,
                 height: ctx.canvas.height,
                 ratio,
-                showGrid: true,
+                showGrid: gridOn,
+                showOrigin: gridOn,
                 stage: stageShown ? stageRect(editor.doc) : null
             });
             const img = onionImgs.current.get(previewFrame.url);
@@ -2824,7 +2768,7 @@ const CostumeEditor: React.FC<{
         editor.tool, editor.anchors, editor.penView, editor.guides, editor.spacing,
         editor.paintStroke, editor.paintSizes, editor.brushKind, editor.style,
         theme, rev,
-        stageShown,
+        stageShown, gridOn,
         onionUrls, onionTick, previewFrame]);
 
     if (!targetId && !fileSource && !studio) {
@@ -2844,21 +2788,20 @@ const CostumeEditor: React.FC<{
         host.current?.querySelector('.p2-canvas')?.getBoundingClientRect() ?? new DOMRect();
 
     const centre = (): {x: number; y: number} => {
-        const box = host.current?.getBoundingClientRect();
-        return vec((box?.width ?? 800) / 2, (box?.height ?? 600) / 2);
+        const {width, height} = box();
+        return vec((width || 800) / 2, (height || 600) / 2);
     };
 
     /*
      * 导入一个图片 / 动图 / 视频文件。
      *
-     * 工具条「导入图片」「导入视频」和把文件拖到画布上都走这里：落成一个位图节点、中心对准
+     * 工具条上的插入和把文件拖到画布上都走这里：落成一个位图节点、中心对准
      * `screen`（不给就是视野正中）。比视野大的缩到视野的八成 —— 缩的是变换，像素原封不动。
      *
      * 静态图片双击进去改像素。GIF 动图和视频（mp4 / webm）落成一个会动的组件：字节原样
      * 带在节点上，不能改像素（在上面画一笔就只剩第一帧了）。
      */
     const imageInput = useRef<HTMLInputElement>(null);
-    const videoInput = useRef<HTMLInputElement>(null);
     const importImageFile = useCallback((file: File, screen?: {x: number; y: number}) => {
         const type = file.type.toLowerCase().split(';')[0].trim();
         const ext = /\.([^.]+)$/.exec(file.name)?.[1]?.toLowerCase() ?? '';
@@ -2873,9 +2816,9 @@ const CostumeEditor: React.FC<{
         // 落点在读文件之前就定下来：读大文件要一会儿，这期间视野可能已经挪了
         const where = editor.toDocumentPoint(screen ?? centre());
         const fitOf = (): number => {
-            const at = host.current?.getBoundingClientRect();
+            const {width, height} = box();
             const a = editor.toDocumentPoint(vec(0, 0));
-            const b = editor.toDocumentPoint(vec(at?.width ?? 800, at?.height ?? 600));
+            const b = editor.toDocumentPoint(vec(width || 800, height || 600));
             return 0.8 * Math.min(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
         };
         const place = (
@@ -2968,110 +2911,51 @@ const CostumeEditor: React.FC<{
         const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, target));
         editor.setView(zoomBy(editor.view, next / zoomOf(editor.view), centre()));
     };
-    const fitTo = (box: Rect | null): void => {
-        const area = host.current?.getBoundingClientRect();
+    const fitTo = (bounds: Rect | null): void => {
+        const {width, height} = box();
         touched.current = true;
-        editor.setView(fit(box, {
-            x: 0, y: 0, width: area?.width ?? 800, height: (area?.height ?? 600) - 44
-        }, 48, MAX_ZOOM));
+        // 主动点的，不设放大上限。
+        editor.setView(isUI && bounds ? fitInterface(width || 800, height || 600, editor.doc, MAX_ZOOM)
+            : fit(bounds, {x: 0, y: 0, width: width || 800, height: height || 600}, 72, MAX_ZOOM));
     };
-
-    // 两条工具条都要用，所以先做出来。
-    const zoomBar = (
-        <div className="p2-zoom">
-                    <button
-                        type="button"
-                        title={i18nT('撤销  Ctrl+Z')}
-                        disabled={studio ? !studio.canUndo && !editor.pen : !editor.canUndo && !batchUndoable}
-                        onClick={undoAny}
-                    ><LuUndo2 size={17} /></button>
-                    <button
-                        type="button"
-                        title={i18nT('重做  Ctrl+Shift+Z')}
-                        disabled={studio ? !studio.canRedo : !editor.canRedo && !batchRedoable}
-                        onClick={redoAny}
-                    ><LuRedo2 size={17} /></button>
-                    <div className="p2-sep" />
-                    <button
-                        type="button"
-                        title={i18nT('缩小')}
-                        onClick={() => {
-                            touched.current = true;
-                            editor.setView(zoomBy(editor.view, 1 / 1.25, centre()));
-                        }}
-                    ><LuMinus size={17} /></button>
-                    {zoomEdit !== null ? (
-                        <input
-                            className="p2-zoom-pct p2-zoom-input"
-                            autoFocus
-                            value={zoomEdit}
-                            aria-label={i18nT('缩放')}
-                            onFocus={e => e.currentTarget.select()}
-                            onChange={e => setZoomEdit(e.target.value)}
-                            onBlur={() => setZoomEdit(null)}
-                            onKeyDown={e => {
-                                e.stopPropagation();
-                                if (e.key === 'Escape') {
-                                    setZoomEdit(null);
-                                } else if (e.key === 'Enter') {
-                                    const value = parseFloat(zoomEdit.replace('%', ''));
-                                    setZoomEdit(null);
-                                    if (Number.isFinite(value) && value > 0) {
-                                        zoomTo(value / 100);
-                                    }
-                                }
-                            }}
-                        />
-                    ) : (
-                        <button
-                            type="button"
-                            className="p2-zoom-pct"
-                            title={i18nT('缩放')}
-                            onClick={() => posed && setZoomEdit(String(Math.round(zoom * 100)))}
-                            onContextMenu={e => {
-                                e.preventDefault();
-                                setZoomMenu({x: e.clientX, y: e.clientY});
-                            }}
-                        >{/* 相机还没摆好时这个数是没意义的（默认视口的 100%），先空着：
-                               宽度由 CSS 定死，所以填上去的时候旁边两个按钮不会挪。 */}
-                            {posed ? `${Math.round(zoom * 100)}%` : ''}</button>
-                    )}
-                    <button
-                        type="button"
-                        title={i18nT('放大')}
-                        onClick={() => {
-                            touched.current = true;
-                            editor.setView(zoomBy(editor.view, 1.25, centre()));
-                        }}
-                    ><LuPlus size={17} /></button>
-                    <div className="p2-sep" />
-                    <button
-                        type="button"
-                        title={i18nT('适应内容')}
-                        onClick={() => {
-                            const box = host.current?.getBoundingClientRect();
-                            touched.current = true;
-                            if (box && isUI) {
-                                editor.setView(fitInterface(box.width, box.height, editor.doc, MAX_ZOOM));
-                                return;
-                            }
-                            // 同上：主动点的就不设上限。
-                            editor.setView(fit(studio ? stageRect(editor.doc) : docBounds(editor.doc), {
-                                x: 0, y: 0,
-                                width: box?.width ?? 800,
-                                height: (box?.height ?? 600) - 44
-                            }, 48, MAX_ZOOM));
-                        }}
-                    ><LuMaximize size={16} /></button>
-        </div>
+    const view: ViewProps = {
+        zoom, zoomTo, posed,
+        fitAll: () => fitTo(studio ? stageRect(editor.doc) : docBounds(editor.doc)),
+        fitStage: () => fitTo(stageRect(editor.doc)),
+        undo: undoAny, redo: redoAny,
+        canUndo: studio ? studio.canUndo || !!editor.pen : editor.canUndo || batchUndoable,
+        canRedo: studio ? studio.canRedo : editor.canRedo || batchRedoable
+    };
+    const pickTool = (tool: ToolId): void => {
+        if (tool === 'image') imageInput.current?.click();
+        else editor.setTool(tool);
+    };
+    const media = plainMedia(editor.doc);
+    const controls = !loading && !fileSource && loaded.current && !media && (!isUI || !drawMode) ? (
+        <CostumeControls key={loaded.current.costumeId} editor={editor}
+            hints={dataFrame?.hints} page={uiPage} onPage={setUIPage}
+            error={dataFrame?.error} onAdded={doc => {
+                setPreviewData(true);
+                const {width, height} = box();
+                if (width) editor.setView(fitInterface(width, height, doc, zoomOf(editor.view)));
+            }}
+            targetId={loaded.current.targetId} costumeId={loaded.current.costumeId}
+            scene={onEditSceneUI} saveGroup={onSaveUIGroup} />
+    ) : null;
+    const inspector = (
+        <Hold when={editor.dragging}>
+            <Inspector editor={editor} onArray={setArrayAt} onRecolour={openRecolour} onBitmap={onBitmap} options={!studio}
+                ui={studio || fileSource ? undefined : {
+                    on: isUI, can: Boolean(targetId) && !onEditSceneUI && !media, draw: drawMode, setDraw: setDrawMode,
+                    preview: previewData, setPreview: setPreviewData, controls
+                }} />
+        </Hold>
     );
 
     return (
-        // 图层卡片收起时，顶部工具栏那条轨道跟着往左铺 —— 见 --p2-lane-l。
-        <ContextSlots>
+        <Modes>
         <div
-            // 窄档的图层是盖在画布上的抽屉，开不开都不让位，is-layers-off 那套让位规则不用。
-            className={`p2${layersOff && !narrowLayers ? ' is-layers-off' : ''}`}
+            className="p2 ve"
             ref={host}
             // 工具、属性的名字和快捷键一碰就显示，不等浏览器的 title；见 ui/instantTips
             data-instant-tips=""
@@ -3081,12 +2965,14 @@ const CostumeEditor: React.FC<{
             {painting ? <div className="be-over"><ImageEditor host={editor} id={painting} pending={imageNow}
                 ghosts={fileSource ? onionUrls : null} frame={fileSource ? previewFrame : null} fixed={Boolean(fileSource)}
                 onBack={fileSource && plainBitmap(editor.doc) ? undefined : editor.exitBitmap} /></div> : null}
-            <div className="p2-body">
+            <div className="p2-body ve-body">
+                {shell.left ? <Hold when={editor.dragging}>
+                    <LeftColumn shell={shell} editor={editor} onStamp={item => stampAt(item, centre())} />
+                </Hold> : null}
                 {/*
                   * 拖放接在整个舞台上，不是接在 Canvas 里。
                   *
-                  * Canvas 头上还压着工具栏、图层卡片这些浮层，拖到它们上面松手就接不到了；
-                  * 而从组件库（就在左边那张卡片里）拖出来的手必然要扫过卡片边上。
+                  * Canvas 头上还压着工具条，拖到它上面松手就接不到了。
                   */}
                 <div
                     className={`p2-stage${rulersOn ? ' has-rulers' : ''}`}
@@ -3103,10 +2989,8 @@ const CostumeEditor: React.FC<{
                             f.type.startsWith('image/') || f.type.startsWith('video/') || /\.(mp4|webm)$/i.test(f.name));
                         if (picture) {
                             e.preventDefault();
-                            const at = host.current?.getBoundingClientRect();
-                            importImageFile(picture, vec(
-                                e.clientX - (at?.left ?? 0), e.clientY - (at?.top ?? 0)
-                            ));
+                            const at = box();
+                            importImageFile(picture, vec(e.clientX - at.left, e.clientY - at.top));
                             return;
                         }
                         const name = e.dataTransfer.getData(COMPONENT_MIME);
@@ -3123,7 +3007,7 @@ const CostumeEditor: React.FC<{
                 >
                     {problem ? <div className="p2-problem">{problem}</div> : null}
                     {!painting ? <><FreeTransformPanel key={`free:${collabKey}`} editor={editor} /><ShapeBuilderPanel key={`builder:${collabKey}`} editor={editor} />
-                        <ArrayPanel editor={editor} at={arrayAt} onOpen={setArrayAt} onClose={closeArray} /></> : null}
+                        <ArrayPanel editor={editor} at={arrayAt} onClose={closeArray} /></> : null}
                     {/* 画布底部的状态条：现在在哪一层（隔离）、测到了什么。读数是只读的，不挡操作。 */}
                     {!painting ? <div className="p2-status">
                         {editor.isolation.length ? <div className="p2-chip p2-isolation" role="status">
@@ -3136,7 +3020,7 @@ const CostumeEditor: React.FC<{
                                 const node = findNode(editor.doc, id);
                                 return <span key={id}
                                     className={i === editor.isolation.length - 1 ? 'is-current' : 'is-dim'}>
-                                    {node ? nodeLabel(node) : i18nT('组')}</span>;
+                                    {node ? layerName(node) : i18nT('组')}</span>;
                             })}
                         </div> : null}
                         <MeasurementPanel editor={editor} />
@@ -3149,9 +3033,10 @@ const CostumeEditor: React.FC<{
                         </div>
                     ) : null}
                     <Canvas
-                        doc={dataFrame?.doc ?? displayDoc}
+                        // 弹层里试着看的那一份，见 Fly 的 useTry。
+                        doc={editor.trial ?? dataFrame?.doc ?? displayDoc}
                         view={editor.view}
-                        showGrid
+                        showGrid={gridOn}
                         onView={onView}
                         onReady={poseCamera}
                         hold={!posed}
@@ -3174,8 +3059,8 @@ const CostumeEditor: React.FC<{
                         onPointerMove={editor.onPointerMove}
                         onPointerUp={editor.onPointerUp}
                         onPointerCancel={editor.onPointerCancel}
-                        // 取色是放大镜、画笔橡皮是笔尖圈，指针处都已经有东西了，不再叠一个系统光标。
-                        cursor={editor.tool === 'eyedropper' || editor.tool === 'brush' || editor.tool === 'eraser'
+                        // 画笔橡皮是笔尖圈，指针处已经有东西了，不再叠一个系统光标。
+                        cursor={editor.tool === 'eyedropper' ? pipette() : editor.tool === 'brush' || editor.tool === 'eraser'
                                 ? 'none' : editor.tool === 'pen' ? editor.penCursor ?? penCursor('none') : editor.handleCursor ?? (
                                 editor.tool === 'select' ? 'default'
                                     : editor.tool === 'text' ? 'text' : 'crosshair')}
@@ -3187,8 +3072,8 @@ const CostumeEditor: React.FC<{
                     {/*
                       * 标尺。
                       *
-                      * 放在 Canvas 之后、浮动工具栏之前：它要压在画布上（画布是块
-                      * 满铺的底），但不能压住工具栏和图层卡片那些要点的东西。选中
+                      * 放在 Canvas 之后、工具条之前：它要压在画布上（画布是块
+                      * 满铺的底），但不能压住工具条。选中
                       * 范围在标尺上标出来，所以要把选中的包围盒递给它。
                       */}
                     <Rulers
@@ -3204,132 +3089,22 @@ const CostumeEditor: React.FC<{
                     <Hold when={editor.dragging}>
                         <Scrollbars doc={editor.doc} view={editor.view} onView={onView} on={posed} />
                     </Hold>
-                    {/*
-                      * Figma 式:工具栏悬浮在画布顶部,缩放/撤销贴右上角。
-                      *
-                      * 两张卡片放在同一条 flex 轨道里,而不是各自 absolute —— 面板
-                      * 一窄,原来那个「居中再左移 96px」的工具栏就会钻到缩放组底下,
-                      * 工具图标整排点不到。交给 flex 之后挤不下也只是换行。
-                      */}
-                    <div ref={lane} className={`p2-lane${laneTight ? ' is-tight' : ''}`}>
-                        {painting ? null : (
-                            <div className="p2-toolbar">
-                                <Hold when={editor.dragging}>
-                                    <Tools
-                                        studio={!!studio || !!editor.doc.costumeUI}
-                                        value={editor.tool}
-                                        compact={compactTools}
-                                        onChange={tool => {
-                                            if (tool === 'image') {
-                                                imageInput.current?.click();
-                                            } else if (tool === 'video') {
-                                                videoInput.current?.click();
-                                            } else {
-                                                editor.setTool(tool);
-                                            }
-                                        }}
-                                        colour={
-                                            <CurrentColour
-                                                value={editor.style.fills[0]?.kind === 'solid'
-                                                    ? editor.style.fills[0].colour : 'transparent'}
-                                                onChange={editor.setCurrentColour}
-                                            />
-                                        }
-                                    />
-                                    <input
-                                        ref={imageInput}
-                                        type="file"
-                                        accept="image/*"
-                                        hidden
-                                        onChange={e => {
-                                            const file = e.target.files?.[0];
-                                            e.target.value = '';
-                                            if (file) {
-                                                importImageFile(file);
-                                            }
-                                        }}
-                                    />
-                                    <input
-                                        ref={videoInput}
-                                        type="file"
-                                        accept="video/mp4,video/webm,.mp4,.webm"
-                                        hidden
-                                        onChange={e => {
-                                            const file = e.target.files?.[0];
-                                            e.target.value = '';
-                                            if (file) {
-                                                importImageFile(file);
-                                            }
-                                        }}
-                                    />
-                                    {/* 节点 / 对称 / 变换 / 形状生成器 / 测量，都收在这一张条里。 */}
-                                    <ContextBar editor={editor} />
-                                    {editor.tool === 'brush' || editor.tool === 'eraser' ? (
-                                        <PaintBar editor={editor} />
-                                    ) : null}
-                                    {SHAPE_TOOLS.includes(editor.tool) ? <ShapeBar editor={editor} /> : null}
-                                    {editor.tool === 'pen' ? <PenBar editor={editor} /> : null}
-                                    {editor.tool === 'fill' ? <BucketBar editor={editor} /> : null}
-                                </Hold>
-                            </div>
-                        )}
-                        {/*
-                          * 撤销/重做/缩放两个模式都挂在右上角。
-                          *
-                          * 像素模式原来把这一组接在顶部横条末尾,那条本来就装不下,
-                          * 结果最先被挤出去的就是它和「完成」。挪到这里既腾出了
-                          * 二百多像素,两个模式的位置也终于一致了。
-                          */}
-                        <div className="p2-hud">{zoomBar}</div>
-                    </div>
-                    {/*
-                      * 图层卡片，浮在画布左侧。
-                      *
-                      * 以前在右栏属性下面，两者抢同一列高度，改一个图层要先把属性
-                      * 栏滑到底。左边自从造型列表搬走就空下来了，图层放这儿正好：跟
-                      * 右边属性栏各占一侧，互不干涉。
-                      */}
-                    {/* 收起、碰边展开、把手钉住 —— 都在 Drawer 里，跟右边属性栏同一套。 */}
-                    {!studio && <Drawer
-                        side="left"
-                        open={!layersOff}
-                        onToggle={narrowLayers ? narrowLayers.onToggle : () => setSidePanel('layers', layersOff)}
-                        className="p2-layers-card"
-                        /* 关了「靠近自动展开」就别再许诺碰一下左边会展开；见 ui/uiFlags.ts。
-                           窄档里碰边不展开（见 paint.css），只有点把手。 */
-                        titles={narrowLayers ? {open: i18nT('收起图层'), closed: i18nT('展开图层')} : {
-                            open: hoverExpand ? i18nT('收起图层（鼠标移至左侧边缘时展开）') : i18nT('收起图层'),
-                            closed: i18nT('保持展开图层')
+                    {painting ? null : <Hold when={editor.dragging}>
+                        <Lane shell={shell} editor={editor} view={view} pick={pickTool} bare={Boolean(studio)} />
+                    </Hold>}
+                    <input
+                        ref={imageInput}
+                        type="file"
+                        accept="image/*,video/mp4,video/webm,.mp4,.webm"
+                        hidden
+                        onChange={e => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (file) {
+                                importImageFile(file);
+                            }
                         }}
-                    >
-                        {/* 组件在上、图层在下：一个是“能往里放什么”，一个是“里面现在有什么”。 */}
-                        <Hold when={editor.dragging}>
-                            <ComponentsPanel
-                                editor={editor}
-                                onStamp={item => stampAt(item, centre())}
-                            />
-                            <Layers editor={editor} />
-                        </Hold>
-                    </Drawer>}
-                    {zoomMenu ? (
-                        <SharedMenu
-                            menu={{
-                                x: zoomMenu.x,
-                                y: zoomMenu.y,
-                                items: [
-                                    {label: i18nT('适应内容'), onClick: () => fitTo(docBounds(editor.doc))},
-                                    {
-                                        label: i18nT('适应舞台'),
-                                        onClick: () => fitTo(stageRect(editor.doc))
-                                    },
-                                    ...[25, 50, 75, 100, 200, 400].map((pct, i) => ({
-                                        label: `${pct}%`, border: i === 0, onClick: () => zoomTo(pct / 100)
-                                    }))
-                                ]
-                            }}
-                            onClose={() => setZoomMenu(null)}
-                        />
-                    ) : null}
+                    />
                     <ContextMenu
                         editor={editor}
                         at={menuAt}
@@ -3407,51 +3182,15 @@ const CostumeEditor: React.FC<{
                         />
                     ) : null}
                 </div>
-                {/*
-                  * 属性栏。
-                  *
-                  * 它的把手和碰撞区在外面一层（PaintPanel 的 .paint-dock-handle）——
-                  * 收起属性栏要连带把序列帧那条也往右铺开，而序列帧是那一层的东西。
-                  * 这里只放面板本身，别再套一层 Drawer：套了就有两个把手控同一个开关，
-                  * 右边会并排冒出两个箭头。
-                  */}
-                {studio ? studio.render(editor, <Layers editor={editor} />, <Design editor={editor} />) :
-                <div className="p2-dock p2-costume-dock">
-                    <div className="p2-inspector-heading">
-                        {isUI ? <>
-                            <div className="p2-mode-tabs">
-                                <button aria-pressed={drawMode} onClick={() => setDrawMode(true)}>{i18nT('绘制')}</button>
-                                <button aria-pressed={!drawMode} onClick={() => setDrawMode(false)}>{i18nT('界面')}</button>
-                            </div>
-                            <button className="p2-icon-button p2-preview-toggle" title={i18nT('预览数据')}
-                                aria-pressed={!drawMode && previewData} onClick={() => {
-                                    setPreviewData(drawMode || !previewData);
-                                    setDrawMode(false);
-                                }}>
-                                {!drawMode && previewData ? <LuEye size={15}/> : <LuEyeOff size={15}/>}
-                            </button>
-                        </> : <span>{i18nT('属性栏')}</span>}
-                        {inspectorPin}
-                    </div>
-                    <div className="p2-dock-props" ref={inspectorScroll}>
-                        {!loading && !fileSource && loaded.current && !plainMedia(editor.doc) && (!isUI || !drawMode) &&
-                            <CostumeControls key={loaded.current.costumeId} editor={editor}
-                                hints={dataFrame?.hints} page={uiPage} onPage={setUIPage}
-                                error={dataFrame?.error} onAdded={doc => {
-                                    setPreviewData(true);
-                                    const box = host.current?.getBoundingClientRect();
-                                    if (box) editor.setView(fitInterface(box.width, box.height, doc, zoomOf(editor.view)));
-                                }}
-                                targetId={loaded.current.targetId} costumeId={loaded.current.costumeId}
-                                scene={onEditSceneUI} saveGroup={onSaveUIGroup} />}
-                        {(!isUI || drawMode) && <Hold when={editor.dragging}>
-                            <Design editor={editor} onBitmap={onBitmap} />
-                        </Hold>}
-                    </div>
-                </div>}
+                {studio ? studio.render(editor, <div className="p2 ve is-embed"><Layers editor={editor} /></div>,
+                    <div className="p2 ve is-embed">{inspector}</div>)
+                    : shell.right ? <Column side="right" shell={shell}>
+                        <TopBar shell={shell} view={view} />
+                        {inspector}
+                    </Column> : null}
             </div>
         </div>
-        </ContextSlots>
+        </Modes>
     );
 };
 

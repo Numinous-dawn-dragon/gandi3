@@ -19,9 +19,12 @@ export interface SidePanels {
     propsPinned: boolean;
     /** 底下的序列帧。 */
     frames: boolean;
+    /** 矢量编辑器的左栏（图层）和右栏（属性），默认开着。 */
+    left: boolean;
+    right: boolean;
 }
 
-const DEFAULTS: SidePanels = {layers: false, propsPinned: false, frames: false};
+const DEFAULTS: SidePanels = {layers: false, propsPinned: false, frames: false, left: true, right: true};
 
 const read = (): SidePanels => {
     try {
@@ -34,7 +37,9 @@ const read = (): SidePanels => {
         return {
             layers: got?.layers === true,
             propsPinned: got?.propsPinned === true,
-            frames: got?.frames === true
+            frames: got?.frames === true,
+            left: got?.left !== false,
+            right: got?.right !== false
         };
     } catch {
         // 隐私模式 / 存储被禁 / 坏 JSON：记不住而已，不该把画板炸掉。

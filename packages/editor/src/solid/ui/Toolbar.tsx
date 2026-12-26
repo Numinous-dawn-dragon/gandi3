@@ -57,14 +57,14 @@ const CubeBar: React.FC<{session: SolidSession}> = ({session}) => {
                 {value: 'dot', label: t('画笔', {_: '方块'}), title: t('一格一格画')}, {value: 'line', label: t('直线'), title: t('拖出一条直线')}, {value: 'rect', label: t('矩形'), title: t('拖出一个矩形')},
                 {value: 'disc', label: t('圆形'), title: t('从中心拖出一个圆')}, {value: 'box', label: t('方体'), title: t('拖出底面，松手后上下移动定高度')}
             ] as Array<{value: CubeKit['form']; label: string; title: string}>).filter(({value}) => value !== 'box' || kit.tool !== 'paint')} /> : null}
-            {draws && (kit.form === 'dot' || kit.form === 'line') ? <Scrub label={t('粗细')} value={kit.width} min={1} max={16} scale={0.1} onChange={n => set({width: Math.round(n)})} /> : null}
+            {draws && (kit.form === 'dot' || kit.form === 'line') ? <Scrub label={t('粗细')} value={kit.width} min={1} max={16} onChange={n => set({width: Math.round(n)})} /> : null}
             {kit.tool === 'pull' ? <Segmented value={kit.whole ? 'whole' : 'colour'} onChange={v => set({whole: v === 'whole'})} options={[
                 {value: 'colour', label: t('同色'), title: t('只推拉颜色相同的部分')}, {value: 'whole', label: t('整面'), title: t('推拉整个面，不分颜色')}
             ]} /> : null}
             {kit.tool === 'fill' ? <Segmented value={kit.everywhere ? 'all' : 'near'} onChange={v => set({everywhere: v === 'all'})} options={[
                 {value: 'near', label: t('相连'), title: t('只填连在一起的')}, {value: 'all', label: t('全部'), title: t('填模型里所有同色的方块')}
             ]} /> : null}
-            {session.part?.kind === 'voxel' ? null : <Scrub label={t('一格')} value={kit.cell} min={1} max={32} scale={0.1} title={t('新搭的模型一格多大')} onChange={n => set({cell: Math.round(n)})} />}
+            {session.part?.kind === 'voxel' ? null : <Scrub label={t('一格')} value={kit.cell} min={1} max={32} title={t('新搭的模型一格多大')} onChange={n => set({cell: Math.round(n)})} />}
         </div>
     );
 };

@@ -1,4 +1,5 @@
 import React, {useRef, useState} from 'react';
+import {LuSquareSplitHorizontal} from 'react-icons/lu';
 import {Adjust, Curve, STRAIGHT, curveAt} from '../model/adjust';
 import {RGB, parseHex, toHex} from '../model/colour';
 import {Filter} from '../model/filter';
@@ -208,7 +209,7 @@ const FilterPanel: React.FC<{session: BitmapSession}> = ({session}) => {
     const live = modal instanceof FilterModal ? modal : null;
     const list = (items: {type: Filter['type'] | Adjust['type']; name: string}[]): React.ReactNode => items.map(item =>
         <button key={item.type} type="button" className={live?.work.type === item.type ? 'is-on' : ''}
-            onClick={() => session.beginFilter(defaultWork(item.type, colour, back))}>{item.name}</button>);
+            onClick={() => session.beginFilter(defaultWork(item.type, colour, back, Math.max(doc.width, doc.height), doc.pixel))}>{item.name}</button>);
     const change = (work: Filter | Adjust): void => void live?.update(work);
     return (
         <div className="be-col be-filters">
@@ -218,10 +219,14 @@ const FilterPanel: React.FC<{session: BitmapSession}> = ({session}) => {
                     {isAdjust(live.work) ? <AdjustEditor session={session} adjust={live.work} onChange={change} /> :
                         <FilterEditor filter={live.work} pixel={doc.pixel} onChange={change} />}
                     <div className="be-row">
-                        <button type="button" onPointerDown={() => live.peek(true)} onPointerUp={() => live.peek(false)}
-                            onPointerLeave={() => live.compare && live.peek(false)}>{t('按住看原图')}</button>
+                        <button type="button" className={`p2-tool${live.compare ? ' is-on' : ''}`} title={t('按住看原图')} aria-label={t('按住看原图')}
+                            onPointerDown={e => {
+                                e.currentTarget.setPointerCapture(e.pointerId);
+                                live.peek(true);
+                            }} onPointerUp={() => live.peek(false)} onPointerCancel={() => live.peek(false)}><LuSquareSplitHorizontal /></button>
+                        <span className="be-hint be-gap" role="status">{live.busy ? t('处理中…') : ''}</span>
                         <button type="button" onClick={() => live.cancel()}>{t('取消')}</button>
-                        <button type="button" className="be-primary" onClick={() => live.apply()}>{t('应用', {_: '变换'})}</button>
+                        <button type="button" className="be-primary" onClick={() => void live.land()}>{t('应用', {_: '变换'})}</button>
                     </div>
                 </> : null}
                 <div className="be-choices"><b>{t('调色')}</b>{list(ADJUST_NAMES())}</div>

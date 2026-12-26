@@ -1,11 +1,10 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {
-    LuBlend, LuBrush, LuCrosshair, LuDroplets, LuEllipsis, LuEraser, LuFlipHorizontal2, LuGrid2X2, LuHistory, LuImage, LuLasso, LuMove, LuPaintBucket, LuPin,
-    LuPinOff, LuPipette, LuPointer, LuScissors, LuGrid3X3, LuBandage, LuSquare, LuSquareDashed, LuStamp, LuType, LuWaves, LuX, LuSettings2, LuSunMoon, LuBoxes
+    LuBlend, LuBrush, LuCrosshair, LuDroplets, LuEllipsis, LuEraser, LuFlipHorizontal2, LuGrid2X2, LuHand, LuImage, LuLasso, LuMove, LuPaintBucket, LuPin,
+    LuPinOff, LuPipette, LuPointer, LuScissors, LuGrid3X3, LuBandage, LuSquare, LuSquareDashed, LuStamp, LuType, LuWaves, LuX, LuSettings2, LuSunMoon, LuBoxes, LuZoomIn
 } from 'react-icons/lu';
 import {STRAIGHT} from '../model/adjust';
 import {withKind} from '../model/guides';
-import {Piece} from '../model/transform';
 import {Keeper} from '../io/keeper';
 import {Costume, openCostume} from '../io/costume';
 import {tellLost} from '../io/drawing';
@@ -13,11 +12,10 @@ import {isDrawingFile, readDrawing} from '../io/formats';
 import {setPrefs} from '../io/prefs';
 import {BitmapSession, CutModal, TextModal, TransformModal, Tool, inkToolOf, viewMatrix} from './session';
 import {BrushLibrary, BrushStudio} from './BrushPanels';
-import ColourPanel from './ColourPanel';
 import FilterPanel, {CurveBox} from './FilterPanel';
-import HistoryPanel from './HistoryPanel';
-import LayerPanel from './LayerPanel';
+import Side, {SideStrip} from './Side';
 import TopBar from './TopBar';
+import {canPaste, copyFrom, pasteInto} from './clipboard';
 import View, {stepZoom} from './View';
 import {Btn, imagePiece, pickFile, usePrefs, useSession} from './use';
 import './editor.css';
@@ -39,7 +37,7 @@ import {useStageSize} from '@/vm/engine';
 
 /** 位图造型的编辑器。打开、存盘在 io/，工具手势在 gestures.ts，这里只管摆界面和分键盘。 */
 
-type Panel = 'history' | 'more' | 'library' | 'studio' | 'filter' | 'symmetry' | 'guide' | 'settings' | null;
+type Panel = 'more' | 'library' | 'studio' | 'filter' | 'symmetry' | 'guide' | 'settings' | null;
 
 const TOOLS: Record<Tool, {name: string; icon: React.ReactNode}> = {
     brush: {name: tm('画笔', '工具'), icon: <LuBrush />},
@@ -59,10 +57,12 @@ const TOOLS: Record<Tool, {name: string; icon: React.ReactNode}> = {
     tone: {name: tm('局部处理'), icon: <LuSunMoon />},
     centre: {name: tm('旋转中心'), icon: <LuCrosshair />},
     remove: {name: tm('移除'), icon: <LuBandage />},
-    plane: {name: tm('透视平面'), icon: <LuGrid3X3 />}
+    plane: {name: tm('透视平面'), icon: <LuGrid3X3 />},
+    hand: {name: tm('抓手'), icon: <LuHand />},
+    zoom: {name: tm('缩放'), icon: <LuZoomIn />}
 };
-const RAIL: Tool[][] = [['brush', 'smudge', 'eraser', 'fill'], ['select', 'cutout', 'move', 'shape']];
-const EXTRA: Tool[] = ['lassoFill', 'gradient', 'clone', 'remove', 'plane', 'tone', 'text', 'pick', 'liquify', 'centre'];
+const RAIL: Tool[][] = [['brush', 'smudge', 'eraser', 'fill'], ['select', 'cutout', 'move', 'shape', 'text'], ['pick', 'hand', 'zoom']];
+const EXTRA: Tool[] = ['lassoFill', 'gradient', 'clone', 'remove', 'plane', 'tone', 'liquify', 'centre'];
 
 const keyOf = (id: string): string => comboFor(`paint.be.${id}`);
 const tipOf = (tool: Tool): string => {
@@ -187,8 +187,6 @@ const Reference: React.FC<{url: string; onClose: () => void; onPick: (colour: st
     );
 };
 
-let clipboard: Piece | null = null;
-
 /** 画面存到哪去。位图造型是 Keeper；矢量造型里的图片由 ImageEditor 自己存。 */
 interface Home {
     where: {targetId: string | null; costumeId: string};
@@ -207,8 +205,8 @@ export const Workspace: React.FC<{
     name?: string;
 }> = ({session, keeper, ghosts, frame, stage, onVector, onBack, sharpens, name}) => {
     const state = useSession(session);
-    const {pinned} = usePrefs();
-    const {tool, hands, colour, doc, modal, blocked, view} = state;
+    const {pinned, backdrop} = usePrefs();
+    const {tool, hands, doc, modal, blocked, view} = state;
     const root = useRef<HTMLDivElement>(null);
     const size = useRef({width: 0, height: 0});
     const [panel, setPanel] = useState<Panel>(null);
@@ -274,6 +272,20 @@ export const Workspace: React.FC<{
         setPanel(was => (was === 'library' || was === 'studio' ? was : null));
     }, [session]);
 
+    // 舞台小窗要让开右栏。它盯的是造型窗口自己的行内样式，所以写在那上面，右栏一开一合它才知道要挪。
+    useLayoutEffect(() => {
+        const panel = root.current?.closest<HTMLElement>('.paint-panel');
+        const bar = root.current?.querySelector<HTMLElement>('.be-side, .be-strip');
+        const tell = (): void => panel?.style.setProperty('--be-side-w', `${bar?.offsetWidth ?? 0}px`);
+        tell();
+        const ro = new ResizeObserver(tell);
+        if (bar) ro.observe(bar);
+        return () => {
+            ro.disconnect();
+            panel?.style.removeProperty('--be-side-w');
+        };
+    }, [side]);
+
     const latest = useRef({undo, redo, choose, side, onBack});
     latest.current = {undo, redo, choose, side, onBack};
     useEffect(() => {
@@ -317,18 +329,18 @@ export const Workspace: React.FC<{
                 const by = hand.brush.pixel || hand.size < 10 ? 1 : Math.max(1, Math.round(hand.size * 0.1));
                 session.setHand({size: Math.min(500, Math.max(1, Math.round(hand.size) + (up ? by : -by)))});
             };
-            const remove = (): void => (now.tool === 'plane' && !now.modal ? session.removePlane() : session.clear());
+            const remove = (): void => (now.tool === 'plane' && !now.modal ? session.removePlane() :
+                now.modal?.kind === 'curve' || now.modal?.kind === 'pin' ? now.modal.cancel() : session.erase());
             const fixed: Record<string, () => void> = {
                 'ctrl+z': latest.current.undo, 'ctrl+shift+z': latest.current.redo, 'ctrl+y': latest.current.redo,
                 'enter': () => (now.modal instanceof CutModal && now.modal.busy ? undefined : now.modal?.apply()), 'escape': () => (now.modal ? now.modal.cancel() : now.doc.selection ? session.select(null) : latest.current.onBack?.()),
                 'ctrl+a': () => session.selectAll(), 'delete': () => remove(), 'backspace': () => remove(),
                 'alt+backspace': () => session.fillSelection(), 'alt+delete': () => session.fillSelection(),
-                'ctrl+c': () => {
-                    clipboard = session.copy();
-                }, 'ctrl+x': () => {
-                    clipboard = session.copy();
-                    session.clear();
+                'ctrl+c': () => void copyFrom(session), 'ctrl+x': () => {
+                    if (copyFrom(session)) session.clear();
                 },
+                // 普通的浏览器标签页会先把 Ctrl + T 拿去开新标签，到不了这里；桌面版和装成应用的窗口里能用。
+                'ctrl+t': () => latest.current.choose('move'),
                 'ctrl+=': () => stepZoom(session, middle, 1), 'ctrl+-': () => stepZoom(session, middle, -1),
                 'ctrl+0': () => session.fitView(size.current.width, size.current.height), 'tab': () => setSide(!latest.current.side)
             };
@@ -365,13 +377,9 @@ export const Workspace: React.FC<{
             if (!el || isPaintTextInput(e.target) || !(el.contains(document.activeElement) || el.matches(':hover'))) {
                 return;
             }
-            const file = [...e.clipboardData?.files ?? []].find(f => f.type.startsWith('image/'));
-            if (file) {
+            if (canPaste() || [...e.clipboardData?.files ?? []].some(f => f.type.startsWith('image/'))) {
                 e.preventDefault();
-                void imagePiece(file).then(piece => session.paste(piece)).catch((error: Error) => toast.error(error.message));
-            } else if (clipboard) {
-                e.preventDefault();
-                session.paste(clipboard);
+                void pasteInto(session, e.clipboardData).catch((error: Error) => toast.error(error.message));
             }
         };
         window.addEventListener('keydown', onKey, true);
@@ -403,7 +411,6 @@ export const Workspace: React.FC<{
             }
             void pickFile('image/*').then(file => file && setReference(URL.createObjectURL(file)));
         }},
-        {id: 'history', name: t('历史记录'), icon: <LuHistory />, on: panel === 'history', run: () => open('history')},
         {id: 'settings', name: t('手感'), icon: <LuSettings2 />, on: panel === 'settings', run: () => open('settings')}
     ];
     // 没固定的工具拿在手上时，临时出现在工具栏里。
@@ -415,8 +422,9 @@ export const Workspace: React.FC<{
     const text = modal instanceof TextModal ? modal : null;
     const textAt = text ? viewMatrix(view).transformPoint({x: text.spec.x, y: text.spec.y}) : null;
     return (
-        <div ref={root} className="p2 be" data-instant-tips="" data-pixel={doc.pixel || undefined} tabIndex={-1}
+        <div ref={root} className="p2 be" data-instant-tips="" data-pixel={doc.pixel || undefined} data-backdrop={backdrop} tabIndex={-1}
             onPointerDownCapture={e => focusPaintSurface(e.currentTarget, e.target)}
+            onContextMenu={e => !isPaintTextInput(e.target) && e.preventDefault()}
             onDragOver={e => e.dataTransfer.types.includes('Files') && e.preventDefault()}
             onDrop={e => {
                 const file = [...e.dataTransfer.files].find(f => f.type.startsWith('image/') || isDrawingFile(f));
@@ -442,13 +450,11 @@ export const Workspace: React.FC<{
                     {onRail.length ? <i /> : null}
                     {onRail.map(x => <Btn key={x.id} title={x.name} on={x.on} onClick={x.run}>{x.icon}</Btn>)}
                     <Btn title={t('更多工具')} on={panel === 'more'} onClick={() => open('more')}><LuEllipsis /></Btn>
-                    <button type="button" className="be-dot" style={{background: colour}} title={t('当前颜色，拖到画布上填充')} draggable
-                        onClick={() => setSide(true)} onDragStart={e => e.dataTransfer.setData('application/x-gandi-colour', colour)} />
                     <span className="be-gap" />
                     {slot && !modal ? <>
                         <VSlider label={t('大小')} title={`${t('笔刷大小')}  [`} value={Math.log(Math.max(1, hand.size)) / Math.log(maxSize)}
                             text={String(Math.round(hand.size))} onChange={n => session.setHand({size: Math.max(1, Math.round(maxSize ** n))})} />
-                        {tool === 'remove' ? null : <VSlider label={tool === 'smudge' ? t('强度') : t('不透明')} title={tool === 'smudge' ? t('涂抹强度') : t('不透明度')}
+                        {tool === 'remove' ? null : <VSlider label={tool === 'smudge' ? t('强度') : t('不透明度')} title={tool === 'smudge' ? t('涂抹强度') : t('不透明度')}
                             value={hand.opacity} text={String(Math.round(hand.opacity * 100))} onChange={n => session.setHand({opacity: n})} />}
                     </> : null}
                 </div>
@@ -467,16 +473,7 @@ export const Workspace: React.FC<{
                 {panel === 'symmetry' ? <Symmetry session={session} /> : null}
                 {panel === 'guide' ? <Guides session={session} /> : null}
                 {panel === 'settings' ? <PenSettings /> : null}
-                {panel === 'history' ? <HistoryPanel session={session} undo={undo} redo={redo} /> : null}
-                <div className={`be-stage${readOnly ? ' is-readonly' : ''}`} onDragOver={e => {
-                    if (e.dataTransfer.types.includes('application/x-gandi-colour')) e.preventDefault();
-                }} onDrop={e => {
-                    if (e.dataTransfer.getData('application/x-gandi-colour')) {
-                        const box = e.currentTarget.getBoundingClientRect();
-                        const p = viewMatrix(session.state.view).inverse().transformPoint({x: e.clientX - box.left, y: e.clientY - box.top});
-                        void session.fillAt({x: p.x, y: p.y});
-                    }
-                }}>
+                <div className={`be-stage${readOnly ? ' is-readonly' : ''}`}>
                     <View session={session} ghosts={ghosts} frame={frame} stage={stage} size={size} where={targetId ? costumeId : undefined}
                         onSettled={() => keeper.dirty && keeper.preview()} />
                     {screen && blocked ? <div className="be-block" role="status" style={{left: screen.x + 14, top: screen.y + 14}}>
@@ -493,7 +490,7 @@ export const Workspace: React.FC<{
                         }} /> : null}
                     {reference ? <Reference url={reference} onClose={() => setReference(null)} onPick={c => session.set({colour: c})} /> : null}
                 </div>
-                {side ? <div className="be-side"><ColourPanel session={session} /><LayerPanel session={session} /></div> : null}
+                {side ? <Side session={session} undo={undo} redo={redo} /> : <SideStrip session={session} onOpen={() => setSide(true)} />}
             </div>
         </div>
     );

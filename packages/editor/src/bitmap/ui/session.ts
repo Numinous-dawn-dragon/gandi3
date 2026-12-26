@@ -13,7 +13,7 @@ import {GradientKind} from '../model/gradient';
 import {Guide, guideFor} from '../model/guides';
 import {Liquify, LiquifyTool} from '../model/liquify';
 import {merge, snapshot} from '../model/merge';
-import {Dither, swapExact, toPalette} from '../model/palette';
+import {Dither, PALETTES, swapExact, toPalette} from '../model/palette';
 import {enlarged} from '../model/pattern';
 import {Pin, Plane, arranged, levelsOf, pinCorners, renderPin, straighten} from '../model/plane';
 import type {Gesture} from './gestures';
@@ -24,11 +24,12 @@ import {
     Mesh, Piece, Quad, Sampling, boxQuad, drop, isConvex, lift, mapQuad, meshOf, meshPoint, resized, warp, warpMesh
 } from '../model/transform';
 import {PileCache, reachOfAll, spansOf} from '../model/blend';
-import {heavy} from '../io/heavy';
+import {heavy, work as compute} from '../io/heavy';
 import {DOWNLOAD, downloadSmart, smartBox, smartObject, smartState, smartSubject} from '../io/smart';
 import {brushById, noteBrush, prefs} from '../io/prefs';
 import {renderText} from '../io/text';
 import {t, tm} from '@/i18n/core';
+import {endAsk} from '@/ui/pickSource';
 
 /**
  * 一张位图造型的编辑会话：文档、撤销、手上的工具和参数、画面缓存。
@@ -38,7 +39,7 @@ import {t, tm} from '@/i18n/core';
  */
 
 export type Tool = 'brush' | 'smudge' | 'eraser' | 'fill' | 'lassoFill' | 'gradient' | 'clone' |
-    'select' | 'cutout' | 'move' | 'shape' | 'text' | 'pick' | 'liquify' | 'tone' | 'centre' | 'plane' | 'remove';
+    'select' | 'cutout' | 'move' | 'shape' | 'text' | 'pick' | 'liquify' | 'tone' | 'centre' | 'plane' | 'remove' | 'hand' | 'zoom';
 
 /** 画笔、涂抹、橡皮各记各的笔刷和大小；仿制图章用画笔那份。 */
 export type InkTool = 'brush' | 'smudge' | 'eraser' | 'tone';
@@ -141,9 +142,11 @@ export const viewMatrix = ({x, y, scale, angle, flip}: View): DOMMatrix => {
 
 /** 先预览、最后才落下的操作。撤销和换工具都要先了结它。 */
 export interface Modal {
-    kind: 'transform' | 'liquify' | 'filter' | 'text' | 'cut' | 'pin';
+    kind: 'transform' | 'liquify' | 'filter' | 'text' | 'cut' | 'pin' | 'curve';
     apply (): void;
     cancel (): void;
+    /** 攒着没画的画出来，到 until 这个时刻为止；没画完返回 true。叠画面之前会来叫。 */
+    catchUp? (until: number): boolean;
     /** 里面自己有能撤的一步就撤掉，返回 true；没有就整个取消。 */
     step? (back: boolean): boolean;
 }
@@ -158,9 +161,12 @@ type Listener = () => void;
 const ZERO: Point = {x: 0, y: 0};
 
 let held = false;
+/** 按下过几次：同一次按住里的改动算一步。 */
+let presses = 0;
 if (typeof window !== 'undefined') {
     window.addEventListener('pointerdown', () => {
         held = true;
+        presses++;
     }, true);
     ['pointerup', 'pointercancel'].forEach(type => window.addEventListener(type, () => {
         held = false;
@@ -172,7 +178,7 @@ const pointerHeld = (): boolean => held;
 const TOOL_STEPS: Record<Tool, string> = {
     brush: tm('画笔', '工具'), smudge: tm('涂抹'), eraser: tm('橡皮'), fill: tm('填充'), select: tm('选区'), move: tm('变换'), shape: tm('形状'),
     lassoFill: tm('圈填'), gradient: tm('渐变'), clone: tm('仿制图章'), text: tm('文字'), pick: tm('取色'), liquify: tm('液化'), cutout: tm('抠图'),
-    tone: tm('局部处理'), centre: tm('旋转中心'), plane: tm('透视平面'), remove: tm('移除')
+    tone: tm('局部处理'), centre: tm('旋转中心'), plane: tm('透视平面'), remove: tm('移除'), hand: tm('抓手'), zoom: tm('缩放')
 };
 const nameOf = (before: BitmapDoc, after: BitmapDoc, painted: boolean, tool: Tool): string => {
     if (painted) {
@@ -241,7 +247,11 @@ export class BitmapSession {
     /** canvas 是按哪个原点画的。 */
     private canvasAt: Point = ZERO;
     private sliding: BitmapDoc | null = null;
-    private filled: {step: unknown; x: number; y: number} | null = null;
+    /** 正拖着改调色板上的一个颜色，见 recolour。 */
+    private tint: {doc: BitmapDoc; at: number; edits: SurfaceEdit[]} | null = null;
+    /** 别处的颜色框要从画布上取一个颜色：取到就叫它，取一次就算完。 */
+    asking: ((colour: string) => void) | null = null;
+    private filled: {step: unknown; x: number; y: number; colour?: string} | null = null;
     /** 舞台框在画布上占多大，没有就是在改单张图片。View 给。 */
     stage: {width: number; height: number} | null = null;
     private naming: string | null = null;
@@ -272,7 +282,7 @@ export class BitmapSession {
             gradient: {kind: 'linear', to: 'back', repeat: 'none', dither: doc.pixel ? 4 : 0},
             pickAll: true, plane: 0, clonePlane: true, mendAll: false,
             symmetry: {mode: 'none', count: 6, x: doc.width / 2, y: doc.height / 2},
-            tiled: false, guide: guideFor(doc.width, doc.height), guiding: false, grid: true, cells: 0, onMask: false, picked: [], pulling: null, stuck: null,
+            tiled: false, guide: guideFor(doc.width, doc.height), guiding: false, grid: doc.pixel, cells: 0, onMask: false, picked: [], pulling: null, stuck: null,
             view: {x: 0, y: 0, scale: 1, angle: 0, flip: false},
             modal: null, tick: 0, blocked: null, busy: false
         };
@@ -456,6 +466,7 @@ export class BitmapSession {
     settle (budget = Infinity): boolean {
         const ctx = this.canvas.getContext('2d');
         const from = performance.now();
+        const later = this.state.modal?.catchUp?.(from + (budget / 2)) ?? false;
         const {doc} = this.state;
         const {pile} = this;
         const cache = pile?.layers === doc.layers && findLayer([doc.layers[pile.at]], doc.active) ? pile.cache : null;
@@ -472,7 +483,7 @@ export class BitmapSession {
                 return true;
             }
         }
-        return false;
+        return later;
     }
 
     /** 接下来一阵只有这一层在变，别的层叠好了存着；null 是不存了。 */
@@ -624,8 +635,18 @@ export class BitmapSession {
     }
 
     private step (back: boolean): void {
-        if (this.state.modal) {
-            if (!this.state.modal.step?.(back)) this.state.modal.cancel();
+        const {modal} = this.state;
+        if (modal) {
+            const idle = modal instanceof TransformModal && modal.spent(back);
+            if (!idle && modal.step?.(back)) {
+                return;
+            }
+            modal.cancel();
+            if (idle) {
+                // 框没动过，或者已经撤回原样：接着撤的是变换之前的那一步，撤完框还在手上。
+                this.step(back);
+                if (this.state.tool === 'move') this.beginTransform();
+            }
             return;
         }
         this.shrink();
@@ -725,7 +746,7 @@ export class BitmapSession {
         const area = box && clipBox(box, doc.width, doc.height);
         if (area && doc.indexed && !target.mask) {
             const pixels = edit.surface.read(area);
-            toPalette(pixels, area.width, doc.palette, 'none');
+            toPalette(pixels, area.width, doc.palette, 'none', undefined, doc.pixel);
             edit.write(area, pixels);
             this.refresh(area);
         }
@@ -751,6 +772,10 @@ export class BitmapSession {
         }
         this.finish();
         const before = this.state.tool;
+        if (this.asking) {
+            this.asking = null;
+            endAsk();
+        }
         this.set({tool, blocked: null});
         if (tool === 'move') {
             this.beginTransform();
@@ -865,7 +890,7 @@ export class BitmapSession {
         return mask;
     }
 
-    async fillAt (at: Point, erase = false): Promise<void> {
+    async fillAt (at: Point, erase = false, colour?: string): Promise<void> {
         at = this.settled(at);
         const target = this.target(at);
         if (!target || this.state.busy) {
@@ -875,8 +900,8 @@ export class BitmapSession {
         const mask = await this.pickArea(at, fill, fill.look);
         // 等的工夫里换过文档就不填了，免得填到别的图层上。
         if (mask && this.state.doc === doc) {
-            this.fillMask(mask, target, erase);
-            this.filled = {step: this.history.last, x: at.x, y: at.y};
+            this.fillMask(mask, target, erase, colour);
+            this.filled = {step: this.history.last, x: at.x, y: at.y, colour};
         }
     }
 
@@ -886,7 +911,7 @@ export class BitmapSession {
         const {filled} = this;
         if (filled && filled.step === this.history.last && !this.state.busy) {
             this.undo();
-            void this.fillAt(filled);
+            void this.fillAt(filled, false, filled.colour);
         }
     }
 
@@ -896,8 +921,8 @@ export class BitmapSession {
         return fabric && !target.mask ? {...enlarged(fabric.piece, fabric.scale), dx: 0, dy: 0, wrap: true} : undefined;
     }
 
-    fillMask (mask: Uint8Array, target: Target, erase = false): void {
-        const {colour, doc} = this.state;
+    fillMask (mask: Uint8Array, target: Target, erase = false, colour = this.state.colour): void {
+        const {doc} = this.state;
         const edit = new SurfaceEdit(target.surface);
         const ink = new Ink(target.surface);
         inkMask(ink, mask);
@@ -951,7 +976,8 @@ export class BitmapSession {
         let scale = Math.min(Math.max(40, width - 56) / frame.width, Math.max(40, height - 56) / frame.height);
         scale = doc.pixel && scale > 1 ? Math.floor(scale) : Math.min(scale, doc.pixel ? 80 : 8);
         if (!fill && !doc.pixel) {
-            scale = Math.min(scale, Math.max(1, 480 / Math.max(frame.width, frame.height)));
+            // 放大只放整数倍，像素大小才一致。
+            scale = Math.min(scale, Math.max(1, Math.floor(480 / Math.max(frame.width, frame.height))));
         }
         this.set({view: {
             scale, angle: 0, flip: view.flip, y: Math.round((height - (frame.height * scale)) / 2) - (frame.y * scale),
@@ -966,6 +992,20 @@ export class BitmapSession {
         const {view} = this.state;
         if (!before.angle && Math.abs(before.scale - view.scale) < 1e-6 && Math.abs(before.x - view.x) < 1 && Math.abs(before.y - view.y) < 1) {
             this.zoomAt({x: width / 2, y: height / 2}, 1);
+        }
+    }
+
+    /** 缩放到这么大，正中不动。 */
+    zoomTo (scale: number): void {
+        if (this.viewport) {
+            this.zoomAt({x: this.viewport.width / 2, y: this.viewport.height / 2}, scale);
+        }
+    }
+
+    /** 转到这个角度，正中不动。 */
+    turnTo (angle: number): void {
+        if (this.viewport) {
+            this.turnView(this.viewport.width, this.viewport.height, angle - this.state.view.angle);
         }
     }
 
@@ -1098,7 +1138,8 @@ export class BitmapSession {
             y.push(box.y, box.y + (box.height / 2), box.y + box.height);
         };
         add(this.frame);
-        if (this.stage) {
+        // 看不见的框不吸，不然会莫名其妙地顿一下。
+        if (this.stage && prefs().stageFrame) {
             const {width, height} = this.stage;
             add({x: doc.centre.x - (width / 2), y: doc.centre.y - (height / 2), width, height});
         }
@@ -1340,6 +1381,22 @@ export class BitmapSession {
         this.fillSelection(true);
     }
 
+    /** Delete：有选区清选中的内容；没有就删掉选中的图层，正在画蒙版时删蒙版。 */
+    erase (): void {
+        const {doc, onMask} = this.state;
+        const {active} = this;
+        if (doc.selection) {
+            this.clear();
+        } else if (active && onMask && active.mask) {
+            this.removeMask(active.id, false);
+        } else if (active && this.chosen.some(layer => layer.locked)) {
+            this.explain({x: doc.width / 2, y: doc.height / 2}, t('「{name}」已锁定', {name: active.name}),
+                {label: t('解锁'), run: () => this.patchAll(active.id, {locked: false})});
+        } else if (active) {
+            this.remove(active.id);
+        }
+    }
+
     setReference (id: LayerId): void {
         const {doc} = this.state;
         const walk = (layers: readonly Layer[]): Layer[] => layers.map(layer => (layer.kind === 'group' ?
@@ -1351,6 +1408,11 @@ export class BitmapSession {
     /* 剪贴板 -------------------------------------------------------------- */
 
     copy (): Piece | null {
+        return this.copied()?.piece ?? null;
+    }
+
+    /** 复制出来的像素，和它原来占的地方。 */
+    copied (): {piece: Piece; box: Box} | null {
         const active = this.active;
         if (!active) {
             return null;
@@ -1360,23 +1422,23 @@ export class BitmapSession {
         const surface = isPaint(active) && chosen.length < 2 ? active.surface : this.flattenTo(chosen, '').surface;
         const spare = new Surface(doc.width, doc.height);
         surface.tiles.forEach((tile, key) => spare.tiles.set(key, tile));
-        return lift(new SurfaceEdit(spare), doc.selection ?? null)?.piece ?? null;
+        return lift(new SurfaceEdit(spare), doc.selection ?? null);
     }
 
     /** 贴成一个新图层，并进入变换，方便马上摆位置。 */
-    paste (piece: Piece): void {
+    paste (piece: Piece, at: Point | null = null): void {
         this.finish();
         if (this.state.tool === 'plane' && this.plane) {
             this.pin(piece);
             return;
         }
-        this.place(piece);
+        this.place(piece, at);
     }
 
-    private place (piece: Piece): void {
+    private place (piece: Piece, at: Point | null = null): void {
         const {width, height} = this.state.doc;
         const box = {
-            x: Math.round((width - piece.width) / 2), y: Math.round((height - piece.height) / 2),
+            x: at?.x ?? Math.round((width - piece.width) / 2), y: at?.y ?? Math.round((height - piece.height) / 2),
             width: piece.width, height: piece.height
         };
         const surface = new Surface(width, height);
@@ -1526,7 +1588,9 @@ export class BitmapSession {
         this.finish();
         const {width, height} = this.state.doc;
         const target = this.target({x: width / 2, y: height / 2});
-        if (target) {
+        if (target && !target.surface.bounds()) {
+            this.explain({x: width / 2, y: height / 2}, t('当前图层是空的'));
+        } else if (target) {
             const modal = new FilterModal(this, target, work);
             this.set({modal, tick: this.state.tick + 1});
             void modal.update(work);
@@ -1833,6 +1897,11 @@ export class BitmapSession {
     /** 改板上第 i 个颜色；锁定调色板时整张图跟着变。 */
     recolour (i: number, to: string): void {
         this.finish();
+        if (pointerHeld()) {
+            this.recolouring(i, to);
+            return;
+        }
+        this.set({colour: to});
         const {doc} = this.state;
         const [r, g, b] = parseHex(doc.palette[i]);
         const patches = doc.indexed ?
@@ -1841,11 +1910,67 @@ export class BitmapSession {
         this.refresh();
     }
 
+    /** 按着拾色器拖：颜色和画面跟着变，松手记成一步。 */
+    private recolouring (at: number, to: string): void {
+        if (!this.tint) {
+            const {doc} = this.state;
+            this.tint = {doc, at, edits: doc.indexed ? doc.layers.flatMap(paintLayersIn).map(l => new SurfaceEdit(l.surface)) : []};
+            const end = (): void => {
+                window.removeEventListener('pointerup', end, true);
+                window.removeEventListener('pointercancel', end, true);
+                const {tint} = this;
+                this.tint = null;
+                if (tint) {
+                    const {palette} = this.state.doc;
+                    this.state = {...this.state, doc: tint.doc};
+                    this.named(tm('调色板'), () => this.commit({...tint.doc, palette}, tint.edits.map(edit => edit.commit())));
+                }
+            };
+            window.addEventListener('pointerup', end, true);
+            window.addEventListener('pointercancel', end, true);
+        }
+        const {doc, edits} = this.tint;
+        const [r, g, b] = parseHex(doc.palette[this.tint.at]);
+        const swap = new Map([[(r << 16) | (g << 8) | b, parseHex(to)]]);
+        const all = {x: 0, y: 0, width: doc.width, height: doc.height};
+        edits.forEach(edit => {
+            edit.cancel();
+            const pixels = edit.surface.read(all);
+            if (swapExact(pixels, swap)) edit.write(all, pixels);
+        });
+        const {tint} = this;
+        this.set({colour: to, doc: {...doc, palette: doc.palette.map((c, n) => (n === tint.at ? to : c))}});
+        if (edits.length) {
+            this.refresh();
+        }
+    }
+
+    /** 像素画和普通位图互换：像素不动，换的是画法 —— 像素笔、网格、不模糊的变换、整数倍缩放。 */
+    setPixel (on: boolean): void {
+        this.finish();
+        const {doc, hands, fill, select, gradient} = this.state;
+        if (doc.pixel === on) {
+            return;
+        }
+        const hand = (id: string): Hand => {
+            const brush = brushById(id) as Brush;
+            return {brush, size: brush.size, opacity: 1};
+        };
+        this.named(on ? tm('像素画模式') : tm('普通模式'), () => this.commit({
+            ...doc, pixel: on, palette: on && !doc.palette.length ? PALETTES[0].colours : doc.palette
+        }));
+        this.set({
+            hands: on ? {...hands, brush: hand('pixel.one'), eraser: hand('pixel.one')} : {...hands, brush: hand('line.ink'), eraser: hand('line.hard')},
+            fill: {...fill, tolerance: on ? 0 : 24, grow: on ? 0 : 1, smooth: !on}, select: {...select, tolerance: on ? 0 : 24, feather: 0},
+            gradient: {...gradient, dither: on ? 4 : 0}, grid: on
+        });
+    }
+
     /** 把整张图收到调色板上。lock 为真时以后画的也只会是板上的颜色。 */
     reduce (palette: readonly string[], dither: Dither, lock: boolean): void {
         this.finish();
         const {doc} = this.state;
-        const patches = this.everyLayer(pixels => toPalette(pixels, doc.width, palette, dither));
+        const patches = this.everyLayer(pixels => toPalette(pixels, doc.width, palette, dither, undefined, doc.pixel));
         this.commit({...doc, palette: [...palette], indexed: lock}, patches);
         this.refresh();
     }
@@ -1889,6 +2014,12 @@ interface Part {
 
 export type Handle = 'move' | 'rotate' | 0 | 1 | 2 | 3 | 'top' | 'right' | 'bottom' | 'left' | {node: number};
 
+/** 变换里的一步：框和网格摆成什么样。 */
+interface Pose {
+    quad: Quad;
+    mesh: Mesh | null;
+}
+
 const middleOf = (a: Point, b: Point): Point => ({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2});
 
 export class TransformModal implements Modal {
@@ -1904,6 +2035,12 @@ export class TransformModal implements Modal {
     private readonly doc: BitmapDoc;
     private shown: Box | null = null;
     private moved = false;
+    private done: Pose[] = [];
+    private undone: Pose[] = [];
+    /** 最近一步是哪次按下时记的；没按着是 -1。 */
+    private grip = -1;
+    /** 手势正拖着框：fresh 是这一趟还没动过，noted 是已经记了一步。 */
+    private drag: 'fresh' | 'noted' | null = null;
 
     static begin (session: BitmapSession, layers: readonly Layer[]): TransformModal | null {
         const {doc, onMask} = session.state;
@@ -1968,8 +2105,60 @@ export class TransformModal implements Modal {
         return this.mesh ? warpMesh(piece, this.mesh, sampling, width, height) : warp(piece, this.quad, sampling, width, height);
     }
 
+    /** 自己这里没有能撤（重做）的一步了。 */
+    spent (back: boolean): boolean {
+        return !this.done.length && (back || !this.undone.length);
+    }
+
+    /** 要动了：记下动之前的样子。拖一趟是一步，拖数字框也是。 */
+    private note (): void {
+        const grip = pointerHeld() ? presses : -1;
+        if (this.drag ? this.drag === 'fresh' : grip < 0 || grip !== this.grip) {
+            this.done.push({quad: this.quad, mesh: this.mesh});
+            this.undone = [];
+        }
+        this.grip = grip;
+        this.drag &&= 'noted';
+    }
+
+    /** 开始拖、拖完了。 */
+    grab (on: boolean): void {
+        this.drag = on ? 'fresh' : null;
+        this.grip = -1;
+    }
+
+    /** 拖到一半取消：回到拖之前。 */
+    forget (): void {
+        const last = this.drag === 'noted' ? this.done.pop() : null;
+        this.grab(false);
+        if (last) {
+            this.pose(last);
+            this.moved = this.done.length > 0;
+        }
+    }
+
+    private pose ({quad, mesh}: Pose): void {
+        this.quad = quad;
+        this.mesh = mesh;
+        this.draw(false);
+        this.session.set({tick: this.session.state.tick + 1});
+    }
+
+    step (back: boolean): boolean {
+        const [from, to] = back ? [this.done, this.undone] : [this.undone, this.done];
+        const last = from.pop();
+        if (!last) {
+            return !back;
+        }
+        to.push({quad: this.quad, mesh: this.mesh});
+        this.pose(last);
+        this.moved = this.done.length > 0;
+        return true;
+    }
+
     /** 每边几格；0 是关掉网格，回到四个角。 */
     setMesh (side: number): void {
+        this.note();
         const {mesh, quad} = this;
         const next = side && mesh ? {side, points: Array.from({length: (side + 1) ** 2}, (_, i) =>
             meshPoint(mesh, (i % (side + 1)) / side, Math.floor(i / (side + 1)) / side))} : side ? meshOf(quad, side) : null;
@@ -1980,6 +2169,7 @@ export class TransformModal implements Modal {
 
     pull (index: number, to: Point, rough = false): void {
         if (this.mesh) {
+            this.note();
             this.mesh = {...this.mesh, points: this.mesh.points.map((p, i) => (i === index ? to : p))};
             this.moved = true;
             this.draw(rough);
@@ -2028,6 +2218,7 @@ export class TransformModal implements Modal {
         if (!isConvex(quad)) {
             return;
         }
+        this.note();
         this.quad = quad;
         this.mesh = mesh;
         this.moved = true;
@@ -2155,6 +2346,8 @@ export class LiquifyModal implements Modal {
     private readonly edit: SurfaceEdit;
     private readonly field: Liquify;
     private touched: Box | null = null;
+    /** 位移变了、像素还没跟上的地方，按块记。一帧里动多少次都只画一遍，先变的先画。 */
+    private readonly waiting = new Map<number, Box>();
 
     constructor (session: BitmapSession, target: Target) {
         const {width, height} = session.state.doc;
@@ -2163,6 +2356,7 @@ export class LiquifyModal implements Modal {
         this.edit = new SurfaceEdit(target.surface);
         this.field = new Liquify({width, height, data: target.surface.read({x: 0, y: 0, width, height})});
         this.radius = Math.max(4, Math.round(Math.min(width, height) / 10));
+        session.focus(target.layer.id);
     }
 
     change (patch: {tool?: LiquifyTool; radius?: number; strength?: number}): void {
@@ -2173,19 +2367,36 @@ export class LiquifyModal implements Modal {
     dab (at: Point, dx: number, dy: number): void {
         const box = this.field.dab(this.tool, at.x, at.y, dx, dy, this.radius, this.strength);
         if (box) {
-            this.edit.write(box, this.field.render(box));
             this.touched = unionBox(this.touched, box);
-            this.session.refresh(box);
+            this.edit.surface.eachTile(box, (key, x0, y0, x1, y1) => {
+                this.waiting.set(key, unionBox(this.waiting.get(key) ?? null, {x: x0, y: y0, width: x1 - x0, height: y1 - y0}) as Box);
+            });
         }
     }
 
+    catchUp (until: number): boolean {
+        for (const [key, box] of this.waiting) {
+            this.waiting.delete(key);
+            this.edit.write(box, this.field.render(box));
+            this.session.refresh(box);
+            if (performance.now() > until) {
+                break;
+            }
+        }
+        return this.waiting.size > 0;
+    }
+
     apply (): void {
+        this.catchUp(Infinity);
+        this.session.focus(null);
         this.session.close();
         this.session.named(tm('液化'), () => this.session.settleEdit(this.edit, this.touched, this.target));
     }
 
     cancel (): void {
+        this.waiting.clear();
         this.edit.cancel();
+        this.session.focus(null);
         this.session.close();
         this.session.refresh(this.touched);
     }
@@ -2310,7 +2521,10 @@ export class FilterModal implements Modal {
     private readonly box: Box;
     private readonly source: Uint8ClampedArray;
     private readonly mask: Uint8Array | null;
-    private turn = 0;
+    /** 最近算好的一份，和它是按什么参数算的。 */
+    private result: {work: Filter | Adjust; pixels: Uint8ClampedArray} | null = null;
+    private running: Promise<void> | null = null;
+    private over = false;
 
     constructor (session: BitmapSession, target: Target, work: Filter | Adjust) {
         const {doc} = session.state;
@@ -2323,44 +2537,86 @@ export class FilterModal implements Modal {
         this.mask = doc.selection?.mask ?? null;
     }
 
+    /** 后台还在算最新的参数。 */
+    get busy (): boolean {
+        return this.result?.work !== this.work;
+    }
+
+    private tell (): void {
+        if (!this.over) this.session.set({tick: this.session.state.tick + 1});
+    }
+
+    private take (work: Filter | Adjust, pixels: Uint8ClampedArray): void {
+        this.result = {work, pixels};
+        this.show();
+    }
+
+    private show (): void {
+        this.edit.write(this.box, this.compare || !this.result ? this.source : this.result.pixels);
+        this.session.refresh(this.box);
+    }
+
+    /** 换参数。拖得再快也只有一份在算，算完接着算最新的那份，中间的跳过。 */
     async update (work: Filter | Adjust): Promise<void> {
         this.work = work;
-        const turn = ++this.turn;
-        this.session.set({tick: this.session.state.tick + 1});
-        let out: Uint8ClampedArray;
         if (isAdjust(work)) {
-            out = this.source.slice();
-            applyAdjust(out, this.mask, work);
-        } else {
-            const {width, height} = this.box;
-            out = mixBy(this.source, await heavy({type: 'filter', piece: {width, height, data: this.source}, filter: work}), this.mask);
+            const pixels = this.source.slice();
+            applyAdjust(pixels, this.mask, work);
+            this.take(work, pixels);
+            this.tell();
+            return;
         }
-        // 参数又变了，或者已经应用、取消：迟到的这份不要。
-        if (turn === this.turn) {
-            this.edit.write(this.box, out);
-            this.session.refresh(this.box);
+        this.tell();
+        this.running ??= this.chase().finally(() => {
+            this.running = null;
+        });
+        await this.running;
+    }
+
+    private async chase (): Promise<void> {
+        const {width, height} = this.box;
+        while (!this.over && this.busy && !isAdjust(this.work)) {
+            const {work} = this;
+            // eslint-disable-next-line no-await-in-loop
+            const out = await heavy({type: 'filter', piece: {width, height, data: this.source}, filter: work as Filter});
+            if (this.over) {
+                return;
+            }
+            this.take(work, mixBy(this.source, out, this.mask));
+            this.tell();
         }
     }
 
     peek (on: boolean): void {
         this.compare = on;
-        if (on) {
-            this.turn++;
-            this.edit.write(this.box, this.source);
-            this.session.refresh(this.box);
-        } else {
-            void this.update(this.work);
+        this.show();
+        this.tell();
+    }
+
+    /** 点「应用」：等最新的参数算完再落下。 */
+    async land (): Promise<void> {
+        await this.running;
+        if (!this.over) {
+            this.apply();
         }
     }
 
+    /** 换工具、改图层会直接来叫它，不能等：没算完的当场算出来，落下的一定是界面上写的参数。 */
     apply (): void {
-        this.turn++;
+        const {work, box: {width, height}} = this;
+        this.over = true;
+        this.compare = false;
+        if (this.busy && !isAdjust(work)) {
+            const out = compute({type: 'filter', piece: {width, height, data: this.source}, filter: work}) as Uint8ClampedArray;
+            this.result = {work, pixels: mixBy(this.source, out, this.mask)};
+        }
+        this.show();
         this.session.close();
         this.session.named(tm('调色和滤镜'), () => this.session.settleEdit(this.edit, this.box, this.target));
     }
 
     cancel (): void {
-        this.turn++;
+        this.over = true;
         this.edit.cancel();
         this.session.close();
         this.session.refresh(this.box);
@@ -2709,7 +2965,9 @@ export class TextModal implements Modal {
     }
 }
 
-export const defaultWork = (type: Filter['type'] | Adjust['type'], colour: string, back = '#ff5a5a'): Filter | Adjust => {
+/** size 是画布多大：描边、模糊按它定初值，大图上一打开就看得出效果。 */
+export const defaultWork = (type: Filter['type'] | Adjust['type'], colour: string, back = '#ff5a5a', size = 400, pixel = false): Filter | Adjust => {
+    const unit = pixel ? 1 : Math.max(1, Math.round(size / 180));
     const works: Record<Filter['type'] | Adjust['type'], Filter | Adjust> = {
         tone: {type: 'tone', hue: 0, saturation: 0, lightness: 0, contrast: 0},
         levels: {type: 'levels', black: 0, gamma: 1, white: 255, low: 0, high: 255},
@@ -2720,14 +2978,14 @@ export const defaultWork = (type: Filter['type'] | Adjust['type'], colour: strin
         threshold: {type: 'threshold', at: 128},
         invert: {type: 'invert'},
         replace: {type: 'replace', from: parseHex(colour), to: parseHex(back), tolerance: 40},
-        blur: {type: 'blur', radius: 6},
+        blur: {type: 'blur', radius: pixel ? 1 : Math.max(6, unit * 2)},
         motion: {type: 'motion', angle: 0, distance: 16},
         sharpen: {type: 'sharpen', amount: 0.6, radius: 2},
         mosaic: {type: 'mosaic', size: 8},
         noise: {type: 'noise', amount: 0.1, mono: true, seed: 1},
         bloom: {type: 'bloom', amount: 0.8, radius: 20},
         chroma: {type: 'chroma', distance: 3, angle: 0},
-        outline: {type: 'outline', colour: parseHex(colour), size: 1, side: 'outside', smooth: false},
+        outline: {type: 'outline', colour: parseHex(colour), size: unit, side: 'outside', smooth: !pixel},
         offset: {type: 'offset', dx: 0, dy: 0},
         lines: {type: 'lines'},
         median: {type: 'median', radius: 1},

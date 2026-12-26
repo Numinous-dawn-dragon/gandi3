@@ -7,14 +7,16 @@ import {Guide, along, axisToward, pointsOf} from '../model/guides';
 import {ImageStamp, ellipseCells, fillRows, rectCells, snapLine} from '../model/pixel';
 import {Point, ellipsePoints, polygonMask, rectPoints, selectionOf} from '../model/select';
 import {recognise} from '../model/shape';
+import {nearestSegment, splineThrough} from '../model/spline';
 import {Pin, Plane, scaleAt, spotsOf} from '../model/plane';
 import {Smudge} from '../model/smudge';
 import {Ink, InkStyle, PixelLine, inkMask, rampOf, settleInk, stampDabs} from '../model/stroke';
 import {Box, SurfaceEdit, TILE, unionBox} from '../model/surface';
 import {Mesh, Quad, drop, isConvex, mapQuad} from '../model/transform';
 import {noteColour, prefs} from '../io/prefs';
-import {BitmapSession, CutModal, Hand, Handle, LiquifyModal, PinModal, Target, ToneKind, TransformModal, inkToolOf, isPaint} from './session';
+import {BitmapSession, CutModal, Hand, Handle, LiquifyModal, Modal, PinModal, State, Target, ToneKind, TransformModal, inkToolOf, isPaint} from './session';
 import {t} from '@/i18n/core';
+import {endAsk} from '@/ui/pickSource';
 
 /** 按下到抬起的一次操作。坐标都是画布像素。 */
 export interface Gesture {
@@ -593,55 +595,237 @@ const starless = (a: Point, b: Point, sides: number): Point[] => Array.from({len
     };
 });
 
-/** 曲线：先拖出两端，再移动调弯，点一下落定。 */
-export class CurveDraw implements Gesture {
+/**
+ * 曲线：线经过放下的每个点，点和线都能接着拖，满意了再落到图层上。
+ *
+ * 先拖出一段，再点别处接着加点，按在线上拖就是从那里弯。
+ */
+export class CurveModal implements Modal {
+    readonly kind = 'curve';
+    points: readonly Point[];
+    closed = false;
     private readonly session: BitmapSession;
     private readonly target: Target;
     private readonly edit: SurfaceEdit;
-    private readonly ends: [Point, Point];
-    private bend: Point;
+    private readonly unwatch: () => void;
     private shown: Box | null = null;
+    private stale = true;
+    private look: readonly unknown[] = [];
+    private done: {points: readonly Point[]; closed: boolean}[] = [];
+    private undone: {points: readonly Point[]; closed: boolean}[] = [];
 
-    constructor (session: BitmapSession, target: Target, from: Point, to: Point) {
+    static begin (session: BitmapSession, first: Point): Gesture | null {
+        const a = session.state.doc.origin ?? {x: 0, y: 0};
+        // 先腾出地方，画到外面也看得见。图层对象跟着换了，之后再取。
+        session.makeRoom();
+        const b = session.state.doc.origin ?? {x: 0, y: 0};
+        const at = {x: first.x + b.x - a.x, y: first.y + b.y - a.y};
+        const target = session.target(at);
+        if (!target) {
+            session.shrink();
+            return null;
+        }
+        session.focus(target.layer.id);
+        const modal = new CurveModal(session, target, at);
+        session.set({modal, tick: session.state.tick + 1});
+        return new CurveDrag(modal, 1, at, true);
+    }
+
+    private constructor (session: BitmapSession, target: Target, first: Point) {
         this.session = session;
         this.target = target;
         this.edit = new SurfaceEdit(target.surface);
-        this.ends = [from, to];
-        this.bend = {x: (from.x + to.x) / 2, y: (from.y + to.y) / 2};
-        this.draw();
-    }
-
-    private draw (): void {
-        const {session, ends: [a, b], bend} = this;
-        this.edit.cancel();
-        const ink = new Ink(this.target.surface);
-        // 曲线正好经过指针。
-        const c = {x: (2 * bend.x) - ((a.x + b.x) / 2), y: (2 * bend.y) - ((a.y + b.y) / 2)};
-        const points = Array.from({length: 49}, (_, i) => {
-            const k = i / 48;
-            const u = 1 - k;
-            return {x: (u * u * a.x) + (2 * u * k * c.x) + (k * k * b.x), y: (u * u * a.y) + (2 * u * k * c.y) + (k * k * b.y)};
+        this.points = [first, first];
+        this.look = CurveModal.lookOf(session.state);
+        // 画着的时候换颜色、粗细、笔刷，线跟着变。
+        this.unwatch = session.onState(() => {
+            const look = CurveModal.lookOf(session.state);
+            if (look.some((v, i) => v !== this.look[i])) {
+                this.look = look;
+                this.change();
+            }
         });
-        tracePath(session, ink, session.state.hands.brush, points, false);
-        const box = settleInk(this.edit, ink, {...styleOf(session, this.target, false), mode: 'paint'});
-        session.refresh(unionBox(this.shown, box));
-        this.shown = box;
     }
 
-    move (samples: readonly Sample[]): void {
-        this.bend = samples[samples.length - 1] ?? this.bend;
-        this.draw();
+    private static lookOf ({colour, back, hands, fabric, blend, clean, symmetry, tiled}: State): readonly unknown[] {
+        return [colour, back, hands.brush, fabric, blend, clean, symmetry, tiled];
     }
 
-    up (): void {
-        this.session.settleEdit(this.edit, this.shown, this.target);
-        this.session.shrink();
+    /** 按下：按在点上是拖它，按在线上是从那里弯，按在别处是接着加一个点。 */
+    press (at: Point, mods: Mods): Gesture | null {
+        const hit = this.hit(at, mods.reach);
+        if (hit.point === 0 && !this.closed && this.points.length > 2) {
+            this.note();
+            this.closed = true;
+            this.change();
+            return new CurveDrag(this, 0, at, false);
+        }
+        this.note();
+        if (hit.point >= 0) {
+            return new CurveDrag(this, hit.point, at, false, true);
+        }
+        if (hit.segment < 0 && this.closed) {
+            this.done.pop();
+            return null;
+        }
+        const index = hit.segment >= 0 ? hit.segment + 1 : this.points.length;
+        this.points = [...this.points.slice(0, index), {x: at.x, y: at.y}, ...this.points.slice(index)];
+        this.change();
+        return new CurveDrag(this, index, at, false);
+    }
+
+    /** 指针落在第几个点上、哪一段线上；都不在是 -1。 */
+    hit (at: Point, reach: number): {point: number; segment: number} {
+        const point = this.points.findIndex(p => Math.hypot(p.x - at.x, p.y - at.y) <= 9 * reach);
+        const {segment, distance} = nearestSegment(this.points, this.closed, at);
+        return {point, segment: point < 0 && this.points.length > 1 && distance <= 7 * reach ? segment : -1};
+    }
+
+    /** 点一下没拖开：只有一个起点，另一头等下一次点。 */
+    settle (): void {
+        const [a, b] = this.points;
+        if (this.points.length === 2 && a.x === b.x && a.y === b.y) {
+            this.points = [a];
+            this.change();
+        }
+    }
+
+    place (index: number, to: Point): void {
+        this.points = this.points.map((p, i) => (i === index ? {x: to.x, y: to.y} : p));
+        this.change();
+    }
+
+    remove (index: number): void {
+        if (this.points.length > 2) {
+            this.note();
+            this.points = this.points.filter((_, i) => i !== index);
+            this.closed &&= this.points.length > 2;
+            this.change();
+        }
+    }
+
+    close (on: boolean): void {
+        this.note();
+        this.closed = on;
+        this.change();
+    }
+
+    private note (): void {
+        this.done.push({points: this.points, closed: this.closed});
+        this.undone = [];
+    }
+
+    /** 按了一下点、没拖开：刚记的那一步不算。 */
+    idle (): void {
+        this.done.pop();
+    }
+
+    private change (): void {
+        this.stale = true;
+        this.session.set({tick: this.session.state.tick + 1});
+    }
+
+    step (back: boolean): boolean {
+        const [from, to] = back ? [this.done, this.undone] : [this.undone, this.done];
+        const last = from.pop();
+        if (!last) {
+            return !back;
+        }
+        to.push({points: this.points, closed: this.closed});
+        Object.assign(this, last);
+        this.change();
+        return true;
+    }
+
+    catchUp (): boolean {
+        if (this.stale) {
+            this.stale = false;
+            const {session, points, closed} = this;
+            this.edit.cancel();
+            const ink = new Ink(this.target.surface);
+            tracePath(session, ink, session.state.hands.brush, splineThrough(points, closed), closed && points.length > 2);
+            const box = settleInk(this.edit, ink, {...styleOf(session, this.target, false), mode: 'paint'});
+            session.refresh(unionBox(this.shown, box));
+            this.shown = box;
+        }
+        return false;
+    }
+
+    apply (): void {
+        if (this.points.length < 2) {
+            this.cancel();
+            return;
+        }
+        const {session} = this;
+        this.catchUp();
+        this.unwatch();
+        noteColour(session.state.colour);
+        session.close();
+        session.settleEdit(this.edit, this.shown, this.target);
+        session.shrink();
     }
 
     cancel (): void {
+        const {session} = this;
+        this.unwatch();
         this.edit.cancel();
-        this.session.refresh(this.shown);
-        this.session.shrink();
+        session.focus(null);
+        session.close();
+        session.refresh(this.shown);
+        session.shrink();
+    }
+}
+
+/** 拖曲线上的一个点。first 是刚起笔，拖出来的是第一段。 */
+class CurveDrag implements Gesture {
+    private readonly modal: CurveModal;
+    private readonly index: number;
+    private readonly from: Point;
+    private readonly start: Point;
+    private readonly first: boolean;
+    private readonly old: boolean;
+    private moved = false;
+
+    /** first 是刚起笔；old 是按在已有的点上。 */
+    constructor (modal: CurveModal, index: number, from: Point, first: boolean, old = false) {
+        this.modal = modal;
+        this.index = index;
+        this.from = from;
+        this.start = modal.points[index];
+        this.first = first;
+        this.old = old;
+    }
+
+    move (samples: readonly Sample[], mods: Mods): void {
+        const to = samples[samples.length - 1];
+        const {from, start, first, modal} = this;
+        if (!this.moved && Math.hypot(to.x - from.x, to.y - from.y) < 3 * mods.reach) {
+            return;
+        }
+        this.moved = true;
+        let at = {x: start.x + to.x - from.x, y: start.y + to.y - from.y};
+        if (first && mods.shift) {
+            const angle = Math.round(Math.atan2(at.y - from.y, at.x - from.x) / (Math.PI / 12)) * (Math.PI / 12);
+            const length = Math.hypot(at.x - from.x, at.y - from.y);
+            at = {x: from.x + (Math.cos(angle) * length), y: from.y + (Math.sin(angle) * length)};
+        }
+        modal.place(this.index, at);
+    }
+
+    up (): void {
+        if (this.first) {
+            this.modal.settle();
+        } else if (this.old && !this.moved) {
+            this.modal.idle();
+        }
+    }
+
+    cancel (): void {
+        if (this.first) {
+            this.modal.cancel();
+        } else {
+            this.modal.step(true);
+        }
     }
 }
 
@@ -882,6 +1066,17 @@ class PlaneDrag implements Gesture {
     }
 }
 
+/** 指针落在贴图的角上、里面还是外面。 */
+export const pinHandleAt = ({pin, plane, corners}: PinModal, at: Point, reach: number): 'move' | 'scale' | 'turn' => {
+    if (corners?.some(p => Math.hypot(p.x - at.x, p.y - at.y) <= 10 * reach)) {
+        return 'scale';
+    }
+    const p = plane.toPlane(at);
+    const [c, s] = [Math.cos(pin.angle), Math.sin(pin.angle)];
+    const [dx, dy] = p ? [p.x - pin.x, p.y - pin.y] : [Infinity, Infinity];
+    return Math.abs((dx * c) + (dy * s)) <= pin.width / 2 && Math.abs((dy * c) - (dx * s)) <= pin.height / 2 ? 'move' : 'turn';
+};
+
 /** 在平面上移动、缩放、旋转贴图；拖到另一个平面里就换过去。 */
 class PinDrag implements Gesture {
     private readonly session: BitmapSession;
@@ -893,15 +1088,12 @@ class PinDrag implements Gesture {
     private next: {to: Point; mods: Mods} | null = null;
 
     constructor (session: BitmapSession, modal: PinModal, first: Point, mods: Mods) {
-        const {corners} = modal;
         this.session = session;
         this.modal = modal;
         this.start = modal.pin;
         this.plane = modal.plane;
         this.from = modal.plane.toPlane(first);
-        const near = corners?.some(p => Math.hypot(p.x - first.x, p.y - first.y) <= 10 * mods.reach);
-        const [u, v] = this.from ? this.local(this.from) : [9, 9];
-        this.handle = near ? 'scale' : Math.abs(u) <= this.start.width / 2 && Math.abs(v) <= this.start.height / 2 ? 'move' : 'turn';
+        this.handle = pinHandleAt(modal, first, mods.reach);
     }
 
     /** 离贴图中心多远，按贴图自己的横竖算。 */
@@ -1258,6 +1450,7 @@ class TransformDrag implements Gesture {
         this.start = modal.quad;
         this.mesh = modal.mesh;
         this.box = modal.bounds;
+        modal.grab(true);
         this.spots = prefs().snap ? session.snaps(modal.held) : null;
         this.from = first;
         this.centre = modal.centre;
@@ -1317,6 +1510,8 @@ class TransformDrag implements Gesture {
     private shape (to: Point, mods: Mods): Quad {
         const {handle, start, from, centre} = this;
         const pixel = this.session.state.doc.pixel;
+        // 保持比例的开关管角也管边；按住 Shift 临时反过来。
+        const keep = prefs().ratio !== mods.shift;
         const flat = Math.abs(start[0].y - start[1].y) < 1e-6 && Math.abs(start[0].x - start[3].x) < 1e-6;
         const [dx, dy] = [to.x - from.x, to.y - from.y];
         if (handle === 'move') {
@@ -1355,14 +1550,16 @@ class TransformDrag implements Gesture {
         if (flat && typeof handle !== 'number') {
             const axis = handle === 'left' || handle === 'right' ? 'x' : 'y';
             pull[axis] += this.stick(axis, [grab[axis] + pull[axis]], mods.reach);
-        } else if (flat && mods.shift) {
+        } else if (flat && !keep) {
             pull.x += this.stick('x', [grab.x + dx], mods.reach);
             pull.y += this.stick('y', [grab.y + dy], mods.reach);
         }
         const [a1, b1] = split({x: grab.x + pull.x, y: grab.y + pull.y});
         let kx = Math.abs(a0) > 1e-6 ? a1 / a0 : 1;
         let ky = Math.abs(b0) > 1e-6 ? b1 / b0 : 1;
-        if (typeof handle === 'number' && !mods.shift) {
+        if (typeof handle !== 'number' && keep) {
+            kx = ky = handle === 'left' || handle === 'right' ? kx : ky;
+        } else if (keep) {
             const [gx, gy] = [grab.x - anchor.x, grab.y - anchor.y];
             kx = ky = (((gx + dx) * gx) + ((gy + dy) * gy)) / ((gx * gx) + (gy * gy));
         }
@@ -1378,46 +1575,62 @@ class TransformDrag implements Gesture {
 
     up (): void {
         this.tick();
+        this.modal.grab(false);
         this.session.set({stuck: null});
         this.modal.draw(false);
     }
 
     cancel (): void {
         this.session.set({stuck: null});
-        this.modal.set(this.start, false, this.mesh);
+        this.modal.forget();
     }
 }
 
 class LiquifyDrag implements Gesture {
     private readonly modal: LiquifyModal;
+    /** 推到哪了、手在哪。 */
     private last: Point;
+    private now: Point;
 
     constructor (modal: LiquifyModal, first: Point) {
         this.modal = modal;
-        this.last = first;
+        this.last = this.now = first;
     }
 
+    /** 高刷新率的鼠标一帧报十几次，每次挪不到一个像素：攒够半径的二十分之一再推一下，效果一样。 */
     move (samples: readonly Sample[]): void {
         for (const p of samples) {
-            const [dx, dy] = [p.x - this.last.x, p.y - this.last.y];
-            const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / Math.max(1, this.modal.radius / 5)));
-            if (this.modal.tool === 'push') {
-                for (let i = 1; i <= steps; i++) {
-                    this.modal.dab({x: this.last.x + (dx * i / steps), y: this.last.y + (dy * i / steps)}, dx / steps, dy / steps);
-                }
+            this.now = p;
+            if (this.modal.tool !== 'push' || Math.hypot(p.x - this.last.x, p.y - this.last.y) >= Math.max(1, this.modal.radius / 20)) {
+                this.follow();
             }
-            this.last = p;
+        }
+    }
+
+    private follow (): void {
+        const {modal, last, now} = this;
+        const [dx, dy] = [now.x - last.x, now.y - last.y];
+        this.last = now;
+        if (modal.tool === 'push' && (dx || dy)) {
+            const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / Math.max(1, modal.radius / 5)));
+            for (let i = 1; i <= steps; i++) {
+                modal.dab({x: last.x + (dx * i / steps), y: last.y + (dy * i / steps)}, dx / steps, dy / steps);
+            }
         }
     }
 
     tick (): void {
         // 旋转、捏合这几种，按住不动也一直起作用。
+        this.follow();
         if (this.modal.tool !== 'push') {
             this.modal.dab(this.last, 0, 0);
         }
     }
 
-    up (): void { /* 每一下都已经画上去了，点「应用」才算完。 */ }
+    /** 每一下都已经画上去了，点「应用」才算完。 */
+    up (): void {
+        this.follow();
+    }
 
     cancel (): void { /* 同上。 */ }
 }
@@ -1446,30 +1659,49 @@ export class CutDrag implements Gesture {
 }
 
 /** 取色：按住拖着找，抬手为止。 */
-class Pick implements Gesture {
+/** 取色：按下就取，按着拖一路换，松手定下来。 */
+export class Pick implements Gesture {
+    /** 取之前是什么颜色，色环下半圈画它，好比较。 */
+    readonly before: string;
     private readonly session: BitmapSession;
-    private readonly back: boolean;
+    private readonly give: (colour: string) => void;
+    private readonly asked: boolean;
 
-    constructor (session: BitmapSession, first: Point, back: boolean) {
+    constructor (session: BitmapSession, first: Point) {
+        const {asking} = session;
         this.session = session;
-        this.back = back;
+        this.before = session.state.colour;
+        this.asked = Boolean(asking);
+        this.give = asking ?? (colour => session.set({colour}));
         this.take(first);
     }
 
     private take ({x, y}: Point): void {
         const found = colourAt(this.session, {x, y});
         if (found) {
-            this.session.set(this.back ? {back: found} : {colour: found});
+            this.give(found);
         }
+        this.session.repaint();
     }
 
     move (samples: readonly Sample[]): void {
         this.take(samples[samples.length - 1]);
     }
 
-    up (): void { /* 取到的颜色已经放进去了。 */ }
+    up (): void {
+        if (this.asked) {
+            this.session.asking = null;
+            endAsk();
+        }
+        this.session.set({tick: this.session.state.tick + 1});
+    }
 
-    cancel (): void { /* 同上。 */ }
+    cancel (): void {
+        if (!this.asked) {
+            this.give(this.before);
+        }
+        this.up();
+    }
 }
 
 /** 透明的地方是 null。 */
@@ -1606,6 +1838,9 @@ export const beginGesture = (session: BitmapSession, first: Sample, mods: Mods):
     if (state.blocked) {
         session.set({blocked: null});
     }
+    if (session.asking) {
+        return new Pick(session, first);
+    }
     if (modal instanceof TransformModal) {
         return new TransformDrag(session, modal, first, mods);
     }
@@ -1617,6 +1852,9 @@ export const beginGesture = (session: BitmapSession, first: Sample, mods: Mods):
     }
     if (modal instanceof PinModal) {
         return new PinDrag(session, modal, first, mods);
+    }
+    if (modal instanceof CurveModal) {
+        return modal.press(first, mods);
     }
     if (tool === 'plane') {
         const hit = planeAt(session, first, mods.reach);
@@ -1646,7 +1884,7 @@ export const beginGesture = (session: BitmapSession, first: Sample, mods: Mods):
         return null;
     }
     if (tool === 'pick' || (mods.alt && ['brush', 'eraser', 'fill', 'lassoFill', 'gradient'].includes(tool))) {
-        return new Pick(session, first, false);
+        return new Pick(session, first);
     }
     if (tool === 'centre') {
         return new CentreDrag(session, first);
@@ -1694,6 +1932,9 @@ export const beginGesture = (session: BitmapSession, first: Sample, mods: Mods):
             session.explain(first, t('先按住 Alt 点一下要复制的位置'));
         }
         return null;
+    }
+    if (tool === 'shape' && state.shape.kind === 'curve') {
+        return CurveModal.begin(session, first);
     }
     const target = session.target(first);
     if (!target) {

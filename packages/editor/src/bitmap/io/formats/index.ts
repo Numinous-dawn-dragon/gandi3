@@ -7,7 +7,7 @@ import {t} from '@/i18n/core';
  * 先看文件头再看扩展名：从手机里传来的文件常被改过名字。
  */
 
-export type FormatId = 'psd' | 'aseprite' | 'hsj' | 'procreate' | 'clip' | 'kra' | 'ora';
+export type FormatId = 'psd' | 'aseprite' | 'hsj' | 'procreate' | 'clip' | 'sai2' | 'sai' | 'kra' | 'ora';
 
 interface Format {
     id: FormatId;
@@ -23,6 +23,8 @@ export const FORMATS: readonly Format[] = [
     {id: 'hsj', name: 'HSJ', extensions: ['hsj'], load: () => import('./hsj')},
     {id: 'procreate', name: 'Procreate', extensions: ['procreate'], load: () => import('./procreate')},
     {id: 'clip', name: 'Clip Studio Paint', extensions: ['clip'], load: () => import('./clip')},
+    {id: 'sai2', name: 'PaintTool SAI 2', extensions: ['sai2'], load: () => import('./sai2')},
+    {id: 'sai', name: 'PaintTool SAI', extensions: ['sai'], load: () => import('./sai1')},
     {id: 'kra', name: 'Krita', extensions: ['kra'], load: () => import('./kra')},
     {id: 'ora', name: 'OpenRaster', extensions: ['ora'], load: () => import('./ora')}
 ];
@@ -39,7 +41,7 @@ export const isDrawingFile = (file: {name: string}): boolean => formatOf(file.na
 /** 文件头认得出来的就听它的；压缩包类的几种（Procreate、Krita、OpenRaster）看不出是谁，听扩展名。 */
 const sniff = (bytes: Uint8Array): FormatId | null => {
     const starts = (text: string, at = 0): boolean => [...text].every((c, i) => bytes[at + i] === c.charCodeAt(0));
-    return starts('8BPS') ? 'psd' : starts('CSFCHUNK') ? 'clip' : bytes[4] === 0xe0 && bytes[5] === 0xa5 ? 'aseprite' : null;
+    return starts('8BPS') ? 'psd' : starts('CSFCHUNK') ? 'clip' : starts('SAI-CANVAS') ? 'sai2' : bytes[4] === 0xe0 && bytes[5] === 0xa5 ? 'aseprite' : null;
 };
 
 export const readDrawing = async (file: File): Promise<Drawing> => {

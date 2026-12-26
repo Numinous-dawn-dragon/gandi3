@@ -1,3 +1,4 @@
+import {Choice} from '@/paint2/ui/Fly';
 import {useMemo, useState} from 'react';
 import {LuClock3, LuLink2, LuPlus, LuSparkles, LuTrash2, LuX} from 'react-icons/lu';
 import {t} from '@/i18n';
@@ -89,9 +90,9 @@ export const MotionControls = ({schema, value, change, preview, source}: Props) 
         {open && <div className="gm-panel">
             {!parsed && <p role="alert">{t('动效数据无效，新增状态会替换原数据')}</p>}
             <div className="gm-state">
-                <select value={state} aria-label={t('状态')} onChange={e => choose(e.target.value)}>
+                <Choice value={state} aria-label={t('状态')} onChange={e => choose(e.target.value)}>
                     {keys.map(key => <option key={key} value={key}>{own(states, key) ? '● ' : ''}{nameOf(key)}</option>)}
-                </select>
+                </Choice>
                 <button type="button" aria-label={t('自定义状态')} title={t('自定义状态')} aria-expanded={custom !== null}
                     onClick={() => name(custom === null ? '' : null)}><LuPlus/></button>
                 {spec && <button type="button" aria-label={t('移除此状态动效')} title={t('移除此状态动效')}
@@ -111,7 +112,7 @@ export const MotionControls = ({schema, value, change, preview, source}: Props) 
                 <>
                     {tree?.node ? <MotionPreview key={state} tree={tree} state={state} raw={value} label={nameOf(state)}
                         schema={schema} states={states} axis={axis}/> : <p>{t('当前元素无法预览')}</p>}
-                    <div className="gm-timing" key={state + (axis || '')}>
+                    <div className="gm-timing" key={'timing ' + state + (axis || '')}>
                         <div className="gm-heading">
                             <strong>{title}</strong>
                             {axis && <>
@@ -132,25 +133,25 @@ export const MotionControls = ({schema, value, change, preview, source}: Props) 
                                 {key === 'curve' ? t('曲线') : key === 'spring' ? t('弹簧') : t('跟随')}
                             </button>)}
                         </div>
-                        {!dynamic(easing) && <select value={easing} aria-label={t('缓动曲线')}
+                        {!dynamic(easing) && <Choice value={easing} aria-label={t('缓动曲线')}
                             onChange={e => save({easing: e.target.value})}>
                             {Object.keys(schema.options.easing).filter(key => !dynamic(key)).map(key =>
                                 <option key={key} value={key}>{curveTitle(schema, key)}</option>)}
-                        </select>}
+                        </Choice>}
                         <MotionDuration spec={tune} change={save}/>
                         <MotionTuning schema={schema} mode={easing} spec={tune} change={save}/>
                     </div>
                     <div className="gm-properties">
                         <div className="gm-heading">
                             <strong>{t('目标值')}</strong>
-                            {used.length < axes.length && <select aria-label={t('添加属性')} value="" onChange={e => {
+                            {used.length < axes.length && <Choice aria-label={t('添加属性')} value="" onChange={e => {
                                 const key = e.target.value as Axis;
                                 if (axes.includes(key)) update({...spec, [key]: example[key]});
                             }}>
                                 <option value="" disabled>{t('添加属性')}</option>
                                 {axes.filter(key => !used.includes(key)).map(key =>
                                     <option key={key} value={key}>{axisTitle(key)}</option>)}
-                            </select>}
+                            </Choice>}
                         </div>
                         {used.map(key => {
                             const percent = key === 'opacity' || key === 'fillPercent';

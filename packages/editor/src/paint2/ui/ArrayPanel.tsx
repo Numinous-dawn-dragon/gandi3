@@ -3,16 +3,14 @@ import type {Editor} from './useEditor';
 import type {ArrayCopy} from '../model/commands';
 import {Field, NumberField, Segmented} from './bits';
 import {Switch} from './kit';
-import {compass, icons} from './icons';
+import {compass} from './icons';
 import Popover from './Popover';
-import {InSlot} from './ContextBar';
 import {t, tm} from '@/i18n';
 
 /**
  * 阵列复制的对话框：排成一列，或者绕圆心排一圈。
  *
- * 开在两处：操作条（选择工具下选了东西时工具条底下那张）上的「阵列」，和画布右键菜单里的
- * 「阵列复制…」。填的数这次打开编辑器期间都记着（挂在模块上）：做齿轮、加载圈往往要试几次，
+ * 开在两处：右栏的「更多操作」和画布右键菜单。填的数这次打开编辑器期间都记着（挂在模块上）：做齿轮、加载圈往往要试几次，
  * 每次重填一遍很烦。
  *
  * 不做实时预览：预览要么改文档（会被自动保存写进作品、推到舞台），要么像「变形」那样另画一张
@@ -46,9 +44,8 @@ const ArrayPanel: React.FC<{
     editor: Editor;
     /** 开着的话弹层在哪（屏幕坐标）；由画板管，右键菜单也要能打开它。 */
     at: {x: number; y: number} | null;
-    onOpen: (at: {x: number; y: number}) => void;
     onClose: () => void;
-}> = ({editor, at, onOpen, onClose}) => {
+}> = ({editor, at, onClose}) => {
     const [, bump] = useState(0);
     const set = (patch: Partial<typeof remembered>): void => {
         Object.assign(remembered, patch);
@@ -69,18 +66,6 @@ const ArrayPanel: React.FC<{
     };
 
     return <>
-        <InSlot slot="ops">
-            <button type="button" className="p2-ctx-button" style={{order: 3}} disabled={!some}
-                title={t('按数量排成一列或一圈，并自动编组')}
-                onClick={e => {
-                    if (at) {
-                        onClose();
-                        return;
-                    }
-                    const box = e.currentTarget.getBoundingClientRect();
-                    onOpen({x: box.left, y: box.bottom});
-                }}>{icons.array}{t('阵列')}</button>
-        </InSlot>
         {at && some ? <Popover at={at} title={t('阵列复制')} onClose={onClose} className="p2-array-pop">
             <div className="p2-ctx-pop"
                 onKeyDown={e => {

@@ -27,6 +27,7 @@ upstream repositories**, or the affected files would become AGPL.
 | Code | Where | License |
 |:--|:--|:--|
 | HSJ reader, ported from [HSJ Converter](https://github.com/Yi-Fan-miau/change-.hsj-to-.psd-or-.ora-tools) © 2026 Yi-Fan-miau | `packages/editor/src/bitmap/io/formats/hsj.ts` | [Apache-2.0](packages/editor/LICENSES/hsj-converter.txt) |
+| SAI and SAI2 readers, based on [libsai](https://github.com/Wunkolo/libsai) © 2017-2023 Wunkolo, [sumi](https://github.com/congyuemao/sumi) © 2026 Congyue Mao, [GrazySAI](https://github.com/grazyping/GrazySAI) © 2026 grazyping and [sai2-parser](https://github.com/mishiki/sai2-parser) © 2026 mishiki | `packages/editor/src/bitmap/io/formats/sai1.ts`, `sai2.ts`, `saiLine.ts` | [MIT](packages/editor/LICENSES/sai.txt) |
 | Procreate reader, based on the format notes in [procreate-format](https://github.com/topsd/procreate-format) | `packages/editor/src/bitmap/io/formats/procreate.ts` | Notes under CC BY 4.0 |
 
 ## Bundled assets

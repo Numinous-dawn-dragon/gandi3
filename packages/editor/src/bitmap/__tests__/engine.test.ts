@@ -17,6 +17,7 @@ import {extra} from './extra.test';
 import {cli} from './cli.test';
 import {formats} from './formats.test';
 import {formats2} from './formats2.test';
+import {sai} from './sai.test';
 import {extent} from './extent.test';
 import {merging} from './merge.test';
 import {cutting} from './cutout.test';
@@ -269,7 +270,7 @@ const timed = (name: string, run: () => void): void => {
         pickArea(new Uint8ClampedArray(2048 * 2048 * 4), 2048, 2048, 5, 5,
             {tolerance: 0, contiguous: true, gap: 6, grow: 2, smooth: true}));
 }
-source().then(cli).then(formats).then(formats2).catch((error: Error) => {
+source().then(cli).then(formats).then(formats2).then(sai).catch((error: Error) => {
     failed++;
     console.log(`失败  图层源\n      ${error.message.split('\n').slice(0, 6).join('\n      ')}`);
 }).finally(() => {

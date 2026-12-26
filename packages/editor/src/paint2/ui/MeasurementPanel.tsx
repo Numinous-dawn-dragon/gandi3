@@ -5,8 +5,7 @@ import {findNearestMeasuredSegment, vertexAngle, type MeasuredSegment} from '../
 import {vec} from '../model/geom';
 import {zoomOf} from '../render/viewport';
 import type {Editor} from './useEditor';
-import {LuRuler} from 'react-icons/lu';
-import {InSlot} from './ContextBar';
+import {useModes} from './Modes';
 import {t} from '@/i18n';
 
 /** Read-only inspection. Pointer motion never changes selection or undo history. */
@@ -14,9 +13,9 @@ const MeasurementPanel: React.FC<{editor: Editor}> = ({editor}) => {
     const host = useRef<HTMLSpanElement>(null);
     const latest = useRef(editor);
     latest.current = editor;
-    const [armed, setOn] = useState(false);
-    // 开关只在上下文条里；条收起（换了工具、什么都没选）时读数也跟着停。
-    const on = armed && (editor.tool === 'node' || (editor.tool === 'select' && editor.selection.length > 0));
+    // 开关在「缩放和视图」里；手上是画东西的工具时先停着。
+    const {measuring} = useModes();
+    const on = measuring && (editor.tool === 'node' || editor.tool === 'select');
     const [hit, setHit] = useState<MeasuredSegment | null>(null);
     const scope = editor.isolation[editor.isolation.length - 1] ?? null;
     useEffect(() => { setHit(null); }, [editor.doc, editor.view, scope]);
@@ -72,7 +71,7 @@ const MeasurementPanel: React.FC<{editor: Editor}> = ({editor}) => {
         if (sub && !sub.closed && sub.anchors.length === 3) angle = vertexAngle(
             sub.anchors[0].at, sub.anchors[1].at, sub.anchors[2].at, matrixTo(editor.doc, editor.selection[0]));
     }
-    // 读数在画布底部的状态条里，开关在上下文条里：测的是画布上的东西，数字就该贴着画布。
+    // 测的是画布上的东西，数字就贴着画布。
     const reading: string[] = [];
     if (hit) {
         reading.push(`${t('端点距离')} ${hit.chordDistance.toFixed(2)}`);
@@ -81,13 +80,6 @@ const MeasurementPanel: React.FC<{editor: Editor}> = ({editor}) => {
     if (angle !== null) reading.push(`${t('夹角')} ${angle.toFixed(2)}°`);
     return <>
         <span ref={host} hidden />
-        <InSlot slot="inspect">
-            <button type="button" className={`p2-ctx-button${on ? ' is-on' : ''}`} aria-pressed={on}
-                title={t('悬停于路径上测量长度；选中相邻三个节点测量夹角')}
-                onClick={() => {setOn(!armed); setHit(null);}}>
-                <LuRuler size={14} />{t('测量')}
-            </button>
-        </InSlot>
         {on ? <div className="p2-chip p2-measure" role="status">
             {reading.length ? reading.map(text => <span key={text}>{text}</span>)
                 : <span className="is-dim">{t('悬停于路径上以测量长度')}</span>}

@@ -46,7 +46,7 @@ import {editCursor, penCursor} from './penCursor';
 import {
     HandleId, applyToSelection, moveSelection, rotateMatrix, scaleMatrix, selectionBounds, selectionGeometryBounds, scaleSelection
 } from '../model/transform';
-import {handleAt, handleCursor as cursorForHandle} from '../render/overlay';
+import {handleAt, handleCursor as cursorForHandle} from '../render/frame';
 import {
     GradKey, GradientTarget, dragGradient, gradientCursor, gradientHandleAt, gradientPoint,
     gradientRig
@@ -361,6 +361,8 @@ type Drag =
     | {kind: 'bend'; id: NodeId; sub: number; index: number; t: number; from: Vec; base: Doc; moved: boolean}
     /* 矢量的画笔 / 橡皮：先攒点，抬手才成形、落到文档上。 */
     | {kind: 'paint'; erase: boolean}
+    /* 取色：按着拖，松手时才取。 */
+    | {kind: 'pick'}
     /* 拉一块新的空白位图区域。 */
     | {kind: 'bitmapArea'; from: Vec}
     /* 拖画布上的渐变控制器。startFill 是按下那一刻的那层填充：每一次移动都从它
@@ -593,12 +595,12 @@ export const useEditor = (initial?: Doc) => {
     const [tool, setTool] = useState<ToolId>('select');
     const [view, setView] = useState<Viewport>(() => viewportOf());
     const [hover, setHover] = useState<NodeId | null>(null);
+    /** 弹层里还没定下来的样子：画布照它画，文档不动（见 Fly 的 useTry）。 */
+    const [trial, setTrial] = useState<Doc | null>(null);
     /*
      * 指针正停在哪个控制点上（没有就是 null）。
      *
-     * 只为光标形状而存在：八个缩放点各自该显示哪个方向的箭头，取决于选框转了多少度，
-     * 算法在 overlay 的 handleCursor 里 —— 它早就写好了，但一直没人调用，于是把手在
-     * 手上和在旁边长得一样，得按下去才知道会缩放还是会框选。
+     * 只为光标形状而存在：选框的边、角、角外侧能做什么全靠光标说，见 render/frame。
      */
     const [onHandle, setOnHandle] = useState<HandleId | null>(null);
     /*
@@ -2017,17 +2019,7 @@ export const useEditor = (initial?: Doc) => {
          * 道最后是什么颜色。
          */
         if (current === 'eyedropper') {
-            const picked = pickColour.current?.(screen);
-            if (picked) {
-                setStyle(was => ({...was, fills: [solid(picked)]}));
-                // 选着东西就顺手涂上去，没选就只是记下来给下一笔用。
-                if (sel.length) {
-                    commit(editFills(now, sel, fills => (fills.length
-                        ? fills.map((f, i) => (i === 0 ? solid(picked) : f))
-                        : [solid(picked)])));
-                }
-            }
-            setTool('select');
+            drag.current = {kind: 'pick'};
             return;
         }
 
@@ -2088,7 +2080,7 @@ export const useEditor = (initial?: Doc) => {
         const shapeTool = current === 'rect' || current === 'ellipse' || current === 'line' ||
             current === 'polygon' || current === 'star';
         const shapeBox = shapeTool && sel.length ? selectionBounds(now, sel) : null;
-        const onShapeHandle = shapeBox ? handleAt(latest.current.view, shapeBox, screen) : null;
+        const onShapeHandle = shapeBox ? handleAt(latest.current.view, shapeBox, screen, true) : null;
         if (shapeTool && !onShapeHandle) {
             /*
              * 起点也吸附。
@@ -2330,7 +2322,9 @@ export const useEditor = (initial?: Doc) => {
             const onGrad = idleRig ? gradientHandleAt(idleRig, screen) : null;
             setOnGradHandle(onGrad);
             // 渐变把手压在缩放把手上时，光标要说的是渐变 —— 按下去做的就是它。
-            setOnHandle(!onGrad && box ? handleAt(latest.current.view, box, screen) : null);
+            const hand = latest.current.tool;
+            const drawing = hand === 'rect' || hand === 'ellipse' || hand === 'line' || hand === 'polygon' || hand === 'star';
+            setOnHandle(!onGrad && box && (hand === 'select' || drawing) ? handleAt(latest.current.view, box, screen, drawing) : null);
             return;
         }
 
@@ -2798,6 +2792,21 @@ export const useEditor = (initial?: Doc) => {
         (e.currentTarget as Element).releasePointerCapture?.(e.pointerId);
 
         switch (active.kind) {
+        case 'pick': {
+            const picked = pickColour.current?.(localPoint(e));
+            const {doc: now, selection: sel} = latest.current;
+            if (picked) {
+                setStyle(was => ({...was, fills: [solid(picked)]}));
+                // 选着东西就顺手涂上去，没选就只是记下来给下一笔用。
+                if (sel.length) {
+                    commit(editFills(now, sel, fills => (fills.length
+                        ? fills.map((f, i) => (i === 0 ? solid(picked) : f))
+                        : [solid(picked)])));
+                }
+            }
+            setTool('select');
+            break;
+        }
         case 'bitmapArea': {
             const to = toDocument(latest.current.view, localPoint(e));
             const box = rectFrom(active.from, to);
@@ -3482,6 +3491,10 @@ export const useEditor = (initial?: Doc) => {
         view,
         setView,
         hover,
+        /** 图层列表里指着哪一层，画布上那个图形也亮起来。 */
+        setHover,
+        trial,
+        setTrial,
         band,
         dragging,
         style,
@@ -3944,13 +3957,12 @@ export const useEditor = (initial?: Doc) => {
         /**
          * 此刻该用什么形状的鼠标；null = 按工具自己的默认来。
          *
-         * 控制点上的箭头方向要跟着选框旋转：把一个形状转 90° 之后，原来右边那个把手
-         * 已经在下面了，它就该显示上下箭头而不是左右。
+         * 选框不摆一圈手柄，边、角、角外侧各能做什么由它说。
          */
         handleCursor: onGradHandle
             ? gradientCursor(onGradHandle)
             : onHandle
-                ? cursorForHandle(onHandle, latest.current.view.matrix)
+                ? cursorForHandle(onHandle)
                 : null,
         /** 该给哪一层填充画渐变控制器，没有就是 null。 */
         gradientTarget,

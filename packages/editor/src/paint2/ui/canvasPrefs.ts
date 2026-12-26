@@ -118,6 +118,16 @@ export const useSnapping = (): TogglePref => {
     return {on, toggle: () => write(SNAP_KEY, on ? '0' : '1')};
 };
 
+/** 背景网格和造型中心的十字，默认开着。 */
+const GRID_KEY = 'paint2.grid';
+const gridSnapshot = (): string => read(GRID_KEY) ?? '1';
+
+export const useGrid = (): TogglePref => {
+    const stored = useSyncExternalStore(subscribe, gridSnapshot, gridSnapshot);
+    const on = stored !== '0';
+    return {on, toggle: () => write(GRID_KEY, on ? '0' : '1')};
+};
+
 /**
  * 框选怎么算选中：默认「碰到就算」。
  *

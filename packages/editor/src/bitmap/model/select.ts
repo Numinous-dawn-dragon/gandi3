@@ -130,6 +130,42 @@ export const ellipsePoints = (a: Point, b: Point): Point[] => {
     });
 };
 
+/** 首尾相接的线段连成一圈一圈的，虚线才能顺着走，不会在每个拐角从头来。每圈是 [x, y, x, y, …]，末尾不重复起点。 */
+export const loopsOf = (edges: readonly number[]): number[][] => {
+    const at = new Map<string, number[]>();
+    const key = (x: number, y: number): string => `${x},${y}`;
+    const count = edges.length / 4;
+    for (let i = 0; i < count; i++) {
+        for (const end of [0, 2]) {
+            const k = key(edges[(i * 4) + end], edges[(i * 4) + end + 1]);
+            const list = at.get(k);
+            if (list) list.push(i); else at.set(k, [i]);
+        }
+    }
+    const used = new Uint8Array(count);
+    const loops: number[][] = [];
+    for (let first = 0; first < count; first++) {
+        if (used[first]) {
+            continue;
+        }
+        used[first] = 1;
+        const loop = [edges[first * 4], edges[(first * 4) + 1]];
+        let [x, y] = [edges[(first * 4) + 2], edges[(first * 4) + 3]];
+        while (x !== loop[0] || y !== loop[1]) {
+            loop.push(x, y);
+            const next = at.get(key(x, y))?.find(i => !used[i]);
+            if (next === undefined) {
+                break;
+            }
+            used[next] = 1;
+            const o = next * 4;
+            [x, y] = edges[o] === x && edges[o + 1] === y ? [edges[o + 2], edges[o + 3]] : [edges[o], edges[o + 1]];
+        }
+        loops.push(loop);
+    }
+    return loops;
+};
+
 /** 选区的边：一段段横竖线 [x0, y0, x1, y1]，沿像素格子走，给蚂蚁线用。 */
 export const edgesOf = ({mask, box}: Selection, width: number): number[] => {
     const out: number[] = [];

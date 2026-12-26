@@ -1,3 +1,4 @@
+import {Choice} from '@/paint2/ui/Fly';
 import {useEffect, useState} from 'react';
 import {LuChevronDown, LuDatabase, LuPlus, LuX} from 'react-icons/lu';
 import {bindingHints, type Hint} from './bindingHints';
@@ -43,31 +44,31 @@ export const DataControls = ({config, page, change, variables, lists, templates,
             <input value={value ?? ''} title={value || hint} placeholder={hint} onChange={e => set(e.target.value)}/>
             {!!options.length && <span className="p2-pick">
                 <LuChevronDown size={13}/>
-                <select value="" title={t('从数据中选择')} aria-label={t('从数据中选择')}
+                <Choice value="" title={t('从数据中选择')} aria-label={t('从数据中选择')}
                     onChange={e => set(options[Number(e.target.value)].path)}>
                     <option disabled value="">{t('从数据中选择')}</option>
                     {options.map(({path: p, name}, i) =>
                         <option key={i} value={i}>{name}{p.startsWith('@') ? '  ·  ' + p : ''}</option>)}
-                </select>
+                </Choice>
             </span>}
         </span>;
     const enums = (key: 'entrance' | 'easing', fallback: string) =>
-        <label>{label(key)}<select value={b[key] || fallback} onChange={e => update({[key]: e.target.value})}>
+        <label>{label(key)}<Choice value={b[key] || fallback} onChange={e => update({[key]: e.target.value})}>
             {Object.keys(schema.options[key]).map(k =>
                 <option key={k} value={k}>{getLocale() === 'en' ? k : schema.options[key][k]}</option>)}
-        </select></label>;
+        </Choice></label>;
     const sources = {item: t('当前数据项'), variable: t('变量'), list: t('列表'), param: t('组件参数'), literal: t('直接传值')};
     return <details className="p2-data p2-section" open={expanded} onToggle={e => setExpanded(e.currentTarget.open)}>
         <summary><LuDatabase size={14}/>{t('数据绑定')}
             {config && <small>{hints.summary || b.name || t('已绑定')}</small>}</summary>
-        <label>{t('数据源')}<select value={b.source || 'item'}
+        <label>{t('数据源')}<Choice value={b.source || 'item'}
             onChange={e => update({source: e.target.value as DataBinding['source'], name: ''})}>
             {Object.entries(sources).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select></label>
+        </Choice></label>
         {(b.source === 'variable' || b.source === 'list') && <label>{t('名称')}
-            <select value={b.name || ''} onChange={e => update({name: e.target.value})}>
+            <Choice value={b.name || ''} onChange={e => update({name: e.target.value})}>
                 {choices(b.source === 'list' ? lists : variables, b.name)}
-            </select></label>}
+            </Choice></label>}
         {b.source === 'literal' && <textarea rows={3} value={b.name || ''} placeholder="JSON"
             onChange={e => update({name: e.target.value})}/>}
         {b.source === 'param' && <label>{t('参数名')}<input value={b.name || ''}
@@ -81,9 +82,9 @@ export const DataControls = ({config, page, change, variables, lists, templates,
                 if (!e.target.checked) update({template: '', by: '', key: '', cases: undefined, select: ''});
             }}/></label>
             {repeat && <div className="p2-repeat">
-                <label>{t('默认组件')}<select value={b.template || ''} onChange={e => update({template: e.target.value})}>
+                <label>{t('默认组件')}<Choice value={b.template || ''} onChange={e => update({template: e.target.value})}>
                     {choices(templates, b.template)}
-                </select></label>
+                </Choice></label>
                 <label>{t('标识字段')}{path(b.key, key => update({key}), t('默认用键或序号'), hints.fields)}</label>
                 <label>{t('匹配字段')}{path(b.by, by => update({by}), t('按字段选组件'), hints.fields)}</label>
                 {(b.by || pairs.length > 0) && <>
@@ -93,17 +94,17 @@ export const DataControls = ({config, page, change, variables, lists, templates,
                     {pairs.map(([tag, name], i) => <div className="p2-bind-pair" key={i}>
                         <input aria-label={t('匹配值')} value={tag} placeholder={t('匹配值')} onChange={e =>
                             update({cases: pairs.map((p, j) => j === i ? [e.target.value, name] : p)})}/>
-                        <select aria-label={t('组件')} value={name} onChange={e =>
+                        <Choice aria-label={t('组件')} value={name} onChange={e =>
                             update({cases: pairs.map((p, j) => j === i ? [tag, e.target.value] : p)})}>
                             {choices(templates, name)}
-                        </select>
+                        </Choice>
                         <button aria-label={t('删除')} onClick={() => update({cases: pairs.filter((_, j) => j !== i)})}><LuX size={13}/></button>
                     </div>)}
                     <button onClick={() => update({cases: [...pairs, ['', '']]})}>＋ {t('添加匹配')}</button>
                 </>}
-                <label>{t('选中项存入')}<select value={b.select || ''} onChange={e => update({select: e.target.value})}>
+                <label>{t('选中项存入')}<Choice value={b.select || ''} onChange={e => update({select: e.target.value})}>
                     {choices(variables, b.select)}
-                </select></label>
+                </Choice></label>
                 <details><summary>{t('逐项入场')}</summary>
                     {enums('entrance', 'fade')}{enums('easing', 'out')}
                     <label>{t('入场秒数')}<input type="number" min={0} step={0.05} value={b.duration ?? 0}
@@ -122,7 +123,7 @@ export const DataControls = ({config, page, change, variables, lists, templates,
                 update({props: next});
             }}><LuX size={13}/></button>
         </div>)}
-        <select className="p2-bind-add" value="" onChange={e => update({props: {...props, [e.target.value]: '@item'}})}>
+        <Choice className="p2-bind-add" value="" onChange={e => update({props: {...props, [e.target.value]: '@item'}})}>
             <option value="" disabled>＋ {t('绑定属性')}</option>
             <optgroup label={t('常用')}>
                 {available.slice(0, 12).map(k => <option key={k} value={k}>{label(k)}</option>)}
@@ -131,7 +132,7 @@ export const DataControls = ({config, page, change, variables, lists, templates,
                 {available.slice(12).sort((a, b) => label(a).localeCompare(label(b))).map(k =>
                     <option key={k} value={k}>{label(k)}</option>)}
             </optgroup>
-        </select>
+        </Choice>
         {config && <button className="p2-ui-quiet" onClick={() => { setRepeat(false); change(undefined); }}>{t('解除数据绑定')}</button>}
     </details>;
 };

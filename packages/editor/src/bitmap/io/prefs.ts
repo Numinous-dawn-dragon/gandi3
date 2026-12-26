@@ -21,13 +21,36 @@ export interface Prefs {
     /** 移动、缩放时吸住边、中线和参考线。 */
     snap: boolean;
     rulers: boolean;
+    /** 画布上画出舞台有多大。 */
+    stageFrame: boolean;
+    /** 透明的地方用浅色还是深色的方格：白色的画在浅底上看不清。 */
+    backdrop: 'light' | 'dark';
+    /** 直接滚滚轮是移动画布还是缩放；按住 Ctrl 是另一种。 */
+    wheel: 'pan' | 'zoom';
+    /** 变换时保持宽高比；按住 Shift 临时反过来。 */
+    ratio: boolean;
+    colourMode: 'hsb' | 'rgb';
+    /** 右栏各块开着还是收着，没动过的不记。 */
+    sections: Record<string, boolean>;
+    /** 存的格式是第几版，见 moved。 */
+    v: number;
 }
 
 const KEY = 'gandi3.bitmap';
 
 const DEFAULTS: Prefs = {
     custom: [], recent: [], favourite: [], pressure: STRAIGHT, pinned: [], params: [], quickShape: true, quickShapeDelay: 600,
-    recentColours: [], expand: true, expandPixel: false, snap: true, rulers: false
+    recentColours: [], expand: false, expandPixel: false, snap: true, rulers: false, stageFrame: false, backdrop: 'light', wheel: 'pan', ratio: false,
+    colourMode: 'hsb', sections: {}, v: 2
+};
+
+/** 第一版默认就会自动扩大画布，存过任何一项偏好的人都带着它；文字、取色、历史记录现在一直在界面上，不用固定。 */
+const moved = (saved: Partial<Prefs>): Partial<Prefs> => {
+    if ((saved.v ?? 1) >= 2) {
+        return saved;
+    }
+    const {expand: _, ...rest} = saved;
+    return {...rest, v: 2, pinned: (saved.pinned ?? []).filter(id => !['text', 'pick', 'history'].includes(id))};
 };
 
 /** 笔尖图是字节数组，JSON 里写成 base64。 */
@@ -44,7 +67,7 @@ const listeners = new Set<() => void>();
 export const prefs = (): Prefs => {
     if (!current) {
         try {
-            current = {...DEFAULTS, ...JSON.parse(window.localStorage.getItem(KEY) ?? '{}', unpack)};
+            current = {...DEFAULTS, ...moved(JSON.parse(window.localStorage.getItem(KEY) ?? '{}', unpack))};
         } catch {
             current = DEFAULTS;
         }

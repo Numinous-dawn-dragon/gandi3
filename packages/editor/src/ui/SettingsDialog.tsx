@@ -788,26 +788,6 @@ const SettingsDialog: React.FC<{onClose: () => void; initialSection?: Section}> 
                                     />
                                 </Row>
 
-                                <Row
-                                    label={i18nT('显示高级路径操作')}
-                                    hint={i18nT('属性栏中显示「路径」分组（轮廓化描边、锥化、叶形、偏移、粗糙化、封套、锯齿等）')}
-                                >
-                                    <Toggle
-                                        on={settings.paintShowAdvancedPath}
-                                        onChange={on => setSetting('paintShowAdvancedPath', on)}
-                                    />
-                                </Row>
-
-                                <Row
-                                    label={i18nT('显示画布明暗底色切换')}
-                                    hint={i18nT('工具栏中显示画布深色 / 浅色底色切换按钮')}
-                                >
-                                    <Toggle
-                                        on={settings.paintShowBoardToggle}
-                                        onChange={on => setSetting('paintShowBoardToggle', on)}
-                                    />
-                                </Row>
-
                                 <div className="settings-group">{i18nT('高级')}</div>
                                 <Row label={i18nT('新作品默认开启原版增强')}>
                                     <Toggle

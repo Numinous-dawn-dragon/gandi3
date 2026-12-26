@@ -1040,7 +1040,8 @@
     background: var(--g-input);
     border: 1px solid transparent;
     border-radius: var(--p2-r-sm);
-    cursor: ew-resize;
+    /* 点进去打字是最常用的；真拖起来才换成左右箭头（.is-scrub）。 */
+    cursor: text;
     touch-action: none;
     transition:
         border-color calc(130ms * var(--g-motion)) ease, background calc(130ms * var(--g-motion)) ease, box-shadow calc(130ms * var(--g-motion)) ease,
@@ -1054,6 +1055,7 @@
 .p2-number.is-scrub {
     border-color: var(--g-accent);
     background: color-mix(in srgb, var(--g-accent) 12%, var(--g-input));
+    cursor: ew-resize;
 }
 
 .p2-number:focus-within {
@@ -1485,7 +1487,8 @@
     position: fixed;
     /* 菜单滚到头别把底下的面板也带着滚 —— 面板一滚菜单就关。 */
     overscroll-behavior: contain;
-    z-index: 200;
+    /* 常从卡片弹层（.anchor-pop，250）里开出来，要压过它；仍低于右键菜单和通知。 */
+    z-index: 255;
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -3383,7 +3386,6 @@ html:not([data-hover-expand="off"]) .p2-group-tool.has-more:hover .p2-tool-menu 
     background: var(--p2-well);
     border: 1px solid transparent;
     border-radius: var(--p2-bar-r);
-    cursor: ew-resize;
     /* 触摸屏上拖它就是调值，别让浏览器同时滚页面。 */
     touch-action: none;
     user-select: none;
@@ -3412,7 +3414,6 @@ html:not([data-hover-expand="off"]) .p2-group-tool.has-more:hover .p2-tool-menu 
     left: 0;
     background: color-mix(in srgb, var(--g-text) 10%, transparent);
     pointer-events: none;
-    transition: width calc(90ms * var(--g-motion)) linear;
 }
 
 .p2-scrub-label {
@@ -3653,6 +3654,8 @@ html:not([data-hover-expand="off"]) .p2-group-tool.has-more:hover .p2-tool-menu 
  * 圆心压在指针上，那里的系统光标是藏起来的。一圈粗环涂的是正中那一格的颜色，
  * 环外再描一道白、一道淡黑，放在什么底色上都看得出边界。
  */
+.is-asking, .is-asking * { cursor: var(--p2-asking) !important; }
+
 .p2-loupe {
     position: absolute;
     top: 0;
@@ -3671,15 +3674,15 @@ html:not([data-hover-expand="off"]) .p2-group-tool.has-more:hover .p2-tool-menu 
     top: 0;
     left: 0;
     display: block;
-    width: 105px;
-    height: 105px;
+    width: 77px;
+    height: 77px;
     background:
         linear-gradient(45deg, #9a9a9a 25%, transparent 25%, transparent 75%, #9a9a9a 75%),
         linear-gradient(45deg, #9a9a9a 25%, transparent 25%, transparent 75%, #9a9a9a 75%) #d6d6d6;
     background-position: 0 0, 7px 7px;
     background-size: 14px 14px;
     background-clip: padding-box;
-    border: 7px solid var(--p2-loupe-colour, transparent);
+    border: 6px solid var(--p2-loupe-colour, transparent);
     border-radius: 50%;
     box-shadow:
         0 0 0 2px #fff,
@@ -3696,7 +3699,7 @@ html:not([data-hover-expand="off"]) .p2-group-tool.has-more:hover .p2-tool-menu 
 
 .p2-loupe-chip {
     position: absolute;
-    top: 72px;
+    top: 56px;
     left: 0;
     display: flex;
     gap: 6px;
@@ -3998,7 +4001,6 @@ html:not([data-hover-expand="off"]) .p2-group-tool.has-more:hover .p2-tool-menu 
     flex: 1 1 0;
     min-width: 40px;
     height: 30px;
-    cursor: pointer;
     outline: none;
     touch-action: none;
     user-select: none;

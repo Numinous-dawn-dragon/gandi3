@@ -888,11 +888,10 @@
 /* 补间设置那块弹出面板 ---------------------------------------------------- */
 
 /*
- * z-index 190：**低于**下拉菜单（p2-select-menu 200）和拾色器（p2-cp 220）。
+ * z-index 190：**低于**下拉菜单（p2-select-menu 255）和拾色器（p2-cp 220）。
  *
  * 这块面板是个容器，不是叶子弹窗 —— 它里面的下拉是从它上面开出来的，必须盖在它
- * 上面。反过来把下拉调高更省事，但那是个共享组件，右栏和位图工具条也在用，调高
- * 就会连带越过拾色器和通知。谁开出谁，谁就该在下面。
+ * 上面。谁开出谁，谁就该在下面。
  */
 .p2-tw-panel {
     position: fixed;
@@ -1425,6 +1424,31 @@
     border-radius: calc(6px * var(--g-radius));
     cursor: pointer;
 }
+
+/*
+ * 矢量和位图编辑器自己带着停靠的栏：造型条也停在底下，栏与栏之间只有一条线。
+ * 舞台小窗要让开右栏，右栏有多宽由编辑器写在 --be-side-w 上。
+ */
+.paint-panel.is-docked { --dock-inset-right: var(--be-side-w, 0px); }
+.paint-panel.is-docked .paint-stage { min-height: 0; }
+.paint-panel.is-docked .p2-timeline {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    left: auto;
+    flex: 0 0 auto;
+    /* 矮的时候（浮窗常见）别把画布挤没了。 */
+    max-height: max(36px, 50%);
+    background: var(--g-panel);
+    border-color: color-mix(in srgb, var(--g-text) 9%, transparent);
+    border-width: 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+.paint-panel.is-docked .p2-tl-body { overflow-y: auto; scrollbar-width: none; }
+.paint-panel.is-docked .p2-tl-add { color: var(--g-text); background: color-mix(in srgb, var(--g-text) 13%, transparent); border-radius: calc(6px * var(--g-radius)); }
 
 /* ---- 自适应 ----------------------------------------------------------
  *

@@ -58,7 +58,6 @@ const PaintBar: React.FC<{editor: Editor}> = ({editor}) => {
                     min={0}
                     max={100}
                     suffix="%"
-                    scale={0.5}
                     title={t('路径平滑与节点精简强度（0% 为最精细）')}
                     onChange={editor.setBrushSmooth}
                 />
@@ -231,7 +230,6 @@ export const ShapeBar: React.FC<{editor: Editor}> = ({editor}) => {
                         value={editor.sides}
                         min={3}
                         max={60}
-                        scale={0.1}
                         onChange={n => editor.setSides(Math.round(n))}
                     />
                 </>

@@ -1,9 +1,11 @@
 import React, {useEffect, useRef} from 'react';
 import {Vec, vec} from '../model/geom';
 import {Editor} from './useEditor';
+import {endAsk, registerPickSource} from '@/ui/pickSource';
+import {pipette} from '@/bitmap/ui/cursors';
 
 /**
- * 取色时跟着指针的放大镜。
+ * 取色时的放大镜：按下鼠标才出来，拖着找，松手取到。没按着时只有一支吸管光标，不挡住画面。
  *
  * 圆里是指针周围放大的像素，正中那
  * 一格描了黑白两圈，就是点下去会取到的那个；外圈那道粗环涂的正是这个颜色，底下
@@ -16,7 +18,7 @@ import {Editor} from './useEditor';
  */
 
 /** 放大镜里看多少个像素（边长）。奇数，正中那一格才落在正中。 */
-const SPAN = 15;
+const SPAN = 11;
 /** 每个像素放大成几个屏幕像素。 */
 const CELL = 7;
 const SIZE = SPAN * CELL;
@@ -71,17 +73,19 @@ const PickLoupe: React.FC<{
     const shown = editor.tool === 'eyedropper';
     const latest = useRef({shown});
     latest.current = {shown};
+    /** 别处的颜色框要一个颜色：下一次按在画布上归它，见 ui/pickSource。 */
+    const asking = useRef<((colour: string) => void) | null>(null);
 
-    const sample = (screen: Vec): void => {
+    const sample = (screen: Vec): string | null => {
         const el = wrap.current;
         const canvas = view.current;
         if (!el || !canvas) {
-            return;
+            return null;
         }
-        const got = latest.current.shown ? peek.current?.(screen, SPAN) ?? null : null;
+        const got = latest.current.shown || asking.current ? peek.current?.(screen, SPAN) ?? null : null;
         if (!got) {
             el.classList.remove('is-on');
-            return;
+            return null;
         }
 
         const dpr = Math.max(1, window.devicePixelRatio || 1);
@@ -98,7 +102,7 @@ const PickLoupe: React.FC<{
         }
         const srcCtx = src.current.getContext('2d');
         if (!ctx || !srcCtx) {
-            return;
+            return null;
         }
         const image = srcCtx.createImageData(SPAN, SPAN);
         image.data.set(got.data);
@@ -127,6 +131,7 @@ const PickLoupe: React.FC<{
         }
         el.style.transform = `translate(${screen.x}px, ${screen.y}px)`;
         el.classList.add('is-on');
+        return got.colour;
     };
 
     useEffect(() => {
@@ -135,21 +140,47 @@ const PickLoupe: React.FC<{
             return undefined;
         }
         const move = (e: PointerEvent): void => {
+            if (!(e.buttons & 1)) {
+                return;
+            }
             const box = host.getBoundingClientRect();
             last.current = vec(e.clientX - box.left, e.clientY - box.top);
-            sample(last.current);
+            const colour = sample(last.current);
+            if (asking.current) {
+                e.stopPropagation();
+                e.preventDefault();
+                if (colour) asking.current(colour);
+            }
         };
-        const leave = (): void => {
+        const hide = (): void => {
             last.current = null;
             wrap.current?.classList.remove('is-on');
         };
-        host.addEventListener('pointermove', move);
-        host.addEventListener('pointerdown', move);
-        host.addEventListener('pointerleave', leave);
+        const ask = (take: ((colour: string) => void) | null): void => {
+            asking.current = take;
+            host.style.setProperty('--p2-asking', take ? pipette() : '');
+            host.classList.toggle('is-asking', Boolean(take));
+        };
+        const up = (e: PointerEvent): void => {
+            hide();
+            if (asking.current) {
+                e.stopPropagation();
+                ask(null);
+                endAsk();
+            }
+        };
+        // 捕获阶段：给颜色框取色的那一下，不能再当成在画布上点东西。
+        host.addEventListener('pointermove', move, true);
+        host.addEventListener('pointerdown', move, true);
+        host.addEventListener('pointerup', up, true);
+        host.addEventListener('pointercancel', up, true);
+        const off = registerPickSource({host, ask});
         return () => {
-            host.removeEventListener('pointermove', move);
-            host.removeEventListener('pointerdown', move);
-            host.removeEventListener('pointerleave', leave);
+            off();
+            host.removeEventListener('pointermove', move, true);
+            host.removeEventListener('pointerdown', move, true);
+            host.removeEventListener('pointerup', up, true);
+            host.removeEventListener('pointercancel', up, true);
         };
     // sample 只读 ref，挂一次就够。
     // eslint-disable-next-line react-hooks/exhaustive-deps

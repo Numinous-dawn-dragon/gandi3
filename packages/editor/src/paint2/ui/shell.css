@@ -1,0 +1,341 @@
+/*
+ * 矢量编辑器。尺寸只用这一套，不另写经验值：
+ *   间距 4 / 8 / 12 / 16；控件高 28；图标钮 24（工具条 32）；顶上两条都是 48，左右的线对齐。
+ *   右栏 240 = 16 + 88 + 8 + 88 + 8 + 24 + 8，每一行都落在这几列上。
+ *   字：标题 13、节名和内容 12、标签 11；行高 16。
+ *   圆角同心：外圆角 = 内圆角 + 内边距（6 + 6 = 12）。
+ *
+ * 变量放在 :root：弹层和拾色器都挂在 body 上，也要用。
+ */
+:root {
+    --ve-h: 28px;
+    --ve-r: calc(6px * var(--g-radius));
+    --ve-well: color-mix(in srgb, var(--g-text) 6%, transparent);
+    --ve-hover: color-mix(in srgb, var(--g-text) 10%, transparent);
+    --ve-line: color-mix(in srgb, var(--g-text) 9%, transparent);
+    --ve-soft: color-mix(in srgb, var(--g-text) 86%, transparent);
+    --ve-dim: color-mix(in srgb, var(--g-text) 52%, transparent);
+    --ve-solid: var(--g-panel-solid, var(--g-panel));
+    --ve-lift: 0 1px 2px rgb(0 0 0 / calc(16% * var(--g-shadow))), 0 8px 24px -10px rgb(0 0 0 / calc(40% * var(--g-shadow)));
+}
+.ve { position: relative; font-size: 12px; line-height: 16px; outline: none; }
+/* 图层、属性放在别人的栏里时（场景布局）只借样子，不借骨架。 */
+.ve.is-embed { display: block; height: auto; background: none; }
+.gui-native-layers > .ve.is-embed { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.ve :is(button, input, textarea, [role='slider']):focus-visible { outline: 1.5px solid var(--g-accent); outline-offset: -1.5px; }
+.ve-gap { flex: 1 1 auto; }
+
+/* 骨架 */
+.ve :is(.ve-left, .ve-right) { position: relative; box-sizing: border-box; display: flex; flex: 0 0 var(--ve-w); flex-direction: column; width: var(--ve-w); min-width: 0; min-height: 0; background: var(--g-panel); }
+.ve .ve-left { order: -1; border-right: 1px solid var(--ve-line); }
+.ve .ve-right { border-left: 1px solid var(--ve-line); }
+/* 窄了就盖在画布上，留一条画布看得见自己在改什么 */
+.ve :is(.ve-left, .ve-right).is-over { position: absolute; top: 0; bottom: 0; z-index: 20; max-width: calc(100% - 48px); background: var(--ve-solid); box-shadow: var(--ve-lift); }
+.ve .ve-left.is-over { left: 0; }
+.ve .ve-right.is-over { right: 0; }
+.ve-edge { position: absolute; top: 0; bottom: 0; z-index: 3; width: 8px; cursor: col-resize; touch-action: none; }
+.ve-edge.is-left { right: -4px; }
+.ve-edge.is-right { left: -4px; }
+.ve-edge::after { position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; content: ''; background: var(--g-accent); opacity: 0; transition: opacity calc(120ms * var(--g-motion)) ease; }
+.ve-edge:is(:hover, :active)::after { opacity: 0.6; }
+.ve-bar { box-sizing: border-box; display: flex; flex: 0 0 48px; align-items: center; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--ve-line); }
+.ve.p2 .ve-tab { height: 24px; padding: 0 8px; font: inherit; color: var(--ve-dim); white-space: nowrap; background: none; border: 0; border-radius: var(--ve-r); cursor: pointer; }
+.ve.p2 .ve-tab:hover { color: var(--g-text); }
+.ve.p2 .ve-tab[aria-selected='true'] { font-weight: 500; color: var(--g-text); background: var(--ve-hover); }
+.ve-scroll { flex: 1; min-width: 0; min-height: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; }
+.ve-scroll > div > .ve-part:first-child { border-top: 0; }
+.ve-scroll > div > * + .ve-head { border-top: 1px solid var(--ve-line); }
+
+.ve.p2 .ve-btn { display: grid; flex: 0 0 24px; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--ve-soft); background: none; border: 0; border-radius: var(--ve-r); cursor: pointer; }
+.ve.p2 .ve-btn > svg { width: 16px; height: 16px; }
+.ve.p2 .ve-btn:is(:hover, .is-open) { color: var(--g-text); background: var(--ve-hover); }
+.ve.p2 .ve-btn.is-on { color: var(--g-text); background: color-mix(in srgb, var(--g-text) 14%, transparent); }
+.ve.p2 .ve-btn.is-used { color: var(--g-accent); }
+.ve.p2 .ve-btn:disabled { color: var(--ve-dim); background: none; opacity: 0.5; cursor: default; }
+.ve.p2 .is-open:is(.ve-caret, .ve-zoom, .ve-field) { color: var(--g-text); background: var(--ve-hover); }
+.ve.p2 .ve-zoom { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 8px; font: inherit; font-variant-numeric: tabular-nums; color: var(--ve-soft); background: none; border: 0; border-radius: var(--ve-r); cursor: pointer; }
+.ve.p2 .ve-zoom:hover { color: var(--g-text); background: var(--ve-hover); }
+.ve.p2 .ve-zoom svg { width: 12px; height: 12px; color: var(--ve-dim); }
+/* 相机还没摆好时数字是空的，先占住位置，填上去时旁边的按钮不挪 */
+.ve-zoom > span { min-width: 34px; text-align: right; }
+
+/* 工具条：浮在画布上面。两头的卡片各占一格，工具始终在正中 */
+.ve-lane { position: absolute; top: 12px; right: 12px; left: 12px; z-index: 9; display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; gap: 8px; align-items: start; pointer-events: none; }
+.ve .p2-stage.has-rulers .ve-lane { top: 30px; left: 30px; }
+.ve-lane-left, .ve-lane-right { display: flex; }
+.ve-lane-right { justify-content: flex-end; }
+.ve-lane-mid { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.ve-lane.is-stacked { grid-template-columns: 1fr 1fr; }
+.ve-lane.is-stacked .ve-lane-mid { grid-row: 2; grid-column: 1 / -1; }
+.ve-card, .ve-lane .p2-nodebar, .ve-mode:not(:empty) { box-sizing: border-box; display: flex; align-items: center; gap: 4px; max-width: 100%; padding: 6px; overflow-x: auto; scrollbar-width: none; cursor: default; pointer-events: auto; background: var(--ve-solid); border: 1px solid var(--ve-line); border-radius: calc(12px * var(--g-radius)); box-shadow: var(--ve-lift); }
+.ve-lane .p2-nodebar { flex-wrap: nowrap; justify-content: flex-start; margin: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.ve-lane .p2-nodebar > * { flex-shrink: 0; }
+.ve-under { display: contents; }
+.ve-mode:not(:empty) { gap: 12px; padding-left: 12px; white-space: nowrap; }
+.ve-lane-left .ve-card, .ve-lane-right .ve-card { min-height: 46px; padding: 6px 10px; }
+.ve-tools { display: flex; align-items: center; gap: 4px; }
+.ve-tools > i { flex: 0 0 1px; height: 16px; margin: 0 4px; background: var(--ve-line); }
+.ve.p2 .ve-tools :is(.ve-btn, .p2-current) { flex: 0 0 32px; width: 32px; height: 32px; border-radius: var(--ve-r); }
+.ve.p2 .ve-tools .p2-current:is(:hover, .is-open) { background: var(--ve-hover); }
+.ve.p2 .ve-tools .ve-btn > svg { width: 18px; height: 18px; }
+.ve.p2 .ve-tools .ve-btn.is-on { color: var(--g-on-accent); background: var(--g-accent); }
+.ve-tool { display: flex; }
+.ve.p2 .ve-caret { display: grid; place-items: center; width: 16px; height: 32px; padding: 0; color: var(--ve-dim); background: none; border: 0; border-radius: var(--ve-r); cursor: pointer; }
+.ve.p2 .ve-caret > svg { width: 12px; height: 12px; }
+.ve.p2 .ve-caret:hover { color: var(--g-text); background: var(--ve-hover); }
+
+/* 画布上的零碎：外面没有浮着的栏要让了 */
+.ve .p2-status { bottom: 16px; }
+.ve:has(.ve-lane.is-stacked) .p2-flash { top: 116px; }
+.ve .p2-chip { background: var(--ve-solid); border-color: var(--ve-line); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--ve-lift); }
+.ve .p2-scroll-x { right: 14px; bottom: 0; left: 0; }
+.ve .p2-stage.has-rulers .p2-scroll-x { left: 18px; }
+.ve .p2-scroll-y { top: 0; right: 0; bottom: 14px; }
+.ve .p2-stage.has-rulers .p2-scroll-y { top: 18px; }
+.ve .p2-ruler, .ve .p2-ruler-corner { background: var(--g-panel); --p2-ruler-faint: color-mix(in srgb, var(--g-text-dim) 32%, transparent); --p2-ruler-band: color-mix(in srgb, var(--g-accent) 16%, transparent); }
+
+/* 组件 */
+.ve .p2-comps { flex: 1; width: 100%; min-height: 0; padding: 12px; gap: 12px; overflow-y: auto; border: 0; box-sizing: border-box; scrollbar-width: none; }
+.ve .p2-comps-grid { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; padding: 0; overflow: visible; }
+.ve .p2-comps .ve-note { padding: 0; }
+.ve .p2-comps > .ve-wide { flex: 0 0 var(--ve-h); }
+.ve .p2-layers, .ve .p2-layers-list { width: 100%; min-width: 0; }
+
+/* 左：图层 */
+/* 一行 32，底条只有 24：行跟行之间透气，点的地方还是整行。列：箭头 16、图标 16、空 8、名字；每深一级缩 16，正好对上一级的图标。 */
+.ve .p2-layers-list { box-sizing: border-box; padding: 8px; }
+.ve .p2-layer { position: relative; isolation: isolate; box-sizing: border-box; height: 32px; gap: 0; padding-right: 4px; font-size: 12px; color: var(--ve-soft); background: none; }
+.ve .p2-layer::before { position: absolute; inset: 4px 0; z-index: -1; content: ''; border-radius: var(--ve-r); }
+.ve .p2-layer:is(:hover, .is-hover) { color: var(--g-text); background: none; }
+.ve .p2-layer:is(:hover, .is-hover)::before { background: var(--ve-well); }
+.ve .p2-layer.is-on { color: var(--g-text); background: none; box-shadow: none; }
+.ve .p2-layer.is-on::before { background: color-mix(in srgb, var(--g-accent) 20%, transparent); }
+.ve .p2-layer.is-inside::before { background: color-mix(in srgb, var(--g-accent) 9%, transparent); }
+/* 连着的几行是一整块，不是一排按钮；选中组的里面淡一档，也连在一起 */
+.ve .p2-layer:is(.is-on, .is-inside):has(+ .p2-layer:is(.is-on, .is-inside))::before { bottom: 0; border-bottom-right-radius: 0; border-bottom-left-radius: 0; }
+.ve .p2-layer:is(.is-on, .is-inside) + .p2-layer:is(.is-on, .is-inside)::before { top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+.ve .p2-layer.is-on .p2-layer-name { font-weight: 400; }
+.ve .p2-layer.is-drop-above::after, .ve .p2-layer.is-drop-below::after { position: absolute; right: 0; left: 0; height: 2px; content: ''; background: var(--g-accent); border-radius: 1px; }
+.ve .p2-layer.is-drop-above::after { top: -1px; }
+.ve .p2-layer.is-drop-below::after { bottom: -1px; }
+.ve .p2-layer:is(.is-drop-above, .is-drop-below, .is-drop-into) { box-shadow: none; }
+.ve .p2-layer.is-drop-into::before { background: color-mix(in srgb, var(--g-accent) 14%, transparent); box-shadow: inset 0 0 0 1.5px var(--g-accent); }
+.ve :is(.p2-caret, .p2-caret-space) { display: grid; flex: 0 0 16px; place-items: center; width: 16px; height: 24px; margin: 0; padding: 0; color: color-mix(in srgb, var(--g-text) 38%, transparent); }
+.ve .p2-caret:hover { color: var(--g-text); }
+.ve .p2-caret svg { width: 9px; height: 9px; }
+.ve .p2-layer-icon { margin-right: 8px; }
+.ve-mark { display: grid; place-items: center; width: 16px; height: 16px; color: color-mix(in srgb, var(--g-text) 46%, transparent); }
+.ve-mark svg { width: 13px; height: 13px; stroke-width: 1.6; }
+.ve-mark svg.is-outline { width: 11px; height: 11px; overflow: visible; stroke-width: 1.1; }
+.ve-mark.is-ui { color: var(--g-accent); }
+.ve .p2-layer.is-on .ve-mark:not(.is-ui) { color: color-mix(in srgb, var(--g-text) 72%, transparent); }
+.ve .p2-layer-btn { display: none; width: 24px; height: 24px; padding: 0; color: var(--ve-soft); opacity: 1; }
+.ve .p2-layer:hover .p2-layer-btn, .ve .p2-layer-btn.is-active { display: grid; place-items: center; opacity: 1; }
+.ve .p2-layer-btn:hover { color: var(--g-text); background: none; }
+.ve .p2-layer-btn.is-active { color: var(--ve-dim); }
+.ve .p2-layer-btn svg { width: 14px; height: 14px; }
+.ve .p2-layer-btn:nth-last-child(2) { order: 2; }
+.ve .p2-layer-rename { height: 24px; margin-left: -5px; padding: 0 4px; font-size: 12px; background: var(--ve-solid); border-radius: 4px; }
+
+/* 右：属性 */
+.ve-head { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 8px 0 16px; }
+.ve-head > b { overflow: hidden; font-size: 13px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.ve-under-head { padding: 0 8px 16px 16px; }
+.ve-part { display: flex; flex-direction: column; gap: 12px; padding: 0 8px 16px 16px; border-top: 1px solid var(--ve-line); }
+.ve-part > header { display: flex; align-items: center; height: 40px; margin-bottom: -12px; }
+.ve-part > header > b { font-size: 12px; }
+.ve-part.is-bare { padding-bottom: 0; }
+.ve-part.is-bare > header { margin-bottom: 0; }
+.ve-part.is-bare > header > b { font-weight: 400; color: var(--ve-dim); }
+.ve-part.is-last { padding: 16px; }
+
+.ve-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 24px; column-gap: 8px; align-items: center; }
+.ve-row > .is-wide { grid-column: 1 / 3; }
+.ve-row > .ve-slot { display: grid; grid-column: 3; }
+.ve-labels { margin-bottom: 4px; font-size: 11px; line-height: 16px; color: var(--ve-dim); }
+
+.ve-buttons { display: flex; gap: 1px; height: var(--ve-h); overflow: hidden; border-radius: var(--ve-r); }
+.ve.p2 .ve-buttons button { display: grid; flex: 1 1 0; place-items: center; min-width: 0; padding: 0; color: var(--ve-soft); background: var(--ve-well); border: 0; border-radius: 0; cursor: pointer; }
+.ve.p2 .ve-buttons button:hover { color: var(--g-text); background: var(--ve-hover); }
+.ve-buttons svg { width: 14px; height: 14px; }
+
+:is(.ve-right, .is-embed) :is(.p2-number, .p2-number:hover, .p2-number:focus-within) { box-sizing: border-box; gap: 0; min-width: 0; height: var(--ve-h); padding: 0 8px; background: var(--ve-well); border: 1px solid transparent; border-radius: var(--ve-r); box-shadow: none; }
+:is(.ve-right, .is-embed) .ve-row .p2-number:hover { background: var(--ve-hover); }
+:is(.ve-right, .is-embed) .ve-row .p2-number:focus-within { background: none; border-color: var(--g-accent); }
+:is(.ve-right, .is-embed) .ve-row .p2-number.is-scrub { background: var(--ve-hover); border-color: transparent; }
+:is(.ve-right, .is-embed) .p2-number-label { display: flex; flex: 0 0 20px; font-size: 12px; color: var(--ve-dim); white-space: nowrap; }
+/* 数和单位挨着写：100%，中间不空一大截 */
+:is(.ve-right, .is-embed) .p2-number input { flex: 0 1 auto; width: auto; min-width: 1ch; padding: 0; field-sizing: content; }
+:is(.ve-right, .is-embed) .p2-number-suffix { font-size: 12px; color: var(--g-text); }
+
+.ve.p2 .p2-seg { box-sizing: border-box; width: 100%; height: var(--ve-h); padding: 2px; background: var(--ve-well); border-radius: var(--ve-r); }
+.ve.p2 .p2-seg button { flex: 1 1 0; min-width: 0; height: 100%; padding: 0; color: var(--ve-dim); border-radius: calc(4px * var(--g-radius)); }
+.ve.p2 .p2-seg button:hover { color: var(--g-text); }
+.ve.p2 .p2-seg button.is-on { color: var(--g-text); background: color-mix(in srgb, var(--g-text) 14%, var(--ve-solid)); box-shadow: none; }
+[data-theme='light'] .ve.p2 .p2-seg button.is-on { background: var(--ve-solid); box-shadow: 0 0 0 1px var(--ve-line); }
+.ve.p2 .ve-wide { box-sizing: border-box; width: 100%; height: var(--ve-h); font: inherit; color: var(--ve-soft); background: var(--ve-well); border: 0; border-radius: var(--ve-r); cursor: pointer; }
+.ve.p2 .ve-part:not(.is-last) > .ve-wide { width: calc(100% - 8px); }
+.ve.p2 .ve-wide:hover { color: var(--g-text); background: var(--ve-hover); }
+
+/* 颜色：色块、色值、不透明度是一格 */
+.ve-paint { display: flex; align-items: center; min-width: 0; }
+.ve-paint > .p2-colour { box-sizing: border-box; flex: 1 1 0; gap: 0; min-width: 0; height: var(--ve-h); padding-left: 6px; overflow: hidden; background: var(--ve-well); border-radius: var(--ve-r); }
+.ve-paint > .p2-colour:hover { background: var(--ve-hover); }
+.ve-paint.is-off > :first-child { opacity: 0.45; }
+.ve-paint .p2-colour-chip { flex: 0 0 16px; width: 16px; height: 16px; border: 0; border-radius: 4px; box-shadow: 0 0 0 1px var(--ve-line); }
+.ve-paint .p2-colour-chip:hover { box-shadow: 0 0 0 1.5px var(--ve-dim); transform: none; }
+.ve-paint .p2-colour :is(.p2-colour-hex, .p2-colour-hex:hover, .p2-colour-hex:focus) { flex: 1 1 0; width: 0; min-width: 0; height: 100%; padding: 0 0 0 8px; font-variant-numeric: tabular-nums; letter-spacing: 0; background: none; border: 0; box-shadow: none; }
+.ve-paint .p2-colour :is(.p2-number, .p2-number:hover, .p2-number:focus-within) { flex: 0 0 48px; height: 100%; padding: 0 0 0 8px; background: none; border: 0; border-left: 1px solid var(--ve-solid); border-radius: 0; }
+.ve-paint .p2-row-actions { gap: 0; margin-left: 8px; opacity: 1; }
+.ve-paint .p2-row-actions .p2-icon { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--ve-dim); border-radius: var(--ve-r); }
+.ve-paint .p2-row-actions .p2-icon:hover { color: var(--g-text); background: var(--ve-hover); }
+.ve-paint .p2-row-actions svg { width: 16px; height: 16px; }
+.ve.p2 .ve-field { box-sizing: border-box; display: flex; flex: 1 1 0; align-items: center; gap: 8px; min-width: 0; height: var(--ve-h); padding: 0 8px 0 6px; font: inherit; color: var(--g-text); text-align: left; background: var(--ve-well); border: 0; border-radius: var(--ve-r); cursor: pointer; }
+.ve.p2 .ve-field:is(:hover, .is-open) { background: var(--ve-hover); }
+.ve-field > :is(i, svg) { flex: 0 0 16px; width: 16px; height: 16px; border-radius: 4px; }
+.ve-field > svg { color: var(--ve-dim); }
+
+/* 用到的颜色：一排色块 */
+.ve-colours { display: grid; grid-template-columns: repeat(7, 24px); justify-content: space-between; row-gap: 8px; padding-right: 8px; }
+.ve-colours button { box-sizing: border-box; width: 24px; height: 24px; border: 0; border-radius: var(--ve-r); box-shadow: 0 0 0 1px var(--ve-line); }
+.ve-colours button:hover { box-shadow: 0 0 0 1px var(--ve-solid), 0 0 0 2.5px var(--ve-dim); transform: none; }
+
+/* 手上工具的设置 */
+.ve-options .p2-nodebar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; width: auto; margin: 0 8px 0 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.ve-options .p2-nodebar > .p2-sep, .ve-options .p2-nodebar-hint, .ve-options.is-shape .p2-brush-kinds { display: none; }
+.ve-options .p2-brush-kinds { grid-column: 1 / -1; gap: 1px; height: var(--ve-h); overflow: hidden; border-radius: var(--ve-r); }
+.ve.p2 .ve-options .p2-icon-button.p2-brush-kind { flex: 1; height: 100%; color: var(--ve-dim); background: var(--ve-well); border: 0; border-radius: 0; }
+.ve.p2 .ve-options .p2-icon-button.p2-brush-kind.is-on { color: var(--g-text); background: color-mix(in srgb, var(--g-text) 18%, transparent); }
+.ve-options .p2-scrub { box-sizing: border-box; width: auto; height: var(--ve-h); background: var(--ve-well); border-radius: var(--ve-r); }
+.ve-options :is(.p2-scrub-label, .p2-scrub-value) { font-size: 12px; }
+.ve-options .p2-style-label { align-self: center; font-size: 12px; color: var(--ve-soft); }
+.ve-options .p2-colour-chip { justify-self: end; width: 24px; height: 24px; border: 0; border-radius: var(--ve-r); box-shadow: 0 0 0 1px var(--ve-line); }
+.ve-options .p2-style-width { grid-column: 1 / -1; width: auto; }
+.ve-options .p2-number-label { flex: 0 0 auto; margin-right: 8px; }
+.ve-options .p2-ctx-group { grid-column: 1 / -1; flex-wrap: wrap; gap: 8px; padding: 0 !important; border: 0 !important; }
+.ve-options .p2-ctx-group:has(.p2-ctx-button[aria-pressed]) { display: none; }
+.ve-options .p2-ctx-hint { white-space: normal; line-height: 18px; color: var(--ve-dim); }
+.ve-options .p2-ctx > .p2-ctx-group:first-child { display: contents; }
+.ve-options .p2-ctx .p2-seg { grid-column: 1 / -1; }
+.ve-options .p2-ctx .p2-ctx-field { box-sizing: border-box; height: var(--ve-h); padding: 0 8px; font-size: 12px; background: var(--ve-well); border-radius: var(--ve-r); }
+.ve-options .p2-ctx .p2-ctx-field input { flex: 1; width: 0; height: 100%; padding: 0; background: none; border: 0; }
+.ve-options .p2-ctx > .p2-ctx-group:has(> .p2-icon-button) { grid-column: auto; justify-self: end; }
+.ve-options .p2-icon-button:not(.p2-brush-kind) { width: 24px; height: 24px; background: none; }
+
+/* 界面造型：绘制 / 界面两页，和左栏的页签一个样 */
+.ve-ui .p2-ui-controls { padding: 12px 16px 16px; container-type: normal; }
+.ve-part.ve-ui { gap: 8px; }
+.ve-part.ve-ui .p2-ui-controls { padding: 0; border: 0; }
+.ve.p2 .ve-ui .p2-ui-controls :is(button, input:not([type='checkbox']), textarea):not(:where(.p2-field *)) { min-height: 28px; padding: 0 8px; font-size: 12px; line-height: 16px; color: var(--g-text); background: var(--ve-well); border: 1px solid transparent; border-radius: var(--ve-r); }
+.ve.p2 .ve-ui .p2-ui-controls textarea { padding: 6px 8px; }
+.ve.p2 .ve-ui .p2-ui-controls :is(input:not([type='checkbox']), textarea):not(:where(.p2-field *)):focus { background: none; border-color: var(--g-accent); outline: none; }
+.ve.p2 .ve-ui .p2-ui-controls button:not(:where(.p2-field *)) { gap: 6px; color: var(--ve-soft); }
+.ve.p2 .ve-ui .p2-ui-controls button:not(:disabled):not(:where(.p2-field *)):is(:hover, [aria-expanded='true'], [aria-pressed='true']) { color: var(--g-text); background: var(--ve-hover); border-color: transparent; }
+.ve.p2 .ve-ui .p2-ui-controls button + button { margin-top: 8px; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-ui-row { gap: 8px; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-ui-row button { margin: 0; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-ui-row button:last-child { flex: 0 0 28px; width: 28px; padding: 0; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-control-grid { gap: 8px; margin: 8px 0 0; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-control-grid button { gap: 6px; height: 60px; margin: 0; padding: 0; font-size: 11px; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-control-grid svg { width: 18px; height: 18px; color: var(--ve-soft); }
+.ve.p2 .ve-ui .p2-ui-controls label { grid-template-columns: 64px minmax(0, 1fr); gap: 8px; min-height: 28px; margin: 8px 0; color: var(--ve-soft); }
+.ve.p2 .ve-ui .p2-ui-controls label:has(> input[type='checkbox']) { grid-template-columns: 1fr min-content; }
+.ve.p2 .ve-ui .p2-ui-controls label > .ve-choice { width: 100%; }
+.ve.p2 .ve-ui .p2-ui-controls .ve-choice { justify-content: space-between; gap: 4px; min-width: 0; margin: 0; padding: 0 6px 0 8px; text-align: left; }
+.ve-choice > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ve-choice > svg { flex: 0 0 14px; width: 14px; height: 14px; color: var(--ve-dim); }
+.ve.p2 .ve-ui .p2-pick .ve-choice { position: absolute; inset: 0; min-height: 0; padding: 0; opacity: 0; }
+.ve-ui .p2-ui-controls p { margin: 8px 0; line-height: 18px; color: var(--ve-dim); }
+.ve-ui .p2-scope-info { margin: 12px 0 0; font-size: 11px; color: var(--ve-dim); }
+.ve-ui .p2-ui-controls .p2-layer-head { gap: 8px; height: 48px; margin: 12px -16px 0; padding: 0 16px; color: var(--ve-dim); border-top: 1px solid var(--ve-line); }
+.ve.p2 .ve-ui .p2-ui-controls .p2-layer-head input { margin-left: -6px; padding: 0 6px; font-size: 13px; background: none; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-layer-head input:hover { background: var(--ve-well); }
+.ve-ui .p2-ui-controls .p2-section { margin: 0 -16px; padding: 0 16px; border-top: 1px solid var(--ve-line); }
+.ve-ui .p2-ui-controls .p2-section:first-of-type { margin-top: 16px; }
+.ve-ui .p2-ui-controls .p2-section[open] { padding-bottom: 8px; }
+.ve-ui .p2-ui-controls .p2-section:last-of-type { margin-bottom: -16px; }
+.ve-ui .p2-ui-controls .p2-section > summary { min-height: 40px; padding: 0; gap: 8px; font-weight: 600; color: var(--g-text); }
+.ve-ui .p2-ui-controls .p2-section > summary svg { display: none; }
+.ve-ui .p2-section > summary::after { margin-right: 6px; border-color: var(--ve-dim); }
+.ve-ui .p2-ui-controls .p2-section > summary small { margin-left: auto; padding: 0; color: var(--ve-dim); background: none; }
+.ve-ui .p2-section > summary small + *, .ve-ui .p2-section > summary:has(small)::after { margin-left: 0; }
+.ve-ui .p2-ui-controls .p2-section details > summary { min-height: 28px; padding: 6px 0; color: var(--ve-soft); }
+.ve.p2 .ve-ui .p2-ui-controls .p2-layout-picker { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-layout-picker button { height: 28px; margin: 0; padding: 0; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-layout-picker button[aria-pressed='true'] { color: var(--g-text); background: color-mix(in srgb, var(--g-text) 16%, transparent); }
+.ve-ui .p2-ui-controls .p2-field { gap: 8px; margin: 8px 0; }
+.ve-ui .p2-ui-controls .p2-field > .p2-field-label { flex: 0 0 64px; font-size: 12px; color: var(--ve-soft); }
+.ve-ui .p2-field.has-slider .p2-number { flex: 0 0 52px; }
+.ve-ui .p2-field .p2-colour { box-sizing: border-box; flex: 1 1 0; gap: 0; min-width: 0; height: 28px; padding-left: 6px; background: var(--ve-well); border-radius: var(--ve-r); }
+.ve-ui .p2-field .p2-colour-chip { flex: 0 0 16px; width: 16px; height: 16px; border: 0; border-radius: 4px; box-shadow: 0 0 0 1px var(--ve-line); }
+.ve-ui .p2-field .p2-colour :is(.p2-colour-hex, .p2-colour-hex:hover, .p2-colour-hex:focus) { flex: 1; width: 0; min-width: 0; height: 100%; padding: 0 0 0 8px; background: none; border: 0; box-shadow: none; }
+.ve-ui .p2-ui-controls .p2-repeat { margin: 8px 0; padding: 0 0 0 12px; background: none; border-left: 2px solid var(--ve-line); border-radius: 0; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-bind-pair { grid-template-columns: 56px minmax(0, 1fr) 24px; gap: 8px; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-bind-pair > button:last-child { width: 24px; min-height: 24px; padding: 0; background: none; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-bind-add { width: 100%; margin: 8px 0 0; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-ui-quiet { background: none; }
+.ve-ui .p2-ui-controls .p2-ui-settings { margin: 8px 0 0; padding: 0; border: 0; }
+
+.ve-note { margin: 0; padding: 16px 16px 0; line-height: 18px; color: var(--ve-dim); }
+.ve-ui .p2-ui-controls .p2-section details > summary { display: flex; align-items: center; justify-content: space-between; list-style: none; }
+.ve-ui .p2-ui-controls .p2-section details > summary::after { width: 5px; height: 5px; margin-right: 6px; content: ''; border: solid var(--ve-dim); border-width: 0 1.4px 1.4px 0; transform: rotate(-45deg); }
+.ve-ui .p2-ui-controls .p2-section details[open] > summary::after { transform: rotate(45deg); }
+/* 布局：一排图标，数值两列、标签在上，和属性页一样 */
+.ve.p2 .ve-ui .p2-ui-controls .p2-layout-picker { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; margin: 0 0 8px; padding: 2px; background: var(--ve-well); border-radius: var(--ve-r); }
+.ve.p2 .ve-ui .p2-ui-controls .p2-layout-picker button { height: 24px; min-height: 24px; color: var(--ve-dim); background: none; border-radius: calc(4px * var(--g-radius)); }
+.ve.p2 .ve-ui .p2-ui-controls .p2-layout-picker button:hover { color: var(--g-text); }
+.ve.p2 .ve-ui .p2-ui-controls .p2-layout-picker button[aria-pressed='true'] { color: var(--g-text); background: color-mix(in srgb, var(--g-text) 14%, var(--ve-solid)); }
+.ve-ui .p2-layout-picker svg { width: 15px; height: 15px; }
+.p2-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+.ve.p2 .ve-ui .p2-ui-controls .p2-pair label { grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: 11px; line-height: 16px; color: var(--ve-dim); }
+/* 状态动效 */
+.ve-ui .gui-motion .gm-panel { padding: 0; background: none; border: 0; }
+
+/* 标签一行放得下六个字 */
+.ve.p2 .ve-ui .p2-ui-controls label:not(:where(.p2-pair *, .gm-panel *, .is-long)):not(:has(> input[type='checkbox'])) { grid-template-columns: 72px minmax(0, 1fr); }
+/* 状态动效：横排的按钮不要上下间距，行高和别处一样 */
+.ve.p2 .ve-ui .p2-ui-controls .gm-panel { gap: 8px; padding: 0 0 8px; }
+.ve.p2 .ve-ui .p2-ui-controls .gm-panel button { margin: 0; }
+.ve.p2 .ve-ui .p2-ui-controls :is(.gm-state, .gm-custom, .gm-heading) { gap: 8px; }
+.ve.p2 .ve-ui .p2-ui-controls .gm-state > .ve-choice { flex: 1 1 0; width: 0; }
+.ve.p2 .ve-ui .p2-ui-controls .gm-state > button:not(.ve-choice) { flex: 0 0 28px; width: 28px; height: 28px; padding: 0; }
+.ve.p2 .ve-ui .p2-ui-controls .gui-motion-seek { gap: 4px; padding: 4px 8px 4px 4px; }
+.ve.p2 .ve-ui .p2-ui-controls .gui-motion-seek button { width: 24px; height: 24px; min-height: 24px; padding: 0; background: none; }
+.ve.p2 .ve-ui .p2-ui-controls .gui-motion-seek button:is(:hover, [aria-pressed='true']) { background: var(--ve-hover); }
+.ve.p2 .ve-ui .p2-ui-controls .gm-modes { height: 28px; padding: 2px; gap: 0; background: var(--ve-well); border-radius: var(--ve-r); }
+.ve.p2 .ve-ui .p2-ui-controls .gm-modes button { height: 24px; min-height: 24px; padding: 0; font-weight: 400; color: var(--ve-dim); background: none; border: 0; border-radius: calc(4px * var(--g-radius)); }
+.ve.p2 .ve-ui .p2-ui-controls .gm-modes button[aria-pressed='true'] { color: var(--g-text); background: color-mix(in srgb, var(--g-text) 14%, var(--ve-solid)); box-shadow: none; }
+.ve-ui .gm-timing, .ve-ui .gm-properties, .ve-ui .gm-tuning { gap: 8px; }
+.ve-ui .gm-properties { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--ve-line); }
+.ve.p2 .ve-ui .p2-ui-controls .gm-heading { min-height: 28px; }
+.ve.p2 .ve-ui .p2-ui-controls .gm-heading :is(.ve-choice, button) { width: auto; height: 28px; }
+.ve.p2 .ve-ui .p2-ui-controls .gm-times { gap: 8px; }
+.ve.p2 .ve-ui .p2-ui-controls .gm-times label { grid-template-columns: minmax(0, 1fr); gap: 4px; min-height: 0; margin: 0; font-size: 11px; line-height: 16px; color: var(--ve-dim); }
+.ve.p2 .ve-ui .p2-ui-controls .gm-number input { width: 100%; height: 28px; padding: 0 20px 0 8px; text-align: left; }
+.ve-ui .gm-number > span { inset-inline-end: 8px; font-size: 11px; color: var(--ve-dim); }
+.ve.p2 .ve-ui .p2-ui-controls .gm-property button { width: 24px; height: 24px; min-height: 24px; padding: 0; background: none; }
+.ve.p2 .ve-ui .p2-ui-controls .gm-property button:is(:hover, [aria-pressed='true']) { background: var(--ve-hover); }
+
+.ve-ui .p2-ui-controls .p2-field > .p2-field-label { flex: 0 0 72px; }
+.ve.p2 .ve-ui .p2-ui-controls .gm-slider .gm-number input { padding: 0 6px; text-align: center; }
+/* 名字太长的：标签放上面，框占一整行 */
+.ve.p2 .ve-ui .p2-ui-controls label.is-long { grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: 11px; color: var(--ve-dim); }
+
+/* 滑杆不是输入框，不垫底色 */
+.ve.p2 .ve-ui .p2-ui-controls input[type='range']:not(:where(.p2-field *, .gm-slider *)) { padding: 0; background: none; border: 0; }
+
+.ve-num { position: relative; min-width: 0; }
+.ve-num.is-mixed::after { position: absolute; top: 0; left: 29px; line-height: var(--ve-h); color: var(--ve-dim); content: attr(data-mixed); pointer-events: none; }
+.ve-num.is-mixed:focus-within::after { content: none; }
+.ve-font { padding-right: 8px; }
+.ve.p2 .ve-wide { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; white-space: nowrap; }
+.ve.p2 .ve-wide > svg { width: 14px; height: 14px; }
+.ve.p2 .ve-wide:disabled { opacity: 0.5; cursor: default; }
+
+/* 下拉选择，别处也用（写法同 select） */
+.ve-choice { box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; }
+
+/* 场景布局的栏自己有内边距，节标题也有一套 header 样式，这里还原 */
+.gui-designer .ve.is-embed .ve-part > header { position: static; min-height: 0; padding: 0; background: none; border: 0; }
+.gui-design-host .ve-scroll { overflow: visible; }
+.ve-lane .p2-number-label { flex: 0 0 auto; margin-right: 6px; }

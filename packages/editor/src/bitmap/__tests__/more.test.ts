@@ -11,7 +11,9 @@ import {bayer, renderGradient} from '../model/gradient';
 import {Liquify} from '../model/liquify';
 import {PALETTES, rampBetween, rampFrom, readPalette, swapExact, toPalette, writeGpl} from '../model/palette';
 import {ImageStamp, ellipseCells, fillRows, rectCells, snapLine} from '../model/pixel';
+import {edgesOf, loopsOf, selectionOf} from '../model/select';
 import {Smudge} from '../model/smudge';
+import {nearestSegment, splineThrough} from '../model/spline';
 import {Ink, paintInk, stampDabs} from '../model/stroke';
 import {Surface, SurfaceEdit} from '../model/surface';
 import {warp} from '../model/transform';
@@ -232,6 +234,31 @@ export const more: [string, () => void][] = [
         near([...liquify.render(box)], [...data], 3);
         (['twirl', 'untwirl', 'pinch', 'bloat'] as const).forEach(tool => liquify.dab(tool, 15, 15, 0, 0, 8, 1));
     }],
+    ['液化：大笔刷推完换小笔刷，加密后画面不变；返回的范围盖得住所有变化', () => {
+        const size = 300;
+        const data = new Uint8ClampedArray(size * size * 4);
+        for (let i = 0; i < size * size; i++) {
+            data.set([(i % size) * 0.8, Math.floor(i / size) * 0.8, 90, 255], i * 4);
+        }
+        const all = {x: 0, y: 0, width: size, height: size};
+        const liquify = new Liquify({width: size, height: size, data});
+        for (let i = 0; i < 20; i++) {
+            liquify.dab('push', 100 + (i * 5), 150, 5, 2, 130, 0.6);
+        }
+        const before = liquify.render(all);
+        assert.ok(Math.abs(before[((150 * size) + 180) * 4] - data[((150 * size) + 180) * 4]) > 10);
+        // 半径 4 要一个像素一个点
+        const box = liquify.dab('push', 60, 70, 2, 0, 4, 1);
+        const after = liquify.render(all);
+        for (let i = 0; box && i < size * size; i++) {
+            const [x, y] = [i % size, Math.floor(i / size)];
+            if (x < box.x || y < box.y || x >= box.x + box.width || y >= box.y + box.height) {
+                near([...after.subarray(i * 4, (i * 4) + 4)], [...before.subarray(i * 4, (i * 4) + 4)], 1);
+            }
+        }
+        // 一块一块画和整张画一样
+        assert.deepEqual([...liquify.render({x: 37, y: 41, width: 5, height: 1})], [...after.subarray(((41 * size) + 37) * 4, ((41 * size) + 42) * 4)]);
+    }],
     ['笔刷：混色、仿制、图案、颜色变化、双重笔刷、湿边', () => {
         const brush = (over: Partial<Brush>): Brush => ({...baseBrush, id: 'b', name: '', group: '', spacing: 0.1, ...over});
         const drag = (b: Brush, y: number, extra = {}): BrushPath => {
@@ -272,5 +299,32 @@ export const more: [string, () => void][] = [
         });
         assert.equal(dual.read({x: 34, y: 20, width: 1, height: 1})[3], 0);
         near([dual.read({x: 10, y: 20, width: 1, height: 1})[3]], [102], 3, '湿边');
+    }],
+    ['曲线经过每个点，不打圈；点在线上找得到是哪一段', () => {
+        const points = [{x: 0, y: 0}, {x: 10, y: 40}, {x: 12, y: 42}, {x: 90, y: 10}];
+        const line = splineThrough(points);
+        points.forEach(p => assert.ok(line.some(q => Math.hypot(p.x - q.x, p.y - q.y) < 1e-6), `经过 ${p.x},${p.y}`));
+        assert.ok(line.every(q => q.x > -8 && q.x < 98 && q.y > -8 && q.y < 60), '没有冲出去');
+        assert.equal(nearestSegment(points, false, {x: 60, y: 28}).segment, 2);
+        assert.equal(splineThrough(points, true).length, points.length * 24);
+        assert.deepEqual(splineThrough(points.slice(0, 2)), points.slice(0, 2));
+    }],
+    ['选区的边连成圈，中间有洞的是两圈', () => {
+        const mask = new Uint8Array(N * N);
+        for (let y = 5; y < 15; y++) {
+            for (let x = 5; x < 15; x++) {
+                mask[(y * N) + x] = x > 7 && x < 11 && y > 7 && y < 11 ? 0 : 255;
+            }
+        }
+        const loops = loopsOf(edgesOf(selectionOf(mask, N) as NonNullable<ReturnType<typeof selectionOf>>, N));
+        assert.equal(loops.length, 2);
+        loops.forEach(loop => assert.equal(loop.length, 8, '四个角'));
+    }],
+    ['减色：像素画的透明只有两种，普通位图留着半透明', () => {
+        const soft = (): Uint8ClampedArray => new Uint8ClampedArray([250, 10, 10, 90]);
+        const [a, b] = [soft(), soft()];
+        toPalette(a, 1, ['#ff0000', '#0000ff'], 'none');
+        toPalette(b, 1, ['#ff0000', '#0000ff'], 'none', undefined, false);
+        assert.deepEqual([a[3], [...b]], [0, [255, 0, 0, 90]]);
     }]
 ];

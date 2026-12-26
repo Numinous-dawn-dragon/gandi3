@@ -10,6 +10,7 @@ import {Effect} from '../model/effects';
 import {BitmapSession, defaultWork, isPaint} from './session';
 import {AdjustEditor, ADJUST_NAMES} from './FilterPanel';
 import {Btn, Pop, useSession} from './use';
+import {canPaste, pasteCopied} from './clipboard';
 import {t} from '@/i18n';
 import {Segmented, Select, SliderField} from '@/paint2/ui/bits';
 import {Switch} from '@/paint2/ui/kit';
@@ -92,7 +93,7 @@ const Effects: React.FC<{session: BitmapSession; layer: Layer}> = ({session, lay
                     {colour(e)}
                     {e.type === 'gradient' ? other(t('终点'), e.to, c => set(type, {...e, to: parseHex(c)})) : null}
                     {e.type === 'bevel' ? other(t('暗面'), e.shade, c => set(type, {...e, shade: parseHex(c)})) : null}
-                    <SliderField label={t('不透明')} value={Math.round(e.opacity * 100)} min={1} max={100} suffix="%"
+                    <SliderField label={t('不透明度')} value={Math.round(e.opacity * 100)} min={1} max={100} suffix="%"
                         onChange={n => set(type, {...e, opacity: n / 100})} />
                     {e.type === 'outline' ? <>
                         <SliderField label={t('粗细')} value={e.size} min={1} max={doc.pixel ? 8 : 60} onChange={size => set(type, {...e, size})} />
@@ -133,9 +134,10 @@ const LayerPanel: React.FC<{session: BitmapSession}> = ({session}) => {
         ...(copiedEffects ? [{label: t('粘贴图层效果'), onClick: () => session.patchAll(layer.id, {effects: copiedEffects ?? undefined})}] : []),
         {label: layer.visible ? t('隐藏') : t('显示'), border: true, onClick: () => session.patchAll(layer.id, {visible: !layer.visible})},
         {label: layer.locked ? t('解锁') : t('锁定'), onClick: () => session.patchAll(layer.id, {locked: !layer.locked})},
-        {label: t('删除'), dangerous: true, border: true, onClick: () => session.remove(layer.id)}
+        {label: t('删除'), dangerous: true, border: true, hint: 'Delete', onClick: () => session.remove(layer.id)}
     ];
     const itemsOf = (layer: Layer): ContextMenuItem[] => (session.reachOf(layer.id).length > 1 ? manyOf(session.reachOf(layer.id).length, layer) : [
+        {label: t('新建图层'), hint: 'Ctrl+Shift+N', onClick: () => session.addLayer()},
         {label: t('重命名…'), onClick: () => setNaming(layer)},
         {label: t('创建副本'), hint: 'Ctrl+J', onClick: () => session.duplicate(layer.id)},
         {label: layer.kind === 'group' ? t('合并组') : t('向下合并'), hint: 'Ctrl+E', onClick: () => session.mergeDown(layer.id)},
@@ -156,7 +158,7 @@ const LayerPanel: React.FC<{session: BitmapSession}> = ({session}) => {
             {label: t('删除蒙版'), onClick: () => session.removeMask(layer.id, false)}
         ] : [{label: t('添加蒙版'), onClick: () => session.addMask(layer.id)}]),
         {label: layer.locked ? t('解锁') : t('锁定'), onClick: () => session.patch(layer.id, {locked: !layer.locked})},
-        {label: t('删除'), dangerous: true, border: true, onClick: () => session.remove(layer.id)}
+        {label: t('删除'), dangerous: true, border: true, hint: 'Delete', onClick: () => session.remove(layer.id)}
     ]);
 
     const blendName = (layer: Layer): string => t(BLENDS.flat().find(b => b.id === layer.blend)?.name ?? '');
@@ -229,9 +231,9 @@ const LayerPanel: React.FC<{session: BitmapSession}> = ({session}) => {
     };
 
     return (
-        <section className="be-layers">
+        <section className="be-sec is-open be-layers">
             <div className="be-head"><b>{t('图层')}</b><span className="be-gap" />
-                <Btn title={t('新建图层')} onClick={() => session.addLayer()}><LuPlus /></Btn>
+                <button type="button" className="be-new" title={`${t('新建图层')}  Ctrl + Shift + N`} onClick={() => session.addLayer()}><LuPlus />{t('新建图层')}</button>
                 <Pop title={t('新建调整图层')} className="p2-tool" width={180} label={<LuContrast />}>{close => <>
                     {ADJUST_NAMES().map(a => <button key={a.type} type="button" className="be-wide" onClick={() => {
                         session.addAdjust(defaultWork(a.type, '#000000') as Parameters<typeof session.addAdjust>[0], a.name);
@@ -239,11 +241,11 @@ const LayerPanel: React.FC<{session: BitmapSession}> = ({session}) => {
                     }}>{a.name}</button>)}
                 </>}</Pop>
                 <Btn title={t('编组')} onClick={() => active && session.group(active.id)}><LuFolderPlus /></Btn>
-                <Btn title={t('删除图层')} onClick={() => active && session.remove(active.id)}><LuTrash2 /></Btn></div>
+                <Btn title={`${t('删除图层')}  Delete`} onClick={() => active && session.remove(active.id)}><LuTrash2 /></Btn></div>
             {active ? <div className="be-lopt">
                 {active.kind === 'adjust' ? null : <Select value={active.blend} onChange={blend => session.patchAll(active.id, {blend})}
                     options={BLENDS.flat().map(b => ({value: b.id, label: t(b.name)}))} />}
-                <Scrub label={t('不透明')} value={Math.round(active.opacity * 100)} min={0} max={100} suffix="%"
+                <Scrub label={t('不透明度')} value={Math.round(active.opacity * 100)} min={0} max={100} suffix="%"
                     onChange={n => session.patchAll(active.id, {opacity: n / 100}, true)} />
                 <div className="be-lbtns">
                     <Btn title={t('剪贴到下一层')} on={active.clip} onClick={() => session.patch(active.id, {clip: !active.clip})}><LuCornerLeftDown /></Btn>
@@ -259,7 +261,19 @@ const LayerPanel: React.FC<{session: BitmapSession}> = ({session}) => {
             </div> : null}
             {active?.kind === 'adjust' ? <div className="be-adjust"><AdjustEditor session={session} adjust={active.adjust}
                 onChange={adjust => session.slide(patchLayer(session.state.doc, active.id, {adjust}))} /></div> : null}
-            <div className="be-list" role="tree" aria-label={t('图层')} aria-multiselectable="true">{doc.layers.map(layer => row(layer, 0))}</div>
+            <div className="be-list" role="tree" aria-label={t('图层')} aria-multiselectable="true" onContextMenu={e => {
+                if (e.target !== e.currentTarget) return;
+                e.preventDefault();
+                setMenu({x: e.clientX, y: e.clientY, items: [
+                    {label: t('新建图层'), hint: 'Ctrl+Shift+N', onClick: () => session.addLayer()},
+                    {label: t('粘贴'), hint: 'Ctrl+V', disabled: !canPaste(), onClick: () => pasteCopied(session)},
+                    {label: t('盖印可见图层'), onClick: () => session.stampVisible()},
+                    {label: t('选中所有图层'), border: true, onClick: () => {
+                        session.activate(doc.layers[0].id);
+                        session.activate(doc.layers[doc.layers.length - 1].id, false, 'range');
+                    }}
+                ]});
+            }}>{doc.layers.map(layer => row(layer, 0))}</div>
             {menu ? <ContextMenu menu={menu} onClose={() => setMenu(null)} /> : null}
             {naming ? <NameDialog title={t('图层名字')} initial={naming.name} onCancel={() => setNaming(null)} onOk={name => {
                 session.patch(naming.id, {name});

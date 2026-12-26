@@ -1,7 +1,8 @@
 import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {
+    LuArrowUp, LuPanelRight,
     LuAlignCenterHorizontal, LuAlignCenterVertical, LuAlignEndHorizontal, LuAlignEndVertical, LuAlignHorizontalSpaceBetween, LuAlignStartHorizontal,
-    LuAlignStartVertical, LuAlignVerticalSpaceBetween, LuBrush, LuChevronDown, LuChevronLeft, LuCircle, LuRuler, LuSquareDashedMousePointer, LuFlipHorizontal2, LuFlipVertical2, LuFrame, LuGrid3X3, LuLasso, LuLayers, LuMinus, LuPentagon,
+    LuAlignStartVertical, LuAlignVerticalSpaceBetween, LuBrush, LuChevronDown, LuChevronLeft, LuCircle, LuRuler, LuSquareDashedMousePointer, LuFlipHorizontal2, LuFlipVertical2, LuFrame, LuGrid3X3, LuLasso, LuMinus, LuPentagon,
     LuDiamond, LuRedo2, LuRotateCcw, LuRotateCw, LuSlidersHorizontal, LuSpline, LuSquare, LuSquareDashed, LuUndo2, LuWandSparkles, LuX
 } from 'react-icons/lu';
 import {paletteFrom} from '../model/colour';
@@ -16,6 +17,7 @@ import {BitmapSession, CutModal, CutTo, Fabric, LiquifyModal, Look, PinModal, Te
 import {SaveAs, saveDoc} from '../io/drawing';
 import {DOWNLOAD, SmartState, onSmart, smartState} from '../io/smart';
 import {setPrefs} from '../io/prefs';
+import {CurveModal} from './gestures';
 import {RESOLUTION} from '../io/costume';
 import {BrushArt, Btn, Pop, imagePiece, pickFile, usePrefs, useSession} from './use';
 import {PinnedParams} from './BrushPanels';
@@ -24,6 +26,7 @@ import {NumberField, Segmented, Select, SliderField} from '@/paint2/ui/bits';
 import {Switch} from '@/paint2/ui/kit';
 import {Scrub} from '@/paint2/ui/Scrub';
 import FontSelect from '@/ui/FontSelect';
+import {comboFor, readable} from '@/ui/keymap';
 import {toast} from '@/ui/toast';
 import {cssFamily, ensureFont, parseFamily} from '@/paint2/model/fonts';
 
@@ -107,6 +110,7 @@ const Options: React.FC<{session: BitmapSession; panel: string | null; setPanel:
     const {tool, doc, hands, fill, select, shape, gradient, modal} = state;
     const slot = inkToolOf(tool);
     const smart = useSyncExternalStore(onSmart, smartState);
+    const {ratio} = usePrefs();
 
     if (modal instanceof TransformModal) {
         const {width, height, angle} = modal.size;
@@ -114,10 +118,12 @@ const Options: React.FC<{session: BitmapSession; panel: string | null; setPanel:
         return <>
             <span className="be-name">{modal.selection ? t('变换选区') : t('变换')}</span>
             {([['X', x, (n: number) => modal.nudge(n - x, 0)], ['Y', y, (n: number) => modal.nudge(0, n - y)],
-                ['W', width, (n: number) => modal.resize(Math.max(1, n), height)], ['H', height, (n: number) => modal.resize(width, Math.max(1, n))]
+                ['W', width, (n: number) => modal.resize(Math.max(1, n), ratio ? height * Math.max(1, n) / Math.max(1e-6, width) : height)],
+                ['H', height, (n: number) => modal.resize(ratio ? width * Math.max(1, n) / Math.max(1e-6, height) : width, Math.max(1, n))]
             ] as const).map(([label, value, set]) => <span key={label} className="be-num"><NumberField label={label} value={Math.round(value * 10) / 10} onChange={set} /></span>)}
             <span className="be-num"><NumberField label={t('角度')} value={Math.round(angle * 1800 / Math.PI) / 10} suffix="°"
                 onChange={n => modal.rotate((n * Math.PI / 180) - angle)} /></span>
+            <Check label={t('保持比例')} title={t('拖角、拖边和改宽高时宽高比不变，按住 Shift 临时反过来')} on={ratio} onChange={on => setPrefs({ratio: on})} />
             <Btn title={t('左右翻转')} onClick={() => modal.turn((dx, dy) => ({x: -dx, y: dy}))}><LuFlipHorizontal2 /></Btn>
             <Btn title={t('上下翻转')} onClick={() => modal.turn((dx, dy) => ({x: dx, y: -dy}))}><LuFlipVertical2 /></Btn>
             <Btn title={t('向左转 90°')} onClick={() => modal.rotate(-Math.PI / 2)}><LuRotateCcw /></Btn>
@@ -125,7 +131,7 @@ const Options: React.FC<{session: BitmapSession; panel: string | null; setPanel:
             <Select value={String(modal.mesh?.side ?? 0)} onChange={side => modal.setMesh(Number(side))} options={[
                 {value: '0', label: t('整体变换')}, ...[2, 3, 4].map(n => ({value: String(n), label: t('网格 {n}', {n: `${n} × ${n}`})}))]} />
             {modal.selection ? null : <Pop title={t('对齐')} width={252} label={<LuAlignCenterVertical />} className="p2-tool">{close => <Align session={session} close={close} />}</Pop>}
-            <span className="be-hint">{modal.mesh ? t('拖动网格上的点') : t('Ctrl 拖角是透视，拖边是斜切；Shift 自由拉伸')}</span>
+            <span className="be-hint">{modal.mesh ? t('拖动网格上的点') : t('框外拖动旋转；Ctrl 拖角是透视，拖边是斜切')}</span>
             <button type="button" className="be-text" onClick={() => modal.cancel()}>{t('取消')}</button>
             <button type="button" className="be-primary" onClick={() => modal.apply()}>{t('应用', {_: '变换'})}</button>
         </>;
@@ -223,6 +229,16 @@ const Options: React.FC<{session: BitmapSession; panel: string | null; setPanel:
             ...BLENDS.flat().filter(b => b.id !== 'dissolve').map(b => ({value: b.id as InkBlend, label: t(b.name)})), {value: 'behind' as InkBlend, label: t('画在后面')}
         ]} />
     );
+    if (modal instanceof CurveModal) {
+        return <>
+            <span className="be-name">{t('曲线')}</span>
+            {brushButton}{pattern}{blend}
+            <Check label={t('闭合', {_: '曲线'})} on={modal.closed} onChange={on => modal.points.length > 2 && modal.close(on)} />
+            <span className="be-hint">{t('点空白处接着加点，拖线上任意一处弯曲，右键删除一个点')}</span>
+            <button type="button" className="be-text" onClick={() => modal.cancel()}>{t('取消')}</button>
+            <button type="button" className="be-primary" onClick={() => modal.apply()}>{t('应用', {_: '变换'})}</button>
+        </>;
+    }
     const smooth = <Scrub label={t('平滑')} value={Math.round(state.smoothing * 100)} min={0} max={100} suffix="%"
         title={t('越大线条越顺，也越跟不上手')} onChange={n => session.set({smoothing: n / 100})} />;
 
@@ -235,10 +251,10 @@ const Options: React.FC<{session: BitmapSession; panel: string | null; setPanel:
         return <>
             {brushButton}
             {pixel ? <>
-                <Check label={t('去除拐角')} title={t('画斜线时自动去掉多余的一格')} on={state.clean} onChange={clean => session.set({clean})} />
+                <Check label={t('像素完美')} title={t('画斜线时自动去掉拐角上多余的一格')} on={state.clean} onChange={clean => session.set({clean})} />
                 {tool === 'brush' ? <Segmented value={String(state.shade) as '0' | '1' | '-1'} title={t('按调色板的先后顺序加深或提亮已有的颜色')}
                     onChange={v => session.set({shade: Number(v) as 0 | 1 | -1})} options={[
-                        {value: '0', label: t('上色')}, {value: '-1', label: t('加深')}, {value: '1', label: t('提亮')}
+                        {value: '0', label: t('绘制')}, {value: '-1', label: t('加深')}, {value: '1', label: t('提亮')}
                     ]} /> : null}
             </> : <>{smooth}<PinnedParams session={session} brush={hands[slot ?? 'brush'].brush} /></>}
             {tool === 'brush' ? <>{blend}{pattern}</> : null}
@@ -324,6 +340,7 @@ const Options: React.FC<{session: BitmapSession; panel: string | null; setPanel:
             {doc.pixel ? null : <Scrub label={t('羽化')} value={select.feather} min={0} max={100} onChange={feather => session.set({select: {...select, feather}})} />}
             {smart.status === 'none' ? null : <button type="button" className="be-text" disabled={state.busy} title={t('自动选中画面里的主体')}
                 onClick={() => void session.selectSmart()}>{state.busy ? t('正在识别…') : t('选择主体')}</button>}
+            {has ? <button type="button" className="be-text" title={`${t('变换选中的内容')}  ${readable(comboFor('paint.be.move'))}`} onClick={() => session.setTool('move')}>{t('变换')}</button> : null}
             <Pop title={t('选区操作')} width={190} label={<>{t('选区')}<LuChevronDown size={13} /></>}>{close => {
                 const act = (label: string, run: () => void, off = false): React.ReactNode => <button type="button" className="be-wide"
                     disabled={off} onClick={() => {
@@ -368,15 +385,24 @@ const Options: React.FC<{session: BitmapSession; panel: string | null; setPanel:
                 {value: 'rect', label: <LuSquare size={15} />, title: t('矩形')}, {value: 'ellipse', label: <LuCircle size={15} />, title: t('椭圆')},
                 {value: 'polygon', label: <LuPentagon size={15} />, title: t('多边形')}
             ]} />
-            {shape.kind === 'polygon' ? <Scrub label={t('边数')} value={shape.sides} min={3} max={16} scale={0.1}
+            {shape.kind === 'polygon' ? <Scrub label={t('边数')} value={shape.sides} min={3} max={16}
                 onChange={n => session.set({shape: {...shape, sides: Math.round(n)}})} /> : null}
             {open ? null : <Segmented value={shape.fill ? shape.stroke ? 'both' : 'fill' : 'stroke'}
                 onChange={v => session.set({shape: {...shape, fill: v !== 'stroke', stroke: v !== 'fill'}})} options={[
                     {value: 'stroke', label: t('描边')}, {value: 'fill', label: t('填充')}, {value: 'both', label: t('两者')}
                 ]} />}
             {brushButton}{pattern}{blend}
+            {shape.kind === 'curve' ? <span className="be-hint">{t('先拖出一段，再点别处接着画')}</span> : null}
         </>;
     }
+    case 'hand':
+    case 'zoom':
+        return <>
+            <button type="button" className="be-text" onClick={() => session.viewport && session.fitView(session.viewport.width, session.viewport.height)}>{t('适应窗口')}</button>
+            <button type="button" className="be-text" onClick={() => session.zoomTo(1)}>100%</button>
+            {state.view.angle ? <button type="button" className="be-text" onClick={() => session.turnTo(0)}>{t('转正')}</button> : null}
+            <span className="be-hint">{tool === 'hand' ? t('拖动移动画布；用别的工具时按住空格也可以') : t('点一下放大，按住 Alt 点缩小，左右拖动连续缩放')}</span>
+        </>;
     case 'pick':
         return <Segmented value={state.pickAll ? 'all' : 'one'} onChange={v => session.set({pickAll: v === 'all'})}
             options={[{value: 'all', label: t('所有图层')}, {value: 'one', label: t('当前图层')}]} />;
@@ -394,6 +420,17 @@ const Options: React.FC<{session: BitmapSession; panel: string | null; setPanel:
 const stageSize = ({width, height}: {width: number; height: number}, cell: number): [number, number] =>
     [Math.ceil(width * RESOLUTION / cell), Math.ceil(height * RESOLUTION / cell)];
 
+/** 九宫格：圆点是原来的画，箭头指着画布往哪边长、从哪边裁。 */
+const Anchors: React.FC<{spot: number; onChange: (spot: number) => void; grows: [boolean, boolean]}> = ({spot, onChange, grows}) => (
+    <div className="be-spots" role="radiogroup" aria-label={t('原图放在哪')}>{Array.from({length: 9}, (_, i) => {
+        const [dx, dy] = [(i % 3) - (spot % 3), Math.floor(i / 3) - Math.floor(spot / 3)];
+        const near = Math.abs(dx) < 2 && Math.abs(dy) < 2;
+        const turn = Math.atan2(grows[1] ? dy : -dy, grows[0] ? dx : -dx) * 180 / Math.PI;
+        return <button key={i} type="button" role="radio" aria-checked={i === spot} className={i === spot ? 'is-on' : ''} onClick={() => onChange(i)}>
+            {i === spot ? <i /> : near ? <LuArrowUp size={14} style={{transform: `rotate(${turn + 90}deg)`}} /> : null}</button>;
+    })}</div>
+);
+
 /** 画布尺寸、图像大小、裁剪、转像素画。 */
 const CanvasPop: React.FC<{session: BitmapSession; close: () => void; onVector?: () => void; sharpens?: boolean; room: React.MutableRefObject<{width: number; height: number}>;
     stage: {width: number; height: number} | null; name: string;
@@ -401,7 +438,10 @@ const CanvasPop: React.FC<{session: BitmapSession; close: () => void; onVector?:
     const {doc} = useSession(session);
     const {expand, expandPixel} = usePrefs();
     const {frame} = session;
-    const [mode, setMode] = useState<'canvas' | 'image' | 'pixel'>('canvas');
+    const [mode, setMode] = useState<'canvas' | 'image' | 'finer' | 'pixel'>('canvas');
+    /** 选中的预设；手改过宽高就不算了。 */
+    const [preset, setPreset] = useState('');
+    const [times, setTimes] = useState(2);
     const [width, setWidth] = useState(frame.width);
     const [height, setHeight] = useState(frame.height);
     const [spot, setSpot] = useState(4);
@@ -412,6 +452,7 @@ const CanvasPop: React.FC<{session: BitmapSession; close: () => void; onVector?:
     const clamp = (n: number): number => Math.min(4096, Math.max(1, Math.round(n)));
     const size = (n: number, across: boolean): void => {
         const v = clamp(n);
+        setPreset('');
         if (across) setWidth(v); else setHeight(v);
         if (mode === 'image') {
             // 图像大小等比改。
@@ -422,7 +463,14 @@ const CanvasPop: React.FC<{session: BitmapSession; close: () => void; onVector?:
         // 变换、文字还没落定时画布是临时放大的，先收回来再算。
         session.finish();
         const {doc} = session.state;
-        if (mode === 'canvas') {
+        if (mode === 'canvas' && preset === 'stage' && stage) {
+            // 旋转中心落在正中，画在舞台外面的留着。
+            session.matchStage(...stageSize(stage, doc.cell));
+            session.fitView(room.current.width, room.current.height, false);
+        } else if (mode === 'finer') {
+            session.sharpen(times);
+            session.fitView(room.current.width, room.current.height, false);
+        } else if (mode === 'canvas') {
             session.resizeCanvas(width, height, Math.round((width - doc.width) * (spot % 3) / 2), Math.round((height - doc.height) * Math.floor(spot / 3) / 2));
         } else if (mode === 'image') {
             session.resizeImage(width, height, sampling);
@@ -435,23 +483,20 @@ const CanvasPop: React.FC<{session: BitmapSession; close: () => void; onVector?:
     };
     const finer = [2, 4].filter(n => Math.max(frame.width, frame.height) * n <= 4096);
     return <>
-        {sharpens && !doc.pixel && finer.length ? <div className="be-finer">
-            <span title={t('像素变多，画得更细；在造型里的大小不变')}>{t('提高精细度')}</span>
-            <div className="be-presets">{finer.map(n => <button key={n} type="button" onClick={() => {
-                session.sharpen(n);
-                session.fitView(room.current.width, room.current.height, false);
-                close();
-            }}>{n}× · {frame.width * n} × {frame.height * n}</button>)}</div>
-        </div> : null}
         <Segmented value={mode} onChange={next => {
             setMode(next);
             setWidth(frame.width);
             setHeight(frame.height);
+            setPreset('');
         }} options={[
             {value: 'canvas', label: t('画布大小')}, {value: 'image', label: t('图像大小')},
+            ...(sharpens && !doc.pixel && finer.length ? [{value: 'finer' as const, label: t('精细度')}] : []),
             ...(doc.pixel ? [] : [{value: 'pixel' as const, label: t('转像素画')}])
         ]} />
-        {mode === 'pixel' ? <>
+        {mode === 'finer' ? <>
+            <Segmented value={String(times)} onChange={n => setTimes(Number(n))} options={finer.map(n => ({value: String(n), label: `${n}× · ${frame.width * n} × ${frame.height * n}`}))} />
+            <p className="be-note">{t('像素变多，画得更细；在造型里的大小不变')}</p>
+        </> : mode === 'pixel' ? <>
             <SliderField label={t('长边格数')} value={grid} min={8} max={256} onChange={setGrid} />
             <Select value={palette} onChange={setPalette} options={[{value: 'auto', label: t('颜色从图片提取')}, ...PALETTES.map(p => ({value: p.id, label: t(p.name)}))]} />
             <Select value={dither} onChange={setDither} options={[
@@ -460,19 +505,23 @@ const CanvasPop: React.FC<{session: BitmapSession; close: () => void; onVector?:
         </> : <>
             <div className="be-row"><NumberField label={t('宽')} value={width} min={1} max={4096} onChange={n => size(n, true)} />
                 <NumberField label={t('高')} value={height} min={1} max={4096} onChange={n => size(n, false)} /></div>
-            {mode === 'canvas' ? <div className="be-row">
-                <div className="be-spots" role="radiogroup" aria-label={t('原图放在哪')}>{Array.from({length: 9}, (_, i) =>
-                    <button key={i} type="button" role="radio" aria-checked={i === spot} className={i === spot ? 'is-on' : ''} onClick={() => setSpot(i)} />)}</div>
-                <div className="be-presets">{stage ? <button type="button" title={t('旋转中心放到正中，画在舞台外面的部分保留')} onClick={() => {
-                    session.matchStage(...stageSize(stage, doc.cell));
-                    session.fitView(room.current.width, room.current.height, false);
-                    close();
-                }}>{t('舞台大小')} · {stageSize(stage, doc.cell).join(' × ')}</button> : null}{(doc.pixel ? [16, 32, 48, 64, 128] : [512, 720, 1024, 1600, 2048]).map(n =>
-                    <button key={n} type="button" onClick={() => {
-                        setWidth(n);
-                        setHeight(n);
-                    }}>{n} × {n}</button>)}</div>
-            </div> : <Select value={sampling} onChange={setSampling} options={[
+            {mode === 'canvas' ? <>
+                <Select value={preset} onChange={id => {
+                    const [w, h] = id === 'stage' && stage ? stageSize(stage, doc.cell) : [Number(id), Number(id)];
+                    if (w) {
+                        setWidth(w);
+                        setHeight(h);
+                    }
+                    setPreset(id);
+                }} options={[
+                    {value: '', label: t('选择预设尺寸')}, ...(stage ? [{value: 'stage', label: `${t('舞台大小')} · ${stageSize(stage, doc.cell).join(' × ')}`}] : []),
+                    ...(doc.pixel ? [16, 32, 48, 64, 128] : [512, 720, 1024, 1600, 2048]).map(n => ({value: String(n), label: `${n} × ${n}`}))
+                ]} />
+                {preset === 'stage' ? <p className="be-note">{t('旋转中心放到正中，画在舞台外面的部分保留')}</p> : <div className="be-anchor">
+                    <Anchors spot={spot} onChange={setSpot} grows={[width >= frame.width, height >= frame.height]} />
+                    <p className="be-note">{t('原来的画放在画布的哪里。箭头是画布变大或裁掉的方向。')}</p>
+                </div>}
+            </> : <Select value={sampling} onChange={setSampling} options={[
                 {value: 'sharp', label: t('清晰')}, {value: 'smooth', label: t('平滑')}, {value: 'nearest', label: t('硬边')},
                 {value: 'pixel', label: t('像素画放大')}
             ]} />}
@@ -488,6 +537,8 @@ const CanvasPop: React.FC<{session: BitmapSession; close: () => void; onVector?:
                 close();
             }}>{t('裁掉空白')}</button>
         </div>
+        <label className="be-line" title={t('像素笔、像素网格、变换不模糊。画面不变，随时可以换回来')}><span>{t('像素画模式')}</span>
+            <Switch on={doc.pixel} title={t('像素画模式')} onChange={on => session.setPixel(on)} /></label>
         {session.fixed ? null : <label className="be-line"><span>{t('画出边界时自动扩大')}</span>
             <Switch on={doc.pixel ? expandPixel : expand} title={t('画出边界时自动扩大')} onChange={on => setPrefs(doc.pixel ? {expandPixel: on} : {expand: on})} /></label>}
         <div className="be-out"><span>{t('导出，保留图层')}</span>
@@ -504,6 +555,40 @@ const CanvasPop: React.FC<{session: BitmapSession; close: () => void; onVector?:
     </>;
 };
 
+/** 缩放比例：左边直接打数字，右边选预设。 */
+const Zoom: React.FC<{session: BitmapSession}> = ({session}) => {
+    const {view: {scale}} = useSession(session);
+    const [text, setText] = useState<string | null>(null);
+    const {viewport} = session;
+    return (
+        <div className="be-zoom">
+            <input value={text ?? `${Math.round(scale * 100)}%`} aria-label={t('缩放比例')} title={t('缩放比例')} spellCheck={false}
+                onFocus={e => e.currentTarget.select()} onChange={e => setText(e.target.value)} onKeyDown={e => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                    if (e.key === 'Escape') {
+                        e.currentTarget.value = '';
+                        e.currentTarget.blur();
+                    }
+                }} onBlur={e => {
+                    setText(null);
+                    const n = parseFloat(e.target.value);
+                    if (n > 0 && `${Math.round(scale * 100)}%` !== e.target.value) session.zoomTo(n / 100);
+                }} />
+            <Pop title={t('选择缩放比例')} width={132} className="be-zoom-more" label={<LuChevronDown size={13} />}>{close => <>
+                <button type="button" className="be-item" onClick={() => {
+                    if (viewport) session.fitView(viewport.width, viewport.height);
+                    close();
+                }}>{t('适应窗口')}<small>Ctrl 0</small></button>
+                {[25, 50, 100, 200, 300, 400, 800, 1600].map(n => <button key={n} type="button" className={`be-item${Math.round(scale * 100) === n ? ' is-on' : ''}`} onClick={() => {
+                    session.zoomTo(n / 100);
+                    close();
+                }}>{n}%</button>)}
+            </>}</Pop>
+        </div>
+    );
+};
+
 const TopBar: React.FC<{
     session: BitmapSession; panel: string | null; setPanel: (panel: string | null) => void; side: boolean; setSide: (on: boolean) => void;
     size: React.MutableRefObject<{width: number; height: number}>; undo: () => void; redo: () => void; onVector?: () => void;
@@ -515,7 +600,7 @@ const TopBar: React.FC<{
     name: string;
 }> = ({session, panel, setPanel, side, setSide, size, undo, redo, onVector, onBack, sharpens, stage, name}) => {
     const {doc, view, grid, tiled, cells} = useSession(session);
-    const {rulers, snap} = usePrefs();
+    const {rulers, snap, stageFrame, backdrop, wheel} = usePrefs();
     const lines = doc.lines ? doc.lines.x.length + doc.lines.y.length : 0;
     return (
         <div className="be-top" role="toolbar" aria-label={t('工具选项')}>
@@ -524,24 +609,29 @@ const TopBar: React.FC<{
             <Btn title={`${t('撤销')}  Ctrl + Z`} onClick={undo}><LuUndo2 /></Btn>
             <Btn title={`${t('重做')}  Ctrl + Shift + Z`} onClick={redo}><LuRedo2 /></Btn>
             <i className="be-sep" />
-            <Pop title={t('标尺、吸附和网格')} width={228} className={`p2-tool${rulers || (doc.pixel && (grid || cells)) ? ' is-on' : ''}`}
+            <Pop title={t('视图选项')} width={260} className="p2-tool"
                 label={doc.pixel ? <LuGrid3X3 /> : <LuRuler />}>{() => <>
                 <label className="be-line"><span>{t('标尺和参考线')}</span><Switch on={rulers} title={t('标尺和参考线')} onChange={on => setPrefs({rulers: on})} /></label>
                 <label className="be-line"><span>{t('移动时吸附')}</span><Switch on={snap} title={t('移动时吸附')} onChange={on => setPrefs({snap: on})} /></label>
                 {rulers ? <p className="be-note">{t('从标尺往画布上拖，拉出参考线；拖回标尺删除。按住 Alt 不吸附。')}</p> : null}
                 {lines ? <button type="button" className="be-wide" onClick={() => session.setLines(() => ({x: [], y: []}))}>{t('清除 {n} 条参考线', {n: lines})}</button> : null}
-                {doc.pixel ? <label className="be-line"><span>{t('像素网格')}</span><Switch on={grid} title={t('像素网格')} onChange={on => session.set({grid: on})} /></label> : null}
+                <label className="be-line" title={t('放大到 600% 以上时显示')}><span>{t('像素网格')}</span><Switch on={grid} title={t('像素网格')} onChange={on => session.set({grid: on})} /></label>
+                {stage ? <label className="be-line" title={t('画出舞台有多大')}><span>{t('舞台框')}</span><Switch on={stageFrame} title={t('舞台框')} onChange={on => setPrefs({stageFrame: on})} /></label> : null}
                 <div className="p2-field"><span className="p2-field-label">{t('图块线')}</span>
                     <Segmented value={String(cells)} onChange={v => session.set({cells: Number(v)})}
                         options={[{value: '0', label: t('关')}, ...(doc.pixel ? ['8', '16', '32'] : ['32', '64', '128']).map(n => ({value: n, label: n}))]} /></div>
+                <div className="p2-field" title={t('透明的地方显示的方格，不会画进造型')}><span className="p2-field-label">{t('画布背景')}</span>
+                    <Segmented value={backdrop} onChange={to => setPrefs({backdrop: to})} options={[{value: 'light', label: t('浅色')}, {value: 'dark', label: t('深色')}]} /></div>
+                <div className="p2-field" title={t('按住 Ctrl 滚动是另一种')}><span className="p2-field-label">{t('滚轮')}</span>
+                    <Segmented value={wheel} onChange={to => setPrefs({wheel: to})} options={[{value: 'pan', label: t('移动画布')}, {value: 'zoom', label: t('缩放')}]} /></div>
             </>}</Pop>
-            <Btn title={`${t('镜像查看')}  H`} on={view.flip} onClick={() => session.mirrorView(size.current.width)}><LuFlipHorizontal2 /></Btn>
-            <button type="button" className="be-text be-zoom" title={t('适应窗口，再点回到 100%')}
-                onClick={() => session.toggleFit(size.current.width, size.current.height)}>{Math.round(view.scale * 100)}%</button>
-            <Pop title={t('画布大小、图像大小、翻转')} width={286} label={<><LuFrame size={15} />{session.frame.width} × {session.frame.height}{tiled ? ` · ${t('平铺')}` : ''}</>}>
+            <Btn title={`${t('镜像查看')}  ${readable(comboFor('paint.be.mirror'))}`} on={view.flip} onClick={() => session.mirrorView(size.current.width)}><LuFlipHorizontal2 /></Btn>
+            <Btn title={`${side ? t('收起右侧面板') : t('打开右侧面板')}  Tab`} on={side} onClick={() => setSide(!side)}><LuPanelRight /></Btn>
+            <i className="be-sep" />
+            <Zoom session={session} />
+            <Pop title={t('画布大小、图像大小、翻转')} width={300} label={<><LuFrame size={15} />{session.frame.width} × {session.frame.height}{tiled ? ` · ${t('平铺')}` : ''}</>}>
                 {close => <CanvasPop session={session} close={close} onVector={onVector} sharpens={sharpens} room={size} stage={stage} name={name} />}
             </Pop>
-            <Btn title={`${t('颜色和图层')}  Tab`} on={side} onClick={() => setSide(!side)}><LuLayers /></Btn>
         </div>
     );
 };

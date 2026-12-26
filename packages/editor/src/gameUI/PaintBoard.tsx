@@ -32,7 +32,9 @@ const Sync = ({editor, link, sheet, props}: {editor: Editor; link: Link; sheet: 
             try {
                 const result = commitDocument(before.sheet, editor.doc, props.tree, props.rows, selected[0]);
                 sync.current = {doc: editor.doc, sheet, name: result.selection};
-                props.commit(result.rows, result.selection);
+                // 点一下空白，画板也会换一份内容一样的文档：没改什么就别记一步撤销。
+                if (JSON.stringify(result.rows) !== JSON.stringify(props.rows)) props.commit(result.rows, result.selection);
+                else if (result.selection !== props.selection) props.select(result.selection);
             } catch (e) {
                 props.error(e instanceof Error ? e.message : t('无法保存图形'));
                 editor.syncSheet(sheet.doc);
@@ -110,8 +112,7 @@ export const PaintBoard = (props: Props) => {
             props.drop(Number(value), p.x, p.y);
         }
     }}>
-        <CostumeEditor targetId={null} index={0} compactTools={false} inspectorPin={null}
-            onSelectionChange={() => {}} studio={{
+        <CostumeEditor targetId={null} index={0} studio={{
                 initial: sheet.doc, undo: props.undo, canUndo: props.canUndo, canRedo: props.canRedo,
                 render: (editor, layers, design) => <>
                     <Sync editor={editor} link={link} props={props} sheet={sheet} />

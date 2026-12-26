@@ -2,13 +2,14 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {useDock} from '@/dock/DockContext';
 import {canEdit} from '@/collab/session';
 import {engine, targetById} from '@/vm/engine';
-import {LuBox, LuComponent, LuLayoutGrid, LuLink2, LuList, LuMousePointerClick, LuPalette, LuPanelsTopLeft,
-    LuPlus, LuSettings2, LuSlidersHorizontal, LuSparkles, LuTextCursorInput, LuToggleRight} from 'react-icons/lu';
+import {LuArrowDown, LuArrowRight, LuBox, LuComponent, LuLayoutGrid, LuLink2, LuList, LuMousePointerClick, LuMove, LuOrbit, LuPalette,
+    LuPanelsTopLeft, LuPlus, LuRoute, LuSettings2, LuSlidersHorizontal, LuSparkles, LuTextCursorInput, LuToggleRight, LuWrapText} from 'react-icons/lu';
 import {createControl, ensureGameUI} from './controls';
 import {t, getLocale} from '@/i18n';
 import {toast} from '@/ui/toast';
 import {boundsIn, findNode, matrixTo, updateNode, type Doc} from '@/paint2/model/doc';
 import {ColourField, SliderField} from '@/paint2/ui/bits';
+import {Choice} from '@/paint2/ui/Fly';
 import {type Editor} from '@/paint2/ui/useEditor';
 import {flushEditors} from '@/paint2/ui/editorSync';
 import {MotionControls} from './MotionControls';
@@ -25,6 +26,10 @@ type Props = {editor: Editor; targetId: string; costumeId: string; scene?: () =>
     onAdded: (doc: Doc) => void; error?: string;
     hints?: PreviewHints; page?: [string, string]; onPage: (page?: [string, string]) => void;
     saveGroup?: (doc: Doc, name: string) => Promise<void>};
+
+/** 容器里怎么排，一排图标。 */
+const LAYOUTS: Record<string, React.ReactNode> = {free: <LuMove/>, column: <LuArrowDown/>, row: <LuArrowRight/>, wrap: <LuWrapText/>,
+    grid: <LuLayoutGrid/>, radial: <LuOrbit/>, path: <LuRoute/>};
 
 export const CostumeControls = ({editor, targetId, costumeId, saveGroup, scene, onAdded, error, hints, page, onPage}: Props) => {
     const dock = useDock();
@@ -104,12 +109,15 @@ export const CostumeControls = ({editor, targetId, costumeId, saveGroup, scene, 
                         onChange={next => update({[key]: next})}/>
                 </div>;
             }
-            return <label key={key}>{caption(schema.fields, key)}
-                {options ? <select value={value} onChange={e => update({[key]: e.target.value})}>
+            const title = String(caption(schema.fields, key));
+            // 名字太长的放上面，框占一整行。
+            const long = typeof value !== 'boolean' && title.length > (getLocale() === 'en' ? 12 : 6);
+            return <label key={key} className={long ? 'is-long' : undefined}>{title}
+                {options ? <Choice value={value} onChange={e => update({[key]: e.target.value})}>
                     {Object.keys(options).map(v => <option key={v} value={v}>
                         {key === 'easing' ? curveTitle(schema, v) : caption(options, v)}
                     </option>)}
-                </select> : typeof value === 'boolean' ?
+                </Choice> : typeof value === 'boolean' ?
                     <input type="checkbox" checked={value} onChange={e => update({[key]: e.target.checked})} /> :
                     <input type={typeof value === 'number' ? 'number' : 'text'} step="any" value={value}
                         onChange={e => update({[key]: schema.coerce(key, e.target.value, kind)})} />}
@@ -185,11 +193,11 @@ export const CostumeControls = ({editor, targetId, costumeId, saveGroup, scene, 
     const showControls = adding ?? !selection.length;
 
     const settings = <div className="p2-ui-settings">
-        <label>{t('显示方式')}<select value={ui.manual ? 'manual' : 'sprite'}
+        <label>{t('显示方式')}<Choice value={ui.manual ? 'manual' : 'sprite'}
             onChange={e => editor.setDoc({...doc, costumeUI: {...ui, manual: e.target.value === 'manual'}})}>
             <option value="sprite">{t('跟随角色和克隆体')}</option>
             <option value="manual">{t('用积木创建')}</option>
-        </select></label>
+        </Choice></label>
         <p>{ui.manual ? t('用「显示造型界面」创建独立实例。角色仍显示普通造型。') :
             t('换到这张造型时，界面随角色一起显示。')}</p>
         <button className="p2-ui-quiet" onClick={() => {
@@ -212,13 +220,13 @@ export const CostumeControls = ({editor, targetId, costumeId, saveGroup, scene, 
                     onClick={() => add(id, title)}><Icon size={17}/>{title}</button>)}
             </div>}
             {hints && (hints.pages.size > 0 || page) && <label className="p2-preview-page">{t('预览分类')}
-                <select value={page ? JSON.stringify(page) : ''} onChange={e => onPage(e.target.value ?
+                <Choice value={page ? JSON.stringify(page) : ''} onChange={e => onPage(e.target.value ?
                     JSON.parse(e.target.value) : undefined)}>
                     <option value="">{t('跟随变量')}</option>
                     {[...hints.pages].map(([variable, keys]) => <optgroup label={variable} key={variable}>
                         {keys.map(key => <option key={key} value={JSON.stringify([variable, key])}>{key}</option>)}
                     </optgroup>)}
-                </select></label>}
+                </Choice></label>}
             {error && <p role="status" className="p2-binding-error">{error}</p>}
             {node && name ? <>
                 <div className="p2-layer-head">
@@ -231,20 +239,20 @@ export const CostumeControls = ({editor, targetId, costumeId, saveGroup, scene, 
                             else e.target.value = name;
                         }}/>
                 </div>
-                <label>{t('用作')}<select value={kind} onChange={e => changeKind(e.target.value)}>
+                <label>{t('用作')}<Choice value={kind} onChange={e => changeKind(e.target.value)}>
                     {Object.keys(schema.kinds).filter(k => node.kind === 'text' || k !== 'label').map(k =>
                         <option key={k} value={k}>{getLocale() === 'en' ? k : schema.kinds[k]}</option>)}
-                </select></label>
+                </Choice></label>
                 {node.kind !== 'text' && (kind === 'button' || kind === 'input') &&
                     <label>{kind === 'button' ? t('按钮文字') : t('占位文字')}<input value={String(props.text ?? '')}
                         placeholder={t('可留空')} onChange={e => update({text: e.target.value})}/></label>}
                 {node.kind === 'text' && <>
-                    <label>{t('插入变量')}<select value="" onChange={e => {
+                    <label>{t('插入变量')}<Choice value="" onChange={e => {
                         if (!e.target.value) return;
                         const next = updateNode(doc, node.id, n => ({...n, text: node.text + '{' + e.target.value + '}'}));
                         editor.setDoc({...next, costumeUI: {...ui, layers: {...ui.layers,
                             [node.id]: {...props, kind: kind === 'image' ? 'label' : kind}}}});
-                    }}><option value="">＋</option>{variables.map(v => <option key={v}>{v}</option>)}</select></label>
+                    }}><option value="">＋</option>{variables.map(v => <option key={v}>{v}</option>)}</Choice></label>
                 </>}
                 {controls.includes(kind) && <>
                     {props.binding?.props?.value === undefined && !props.bind && fields('value')}
@@ -260,10 +268,10 @@ export const CostumeControls = ({editor, targetId, costumeId, saveGroup, scene, 
                     <button onClick={fitContent}>{t('扩展容器')}</button>
                 </div>}
                 {kind !== 'list' && templates.length > 0 && <label>{t('插槽组件')}
-                    <select value={String(props.slotContent || '')} onChange={e => update({slotContent: e.target.value})}>
+                    <Choice value={String(props.slotContent || '')} onChange={e => update({slotContent: e.target.value})}>
                         <option value="">{t('无')}</option>
                         {[...new Set<string>(templates)].map(option => <option key={option}>{option}</option>)}
-                    </select></label>}
+                    </Choice></label>}
                 <DataControls key={node.id} page={hints ? page : undefined} config={props.binding} variables={variables} lists={lists}
                     target={target} stage={stage} costumeId={costumeId} templates={templates} schema={schema} kind={kind}
                     change={binding => update({binding, ...(!props.layout && (binding?.by || binding?.template) ?
@@ -272,29 +280,28 @@ export const CostumeControls = ({editor, targetId, costumeId, saveGroup, scene, 
                 {controls.includes(kind) && <details className="p2-section">
                     <summary><LuLink2 size={iconSize}/>{t('数值同步')}</summary>
                     {props.binding?.props?.value === undefined ? <>
-                        <label>{t('关联变量')}<select value={String(props.bind || '')} onChange={e => update({bind: e.target.value})}>
-                            <option value="">—</option>{variables.map(v => <option key={v}>{v}</option>)}</select></label>
+                        <label>{t('关联变量')}<Choice value={String(props.bind || '')} onChange={e => update({bind: e.target.value})}>
+                            <option value="">—</option>{variables.map(v => <option key={v}>{v}</option>)}</Choice></label>
                         {fields('parameter')}
                     </> : <p>{t('数值由数据绑定提供。')}</p>}
                     {fields('writable')}
                 </details>}
-                <details className="p2-section"><summary><LuLayoutGrid size={iconSize}/>{t('布局')}
+                <details className="p2-section" key={node.id + kind} open={containers.includes(kind)}><summary><LuLayoutGrid size={iconSize}/>{t('布局')}
                     {(containers.includes(kind) || node.kind === 'group') && <small>
                         {getLocale() === 'en' ? layout : schema.options.layout[layout]}</small>}</summary>
                     {(node.kind === 'group' || containers.includes(kind)) && <>
                         <div className="p2-layout-picker">
-                            {Object.keys(schema.options.layout).map(v => <button key={v} aria-pressed={v === layout}
-                                onClick={() => update({layout: v})}>{getLocale() === 'en' ? v : schema.options.layout[v]}</button>)}
+                            {Object.keys(schema.options.layout).map(v => <button key={v} type="button" aria-pressed={v === layout}
+                                title={getLocale() === 'en' ? v : schema.options.layout[v]} onClick={() => update({layout: v})}>{LAYOUTS[v] ?? v}</button>)}
                         </div>
-                        {layout !== 'free' && fields('gap')}
-                        {layout === 'grid' && fields('columns')}
-                        {layout === 'radial' && fields('orbit')}
                         {layout === 'path' && fields('pathPoints')}
-                        {fields('padding clip')}
+                        <div className="p2-pair">{layout !== 'free' && fields('gap')}{layout === 'grid' && fields('columns')}
+                            {layout === 'radial' && fields('orbit')}{fields('padding')}</div>
+                        {fields('clip')}
                         {['column', 'row', 'wrap', 'grid'].includes(layout) && fields('reflow')}
                     </>}
                     {['scroll', 'list'].includes(kind) && fields('inertia')}
-                    {fields('fit maxWidth maxHeight floating')}
+                    {fields('fit')}<div className="p2-pair">{fields('maxWidth maxHeight')}</div>{fields('floating')}
                     {!containers.includes(kind) && node.kind !== 'group' && fields('padding')}
                     {node.kind === 'text' && <>
                         {fields('overflow')}

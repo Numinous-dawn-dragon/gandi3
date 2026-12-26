@@ -1,0 +1,105 @@
+/* 弹层。外圆角 12 = 内圆角 6 + 内边距 6，行高 28，和属性栏同一套尺寸。 */
+.fly.fly { z-index: 245; box-sizing: border-box; gap: 0; width: max-content; min-width: 0; max-width: none; max-height: calc(100vh - 16px); padding: 6px; overflow-y: auto; scrollbar-width: none; font-size: 12px; line-height: 16px; color: var(--g-text); outline: none;
+    background: var(--ve-solid); border: 1px solid var(--ve-line); border-radius: calc(12px * var(--g-radius)); -webkit-backdrop-filter: none; backdrop-filter: none;
+    box-shadow: 0 1px 2px rgb(0 0 0 / calc(16% * var(--g-shadow))), 0 12px 32px -12px rgb(0 0 0 / calc(50% * var(--g-shadow))); animation: fly-in calc(120ms * var(--g-motion)) cubic-bezier(0.2, 0, 0, 1); }
+@keyframes fly-in { from { opacity: 0; transform: translateY(-4px); } }
+.fly button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; border-radius: var(--ve-r); }
+.fly button:focus-visible { outline: 1.5px solid var(--g-accent); outline-offset: -1.5px; }
+.fly svg { flex: 0 0 auto; width: 16px; height: 16px; }
+.fly hr { width: calc(100% + 12px); height: 1px; margin: 6px -6px; background: var(--ve-line); border: 0; }
+
+.fly-item { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 12px 0 8px; text-align: left; white-space: nowrap; }
+.fly-item > svg { color: var(--ve-dim); }
+.fly-item:hover { background: var(--ve-hover); }
+.fly-item:hover > svg { color: var(--g-text); }
+.fly-item > span:not(.fly-check) { flex: 1; }
+.fly-item kbd { margin-left: 16px; font: inherit; font-size: 11px; color: var(--ve-dim); }
+.fly .fly-check { display: grid; flex: 0 0 16px; place-items: center; }
+.fly .fly-check svg { width: 14px; height: 14px; }
+
+.fly-strip { display: flex; gap: 4px; }
+.fly-strip button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--ve-soft); background: none; border: 0; border-radius: var(--ve-r); cursor: pointer; }
+.fly-strip svg { width: 18px; height: 18px; }
+:is(.cp, .is-form) > .fly-strip:has(> :nth-child(5)) { justify-content: space-between; }
+.fly-strip button:hover { color: var(--g-text); background: var(--ve-hover); }
+.fly-strip button[aria-pressed='true'] { color: var(--g-on-accent); background: var(--g-accent); }
+:is(.cp, .is-form) > .fly-strip button { width: 28px; height: 28px; }
+:is(.cp, .is-form) > .fly-strip svg { width: 16px; height: 16px; }
+:is(.cp, .is-form) > .fly-strip button[aria-pressed='true'] { color: var(--g-text); background: color-mix(in srgb, var(--g-text) 14%, transparent); }
+
+/* 更多操作：两列，一眼看全 */
+.fly.is-more { width: 240px; }
+.fly-set + .fly-set { margin: 6px -6px 0; padding: 6px 6px 0; border-top: 1px solid var(--ve-line); }
+.fly-set { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; }
+.fly-set .fly-item { height: 30px; padding-right: 4px; }
+
+.fly-job { display: flex; flex-direction: column; gap: 12px; padding: 0 6px 6px; }
+.fly-job .fly-back { display: flex; align-items: center; gap: 4px; align-self: flex-start; height: 28px; margin: 0 0 -4px -6px; padding: 0 10px 0 4px; font-weight: 600; }
+.fly-back:hover { background: var(--ve-hover); }
+.fly-job .p2-field-label { flex: 0 0 40px; font-size: 12px; color: var(--ve-soft); }
+.fly .fly-go { height: 28px; font-weight: 600; color: var(--g-on-accent); background: var(--g-accent); }
+.fly .fly-go:hover { filter: brightness(1.06); }
+
+/* 缩放和视图 */
+.fly.is-zoom { width: 196px; }
+.fly-zoom { display: flex; align-items: center; height: 28px; background: var(--ve-well); border-radius: var(--ve-r); }
+.fly-zoom input { flex: 1; min-width: 0; height: 100%; padding: 0; font: inherit; font-variant-numeric: tabular-nums; color: inherit; text-align: center; background: none; border: 0; outline: none; }
+.fly-zoom button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--ve-soft); }
+.fly-zoom button:hover { color: var(--g-text); background: var(--ve-hover); }
+.fly-zoom svg { width: 14px; height: 14px; }
+.fly-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+.fly-steps button { height: 28px; padding: 0; font-variant-numeric: tabular-nums; color: var(--ve-soft); }
+.fly-steps button:hover { color: var(--g-text); background: var(--ve-hover); }
+
+/* 设置：描边样式、渐变、效果 */
+.fly.is-form { display: flex; gap: 8px; width: 240px; padding: 12px; }
+.fly.is-form > .fly-strip { margin: -4px -4px 0; }
+.fly.is-form > b { height: 20px; margin-bottom: 4px; font-size: 12px; line-height: 16px; }
+.fly.is-form .p2-field-label { flex: 1 1 auto; font-size: 12px; color: var(--ve-soft); }
+.fly .p2-seg { box-sizing: border-box; flex: 0 0 auto; height: 28px; padding: 2px; background: var(--ve-well); border-radius: var(--ve-r); }
+.fly .p2-seg button { flex: 1; min-width: 36px; height: 100%; color: var(--ve-dim); border-radius: calc(4px * var(--g-radius)); }
+.fly .p2-seg button.is-on { color: var(--g-text); background: color-mix(in srgb, var(--g-text) 14%, var(--ve-solid)); box-shadow: none; }
+[data-theme='light'] .fly .p2-seg button.is-on { background: var(--ve-solid); box-shadow: 0 0 0 1px var(--ve-line); }
+.fly :is(.p2-number, .p2-number:hover, .p2-number:focus-within) { box-sizing: border-box; min-width: 0; height: 28px; padding: 0 8px; background: var(--ve-well); border: 1px solid transparent; border-radius: var(--ve-r); box-shadow: none; }
+.fly .p2-number:focus-within { border-color: var(--g-accent); }
+.fly .p2-number input { width: 100%; }
+.fly .p2-number-label { margin-right: 4px; font-size: 12px; color: var(--ve-dim); white-space: nowrap; }
+.fly .fly-grad :is(.p2-kinds, .p2-row-actions) { display: none; }
+.fly .fly-grad .p2-row { margin: 0; padding: 0; background: none; }
+.fly-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* 数和单位挨着写，和属性栏一样 */
+.fly .p2-number:has(.p2-number-suffix) input { flex: 0 1 auto; width: auto; min-width: 1ch; field-sizing: content; }
+.fly .p2-number-suffix { font-size: 12px; color: var(--g-text); }
+/* 渐变：两列对齐，不顶到边 */
+.fly .fly-grad, .fly .fly-grad * { box-sizing: border-box; }
+.fly .fly-grad { min-width: 0; }
+.fly .fly-grad :is(.p2-row, .p2-row-line, .p2-row-indent) { max-width: 100%; min-width: 0; padding-right: 0; padding-left: 0; }
+.fly .fly-grad .p2-scrub { flex: 1 1 0; width: 0; height: 28px; background: var(--ve-well); border-radius: var(--ve-r); }
+.fly .fly-grad :is(.p2-scrub-label, .p2-scrub-value) { font-size: 12px; }
+.fly .fly-grad .p2-colour-chip { width: 28px; height: 28px; border: 0; border-radius: var(--ve-r); box-shadow: 0 0 0 1px var(--ve-line); }
+.fly .fly-grad .p2-colour-hex { height: 28px; padding: 0 8px; background: var(--ve-well); border: 0; border-radius: var(--ve-r); }
+.fly .fly-grad .p2-text-button { justify-content: center; width: 100%; height: 28px; background: var(--ve-well); border: 0; }
+
+/* 下拉选择：和触发它的格子一样宽，长了自己滚 */
+.fly.is-list { max-height: 336px; }
+.fly-group { padding: 8px 8px 4px; font-size: 11px; color: var(--ve-dim); }
+
+.fly .fly-wide { display: flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 8px; color: var(--ve-soft); background: var(--ve-well); }
+.fly .fly-wide:hover { color: var(--g-text); background: var(--ve-hover); }
+.fly .fly-wide svg { width: 14px; height: 14px; }
+.fly-job > p { margin: 0; line-height: 18px; color: var(--ve-dim); }
+.fly-finders { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.fly-styles { display: grid; grid-template-columns: repeat(7, 24px); gap: 8px 4px; justify-content: space-between; }
+.fly .fly-styles button { width: 24px; height: 24px; padding: 0; box-shadow: 0 0 0 1px var(--ve-line); }
+.fly .fly-styles button:hover { box-shadow: 0 0 0 1px var(--ve-solid), 0 0 0 2.5px var(--ve-dim); }
+.fly .ve-paint > .p2-colour { flex: 1; min-width: 0; }
+
+/* 拾色器在矢量编辑器里换成同一个样子 */
+.cp.is-flat { padding: 12px; background: var(--ve-solid); border: 1px solid var(--ve-line); border-radius: calc(12px * var(--g-radius)); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 1px 2px rgb(0 0 0 / calc(16% * var(--g-shadow))), 0 12px 32px -12px rgb(0 0 0 / calc(50% * var(--g-shadow))); }
+.cp > .fly-strip { margin: -4px -4px 8px; }
+.cp.is-flat :is(.cp-hex, .cp-a, .cp-channel, .cp-mode, .cp-eye) { height: 28px; font-weight: 400; color: var(--g-text); background: var(--ve-well); border: 1px solid transparent; border-radius: var(--ve-r); }
+.cp.is-flat :is(.cp-hex, .cp-a, .cp-channel):focus { border-color: var(--g-accent); box-shadow: none; }
+.cp.is-flat :is(.cp-mode, .cp-eye) { color: var(--ve-soft); }
+.cp.is-flat .cp-eye.is-on { color: var(--g-on-accent); background: var(--g-accent); }
+.cp-swatch.is-add { display: grid; place-items: center; color: var(--ve-dim); background: var(--ve-well); }

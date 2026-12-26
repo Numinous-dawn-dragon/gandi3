@@ -5,7 +5,7 @@ import {writePath} from '../io/svgPath';
 import {vec} from '../model/geom';
 import {LuCombine} from 'react-icons/lu';
 import {toast} from '@/ui/toast';
-import {InSlot} from './ContextBar';
+import {InModeBar, useModeStart} from './Modes';
 import {t} from '@/i18n';
 
 const ShapeBuilderPanel: React.FC<{editor: Editor}> = ({editor}) => {
@@ -33,17 +33,13 @@ const ShapeBuilderPanel: React.FC<{editor: Editor}> = ({editor}) => {
         if (!next) toast.warn(t('形状生成器只支持未裁剪的闭合纯色路径，不含渐变、透明度、混合和效果'));
     };
     const leave = (): void => {setState(null); setPicked([]); setHover(null);};
+    useModeStart('builder', start);
     return <div className="p2-builder">
-        {live ? <InSlot slot="mode">
+        {live ? <InModeBar>
             <span className="p2-ctx-title"><LuCombine size={14} />{t('形状生成器')}</span>
             <span className="p2-ctx-hint">{t('拖过区域合并，Alt 删除')}</span>
             <button type="button" className="p2-ctx-button is-primary" onClick={leave}>{t('完成')}</button>
-        </InSlot> : <InSlot slot="ops">
-            <button type="button" className="p2-ctx-button" style={{order: 2}} disabled={!editor.selection.length}
-                title={t('将重叠的闭合形状切分为区域，拖过可合并或删除')} onClick={start}>
-                <LuCombine size={14} />{t('形状生成器')}
-            </button>
-        </InSlot>}
+        </InModeBar> : null}
         {live ? <>
             <svg className="p2-builder-overlay" aria-label={t('形状生成器区域')}
                 onPointerMove={e => {
