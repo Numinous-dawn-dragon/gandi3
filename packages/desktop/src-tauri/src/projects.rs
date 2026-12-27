@@ -98,6 +98,7 @@ pub struct ProjectItem {
     pub is_open: bool,
     pub source: String,
     pub cover_data_url: Option<String>,
+    pub custom_cover: bool,
     pub collab: Option<CollabBinding>,
 }
 
@@ -258,6 +259,26 @@ fn save_cover_data_url(app: &AppHandle, key: &str, data_url: &str) -> Option<Str
     Some(filename)
 }
 
+fn custom_cover_path(app: &AppHandle, key: &str) -> PathBuf {
+    covers_dir(app).join(format!("custom-{}.txt", hash_key(key)))
+}
+
+pub fn set_custom_cover(app: &AppHandle, path: &str, cover: Option<String>) -> Result<(), String> {
+    let file = custom_cover_path(app, &normalize_path_key(path));
+    if let Some(url) = cover {
+        if !url.starts_with("data:image/png;base64,") || url.len() > 2 * 1024 * 1024 {
+            return Err("封面格式或大小无效".into());
+        }
+        fs::create_dir_all(covers_dir(app)).map_err(|e| e.to_string())?;
+        fs::write(file, url).map_err(|e| e.to_string())
+    } else {
+        match fs::remove_file(file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        }
+    }
+}
+
 fn read_cover_data_url(app: &AppHandle, cover_file: Option<&str>) -> Option<String> {
     let name = cover_file?;
     if name.contains('/') || name.contains('\\') || name.contains("..") {
@@ -344,6 +365,7 @@ pub fn list_projects(app: &AppHandle, open_path_keys: &HashSet<String>) -> Proje
         } else {
             rec.name.clone()
         };
+        let custom = fs::read_to_string(custom_cover_path(app, &key)).ok();
         by_key.insert(
             key.clone(),
             ProjectItem {
@@ -361,7 +383,8 @@ pub fn list_projects(app: &AppHandle, open_path_keys: &HashSet<String>) -> Proje
                 } else {
                     "recent".to_string()
                 },
-                cover_data_url: read_cover_data_url(app, rec.cover_file.as_deref()),
+                custom_cover: custom.is_some(),
+                cover_data_url: custom.or_else(|| read_cover_data_url(app, rec.cover_file.as_deref())),
                 collab: rec.collab.clone(),
             },
         );
@@ -396,6 +419,7 @@ pub fn list_projects(app: &AppHandle, open_path_keys: &HashSet<String>) -> Proje
             let meta = fs::metadata(&file_path).ok();
             let size_bytes = meta.as_ref().map(|m| m.len()).unwrap_or(0);
             let modified_at = meta.as_ref().map(mtime_ms).unwrap_or(0);
+            let custom = fs::read_to_string(custom_cover_path(app, &key)).ok();
             by_key.insert(
                 key.clone(),
                 ProjectItem {
@@ -409,7 +433,8 @@ pub fn list_projects(app: &AppHandle, open_path_keys: &HashSet<String>) -> Proje
                     exists: true,
                     is_open: open_path_keys.contains(&key),
                     source: "workspace".to_string(),
-                    cover_data_url: None,
+                    custom_cover: custom.is_some(),
+                    cover_data_url: custom,
                     collab: None,
                 },
             );
@@ -505,6 +530,7 @@ pub fn toggle_pin(app: &AppHandle, raw_path: &str) -> Result<bool, String> {
 
 pub fn remove_from_list(app: &AppHandle, raw_path: &str) -> Result<(), String> {
     let key = normalize_path_key(raw_path);
+    let _ = fs::remove_file(custom_cover_path(app, &key));
     let mut store = load_store(app);
     let managed_collab = is_managed_collab_path(app, raw_path);
     if managed_collab {
@@ -604,6 +630,10 @@ pub fn rename_project_file(
     fs::rename(&src, &dst).map_err(|e| format!("重命名文件失败: {e}"))?;
     let new_display = clean_display_path(&dst);
     let old_key = normalize_path_key(raw_path);
+    let new_key = normalize_path_key(&new_display);
+    if old_key != new_key {
+        let _ = fs::rename(custom_cover_path(app, &old_key), custom_cover_path(app, &new_key));
+    }
     let stem = stem_name(&dst);
 
     let mut store = load_store(app);

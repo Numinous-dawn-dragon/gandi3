@@ -49,6 +49,52 @@ impl Default for WindowRegistry {
 
 struct SharedCliWatcher(Arc<cli::CliWatcherState>);
 
+#[tauri::command]
+async fn reset_microphone_permission(window: WebviewWindow) -> Result<(), String> {
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        Err("WebView2 is only available on Windows".into())
+    }
+    #[cfg(windows)]
+    {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2Profile4, ICoreWebView2_13, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+            COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
+        };
+        use webview2_com::SetPermissionStateCompletedHandler;
+        use windows::core::{Interface, HSTRING};
+
+        let origin = window.url().map_err(|e| e.to_string())?.origin().ascii_serialization();
+        let (tx, rx) = std::sync::mpsc::channel();
+        window.with_webview(move |webview| {
+            let completion = tx.clone();
+            let handler = SetPermissionStateCompletedHandler::create(Box::new(
+                move |result: windows::core::Result<()>| {
+                    let _ = completion.send(result.map_err(|e| e.to_string()));
+                    Ok(())
+                },
+            ));
+            // Only forget the decision for this origin. WebView2 will ask the user again.
+            let reset = || unsafe {
+                let core = webview.controller().CoreWebView2()?.cast::<ICoreWebView2_13>()?;
+                core.Profile()?.cast::<ICoreWebView2Profile4>()?.SetPermissionState(
+                    COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+                    &HSTRING::from(origin.as_str()),
+                    COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
+                    &handler,
+                )
+            };
+            if let Err(error) = reset() {
+                let _ = tx.send(Err(error.to_string()));
+            }
+        }).map_err(|e| e.to_string())?;
+        tauri::async_runtime::spawn_blocking(move || {
+            rx.recv_timeout(std::time::Duration::from_secs(10))
+        }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ProjectFileData {
@@ -329,6 +375,13 @@ fn projects_list(
 ) -> projects::ProjectListResponse {
     let open_keys = active_open_path_keys(&registry);
     projects::list_projects(&app, &open_keys)
+}
+
+#[tauri::command]
+fn projects_set_cover(app: AppHandle, path: String, cover: Option<String>) -> Result<(), String> {
+    projects::set_custom_cover(&app, &path, cover)?;
+    emit_projects_changed(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -667,12 +720,14 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            reset_microphone_permission,
             get_window_launch_spec,
             set_window_bound_project,
             open_editor_window,
             open_launcher_window,
             projects_list,
             projects_toggle_pin,
+            projects_set_cover,
             projects_remove_from_list,
             projects_add_folder,
             projects_remove_folder,

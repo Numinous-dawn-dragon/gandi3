@@ -4,6 +4,7 @@ import {listen} from '@tauri-apps/api/event';
 import {getCurrentWindow} from '@tauri-apps/api/window';
 import {getCurrentWebviewWindow} from '@tauri-apps/api/webviewWindow';
 import {listenForProjectDrop} from './projectDrop';
+import {encodeCover} from './projectCover';
 import {open as openDialog} from '@tauri-apps/plugin-dialog';
 import BrandLogo, {BrandVersion} from '@/ui/BrandLogo';
 import {
@@ -48,6 +49,7 @@ interface ProjectItem {
     isOpen: boolean;
     source: string;
     coverDataUrl: string | null;
+    customCover: boolean;
     collab?: ProjectCollabInfo | null;
 }
 
@@ -746,6 +748,27 @@ const LauncherApp: React.FC = () => {
         }
     };
 
+    const updateCover = async (path: string, file: File | null): Promise<void> => {
+        try {
+            await invoke('projects_set_cover', {path, cover: file ? await encodeCover(file) : null});
+            showNotice(file ? '已更换本机封面' : '已恢复自动封面');
+        } catch (err) {
+            showNotice(`更换封面失败：${String(err)}`);
+        }
+    };
+
+    const chooseCover = (path: string): void => {
+        setMenuPath(null);
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/png,image/jpeg,image/webp';
+        input.onchange = () => {
+            const file = input.files?.[0];
+            if (file) void updateCover(path, file);
+        };
+        input.click();
+    };
+
     const submitRename = async (e: React.FormEvent): Promise<void> => {
         e.preventDefault();
         if (!renameTarget) return;
@@ -1034,6 +1057,17 @@ const LauncherApp: React.FC = () => {
                                             >{Icon.more}</button>
                                             {menuOpen ? (
                                                 <div className="proj-menu" role="menu">
+                                                    {item.exists && !isCollabDeleted && (
+                                                        <button type="button" role="menuitem" onClick={() => chooseCover(item.path)}>
+                                                            更换本机封面
+                                                        </button>
+                                                    )}
+                                                    {item.customCover && (
+                                                        <button type="button" role="menuitem" onClick={() => {
+                                                            setMenuPath(null);
+                                                            void updateCover(item.path, null);
+                                                        }}>恢复自动封面</button>
+                                                    )}
                                                     {item.exists && !isCollabDeleted ? (
                                                         <button
                                                             type="button"

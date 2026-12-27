@@ -6,7 +6,6 @@ import {
     collabBase,
     collabConfigured,
     errorMessage,
-    loginOptions,
     performHandoffSignIn,
     type Profile
 } from '@/collab/client/api';
@@ -32,6 +31,7 @@ const LauncherAccount: React.FC<{onNotice: (msg: string) => void}> = ({onNotice}
     const serverUrl = collabBase();
     const [session, setSession] = useState<DesktopCollabSession | null>(null);
     const [signingIn, setSigningIn] = useState(false);
+    const [loginUrl, setLoginUrl] = useState('');
     const [menuOpen, setMenuOpen] = useState(false);
     const abortRef = useRef<AbortController | null>(null);
     const wrapRef = useRef<HTMLDivElement>(null);
@@ -114,15 +114,17 @@ const LauncherAccount: React.FC<{onNotice: (msg: string) => void}> = ({onNotice}
         abortRef.current = ctrl;
         setSigningIn(true);
         try {
-            const opts = await loginOptions(serverUrl);
-            if (!opts.handoff) {
-                throw new Error('当前协作服务端尚未开启客户端浏览器登录。');
-            }
             const next = await performHandoffSignIn({
                 baseUrl: serverUrl,
-                openUrl: async url => { await openUrl(url); },
+                openUrl: async url => {
+                    if (ctrl.signal.aborted) return;
+                    setLoginUrl(url);
+                    // 系统没有默认浏览器时，保留本次登录会话，允许用户自行打开。
+                    await openUrl(url).catch(() => onNotice('无法打开浏览器，请复制登录链接后在浏览器中打开'));
+                },
                 signal: ctrl.signal
             });
+            if (ctrl.signal.aborted) return;
             const saved: DesktopCollabSession = {
                 serverUrl,
                 token: next.token,
@@ -138,8 +140,9 @@ const LauncherAccount: React.FC<{onNotice: (msg: string) => void}> = ({onNotice}
         } finally {
             if (abortRef.current === ctrl) {
                 abortRef.current = null;
+                setSigningIn(false);
+                setLoginUrl('');
             }
-            setSigningIn(false);
         }
     };
 
@@ -147,6 +150,7 @@ const LauncherAccount: React.FC<{onNotice: (msg: string) => void}> = ({onNotice}
         abortRef.current?.abort();
         abortRef.current = null;
         setSigningIn(false);
+        setLoginUrl('');
     };
 
     const signOut = async (): Promise<void> => {
@@ -203,7 +207,13 @@ const LauncherAccount: React.FC<{onNotice: (msg: string) => void}> = ({onNotice}
             ) : signingIn ? (
                 <div className="account-waiting">
                     <span className="account-wait-dot" aria-hidden="true" />
-                    <span>等待浏览器登录…</span>
+                    <span>{loginUrl ? '等待浏览器登录…' : '正在连接登录服务…'}</span>
+                    {loginUrl && <button type="button" className="account-cancel" onClick={() => {
+                        void Promise.resolve().then(() => navigator.clipboard.writeText(loginUrl)).then(
+                            () => onNotice('登录链接已复制，请在浏览器中打开，请勿分享给他人'),
+                            () => window.prompt('复制此链接到浏览器中登录，请勿分享给他人', loginUrl)
+                        );
+                    }}>复制登录链接</button>}
                     <button type="button" className="account-cancel" onClick={cancelSignIn}>取消</button>
                 </div>
             ) : (
