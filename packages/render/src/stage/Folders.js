@@ -158,6 +158,8 @@ export class Folders {
         const order = ascending ? 1 : -1;
         if (order === this.order) return;
         this.order = order;
+        if (this.unshaded && this.unshaded[0] === 0) this.unshaded[1] *= -1;
+        else if (this.unshaded && this.unshaded[0] === 2) this.unshaded[1][0] *= -1;
         const walk = folder => {
             folder.setOrderDirty(true);
             folder.items.forEach(item => item instanceof Folder && walk(item));
@@ -173,9 +175,32 @@ export class Folders {
         return folder;
     }
 
-    /** 「不受雷神特效影响」是给旧的全屏特效用的，新引擎里没有那条管线，记下来不报错。 */
+    /**
+     * 从哪里往上不受雷神特效影响。
+     * @param {number} type 0 是排序值，1 是可画对象编号，2 是 [排序值, 文件夹]。
+     * @param {number|Array} value 分界。
+     */
     setMinUnshadedInfo (type, value) {
         this.unshaded = [type, value];
+        this.stage.dirty = true;
+    }
+
+    /** 不受影响的里面最靠后的那个可画对象，没有是 null。 */
+    get firstUnshaded () {
+        const {unshaded, order, stage, rootFolder, layerSortingEnabled: sorted} = this;
+        if (!unshaded) return null;
+        const [type, value] = unshaded;
+        if (type === 1) return stage.drawables[value] || null;
+        const [limit, folder] = type === 2 ? value : [value, rootFolder];
+        if (type === 0 && limit === Infinity * order) return null;
+        const past = item => order * (this.indexOf(item) - limit) >= 0;
+        const all = stage.world.inOrder().map(row => stage.world.owners[row].id);
+        if (!sorted) return folder === rootFolder ? stage.drawables[all.filter(id => this.homes.has(id)).find(past)] || null : null;
+        const item = folder.items.find(past);
+        if (item !== undefined) return stage.drawables[item instanceof Folder ? item.flatten(order)[0] : item] || null;
+        // 都没过分界：从这个文件夹后面开始
+        const inside = folder.flatten(order);
+        return type === 2 && inside.length > 0 ? stage.drawables[all[all.indexOf(inside[inside.length - 1]) + 1]] || null : null;
     }
 
     /** 变过就重新排，写进世界。跟着别人走的（地图的其余各层）接在本体后面。 */

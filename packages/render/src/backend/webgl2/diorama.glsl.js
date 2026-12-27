@@ -279,11 +279,11 @@ const actorStart = `result = paint();
     gInfo = info;
     gGrain = grainOf(uv * rect.zw);`;
 
-export const richActor = (written, lit) => `${paintActor}${embossed}${rich(written)}
+export const richActor = (written, lit, raw = false) => `${paintActor}${embossed}${rich(written)}
 void main () {
     ${actorStart}
     ${wear(written, 'result / max(info.z, 0.001)', 'uv')}
-    result = vec4(worn.rgb * worn.a, worn.a) * info.z;
+    result = ${raw ? 'worn' : 'vec4(worn.rgb * worn.a, worn.a)'} * info.z;
     if (result.a > 0.01) {
         uint row = link(who).z;
         vec4 a = surface(row, 0);

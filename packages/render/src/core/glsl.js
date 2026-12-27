@@ -15,6 +15,8 @@ const RENAMED = {inversesqrt: 'inverseSqrt', dFdx: 'dpdx', dFdy: 'dpdy'};
 const SAME = new Set(('sin cos tan asin acos sinh cosh tanh asinh acosh atanh exp log exp2 log2 sqrt inversesqrt abs sign floor ceil ' +
     'trunc round roundEven fract radians degrees dFdx dFdy fwidth normalize').split(' '));
 const SPREAD = new Set(['min', 'max', 'clamp', 'step', 'pow', 'mod', 'smoothstep', 'mix']);
+const LOOSE = new Set(['const', 'highp', 'mediump', 'lowp', 'in']);
+const BITS = {floatBitsToInt: 'int', floatBitsToUint: 'uint', intBitsToFloat: 'float', uintBitsToFloat: 'float'};
 const COMPARE = {lessThan: '<', greaterThan: '>', lessThanEqual: '<=', greaterThanEqual: '>=', equal: '==', notEqual: '!='};
 
 /** 类型写成 {base, size, columns, array}；结构体是 {struct}。 */
@@ -50,7 +52,7 @@ export const MATERIAL = {normal: 'vec3', emission: 'vec3', roughness: 'float', s
 const STRUCTS = {Surface: SURFACE, Material: MATERIAL};
 const SAMPLERS = {
     sampleSource: 'vec4', samplePrevious: 'vec4', sampleBehind: 'vec4', behindAt: 'vec4', lightHere: 'vec3', sampleOcclusion: 'float', sampleLayer: 'float', sampleObject: 'float',
-    placeAt: 'vec3', depthAt: 'float', focusDepth: 'float', screenOf: 'vec3', sunAt: 'float', eyePlace: 'vec3', sunToward: 'vec3', sunTint: 'vec3', sampleMirror: 'vec4'
+    samplePast: 'vec4', bentAt: 'vec2', tonedAs: 'vec4', takeAt: 'vec4', placeAt: 'vec3', depthAt: 'float', focusDepth: 'float', screenOf: 'vec3', sunAt: 'float', eyePlace: 'vec3', sunToward: 'vec3', sunTint: 'vec3', sampleMirror: 'vec4'
 };
 
 export const structs = Object.entries(STRUCTS).map(([name, fields]) =>
@@ -84,6 +86,7 @@ class Translator {
      * @param {string} prefix 这一段代码里自己的函数、全局量加什么前缀，几个效果叠在一起时不撞名。
      * @param {Map} params 参数名（不带 p_）→ {type, code}；sampler2D 是 {type, sample: uv => 代码, size}。
      * @param {object} outside 外面已经有的 {values: {名字: 类型}, functions: {名字: 返回类型}}，引擎自己的着色器用。
+     *     loose：准许可写的全局变量。旧扩展的整段程序才用，几层叠在一起时名字由调用方错开。
      */
     constructor (code, prefix, params, outside = {}) {
         this.tokens = tokenize(code);
@@ -98,6 +101,10 @@ class Translator {
         this.functions = new Map(); // 名字 → [{types, result, name}]
         this.result = null;
         this.structs = {...STRUCTS};
+        this.loose = Boolean(outside.loose);
+        this.before = []; // 正在译的这一句前面要先做的
+        this.leave = []; // 函数返回前要交还的 out 参数
+        this.count = 0;
     }
 
     _typeOf (name) {
@@ -122,7 +129,8 @@ class Translator {
         const name = this.next();
         while (this.next() !== '}');
         this.expect(';');
-        const fields = Object.entries(this.structs[name]).map(([key, type]) => `${key}: ${wgslType(this._typeOf(type))}`);
+        // 字段名加个尾巴：from 这类词在 WGSL 里是保留的
+        const fields = Object.entries(this.structs[name]).map(([key, type]) => `${key}_: ${wgslType(this._typeOf(type))}`);
         return `struct ${name} { ${fields.join(', ')} }`;
     }
 
@@ -172,28 +180,35 @@ class Translator {
             if (depth > 0 || !this._typeOf(text) || !/^[A-Za-z_]/.test(tokens[i + 1].text) || tokens[i + 2].text !== '(') continue;
             const name = tokens[i + 1].text;
             const types = [];
+            const outs = [];
+            let out = false;
             let k = i + 3;
             while (tokens[k] && tokens[k].text !== ')') {
-                if (tokens[k].text === 'const' || tokens[k].text === ',' || tokens[k].text === 'highp' || tokens[k].text === 'mediump' || tokens[k].text === 'lowp') {
+                if (LOOSE.has(tokens[k].text) || [',', 'out', 'inout'].includes(tokens[k].text)) {
+                    out = (out && tokens[k].text !== ',') || tokens[k].text.endsWith('out');
                     k++;
                     continue;
                 }
                 const type = this._typeOf(tokens[k].text);
                 if (!type) this.fail(`不认识类型 ${tokens[k].text}`, tokens[k].line);
-                if (type.struct !== 'void') types.push(type);
+                if (type.struct !== 'void') {
+                    types.push(type);
+                    outs.push(out);
+                }
+                out = false;
                 k++;
                 if (tokens[k].text !== ',' && tokens[k].text !== ')') k++;
             }
             const list = this.functions.get(name) || [];
             if (!list.some(f => f.types.length === types.length && f.types.every((t, n) => same(t, types[n])))) {
-                list.push({types, result: this._typeOf(text), name: [this.prefix + name, ...types.map(tag)].join('_')});
+                list.push({types, outs, result: this._typeOf(text), name: [this.prefix + name, ...types.map(tag)].join('_')});
             }
             this.functions.set(name, list);
         }
     }
 
     _type () {
-        while (['highp', 'mediump', 'lowp', 'const'].includes(this.peek())) this.at++;
+        while (LOOSE.has(this.peek())) this.at++;
         const type = this._typeOf(this.peek());
         if (!type) this.fail(`不认识类型 ${this.peek()}`);
         this.at++;
@@ -205,8 +220,8 @@ class Translator {
         const constant = this.peek() === 'const';
         const type = this._type();
         if (this.peek(1) === '(') return this._function(type);
-        if (!constant) this.fail('全局变量请加 const');
-        return this._declarators(type, 'const').join('\n');
+        if (!constant && !this.loose) this.fail('全局变量请加 const');
+        return this._declarators(type, constant ? 'const' : 'var<private>').join('\n');
     }
 
     _function (result) {
@@ -215,9 +230,11 @@ class Translator {
         this.expect('(');
         const args = [];
         while (!this.take(')')) {
+            while (LOOSE.has(this.peek())) this.at++;
+            const out = this.take('out') || this.take('inout');
             const type = this._type();
             if (type.struct === 'void') continue;
-            args.push({type, name: /^\w/.test(this.peek()) ? this.next() : `unnamed${args.length}`});
+            args.push({type, out, name: /^\w/.test(this.peek()) ? this.next() : `unnamed${args.length}`});
             if (this.peek() === '[') this.fail('参数不支持数组');
             this.take(',');
         }
@@ -227,21 +244,29 @@ class Translator {
         this.scopes.push(new Map());
         for (const {name: key, type} of args) this.scopes[1].set(key, {type, code: `${key}_`});
         this.expect('{');
+        this.leave = args.filter(({out}) => out).map(({name: key}) => `*${key}_in = ${key}_;`);
         const body = this._block();
         this.scopes.pop();
         const empty = result.struct === 'void';
+        body.push(...this.leave);
         // GLSL 允许只在分支里返回，WGSL 要求每条路都有
         if (!empty && !/^return\b/.test(body[body.length - 1] || '')) body.push(`return ${wgslType(result)}();`);
         if (!known) this.fail(`函数 ${name} 重复`, line);
         return [
-            `fn ${known.name}(${args.map(a => `${a.name}_in: ${wgslType(a.type)}`).join(', ')})${empty ? '' : ` -> ${wgslType(result)}`} {`,
-            ...args.map(a => `var ${a.name}_ = ${a.name}_in;`), ...body, '}'
+            `fn ${known.name}(${args.map(a => `${a.name}_in: ${a.out ? `ptr<function, ${wgslType(a.type)}>` : wgslType(a.type)}`).join(', ')})${empty ? '' : ` -> ${wgslType(result)}`} {`,
+            ...args.map(a => `var ${a.name}_ = ${a.out ? '*' : ''}${a.name}_in;`), ...body, '}'
         ].join('\n');
     }
 
     /** 一条声明里可以有几个名字：float a = 1., b; */
-    _declarators (base, keyword) {
+    _declarators (first, keyword) {
         const out = [];
+        const global = keyword !== 'var';
+        let base = first;
+        if (this.take('[')) { // float[3] a
+            base = {...first, array: Number(this.next())};
+            this.expect(']');
+        }
         do {
             const name = this.next();
             let type = base;
@@ -251,13 +276,13 @@ class Translator {
                 this.expect(']');
                 type = {...base, array: length};
             }
-            const code = keyword === 'const' ? `${this.prefix}${name}` : `${name}_`;
+            const code = global ? `${this.prefix}${name}` : `${name}_`;
             let value = null;
             if (this.take('=')) {
                 value = this._expression();
                 if (!same(value.type, type)) this.fail(`${name} 的类型对不上`);
             } else if (keyword === 'const') this.fail(`${name} 要有初值`);
-            this.scopes[this.scopes.length - 1].set(name, {type, code});
+            this.scopes[this.scopes.length - 1].set(name, {type, code, writable: keyword !== 'const'});
             out.push(`${keyword} ${code}: ${wgslType(type)}${value ? ` = ${value.code}` : ''};`);
         } while (this.take(','));
         this.expect(';');
@@ -286,54 +311,108 @@ class Translator {
         return `{\n${body.join('\n')}\n}`;
     }
 
+    /** 有 out 参数的调用先单独做完，再用它的结果，所以一句可能变成几句。 */
     _statement () {
+        const outer = this.before;
+        this.before = [];
+        const out = this._sentence();
+        const all = [...this.before, ...out];
+        this.before = outer;
+        return all;
+    }
+
+    /** 跑一遍 work，它前面要先做的另外给出来。 */
+    _apart (work) {
+        const outer = this.before;
+        this.before = [];
+        const result = work();
+        const {before} = this;
+        this.before = outer;
+        return [result, before];
+    }
+
+    _sentence () {
         if (this.take(';')) return [];
         if (this.take('{')) return [`{\n${this._block().join('\n')}\n}`];
         if (this.take('if')) return [this._if()];
         if (this.take('for')) return [this._for()];
+        if (this.take('while')) {
+            const [test, before] = this._apart(() => this._test('while'));
+            const body = this._body();
+            return [before.length > 0 ? `loop {\n${before.join('\n')}\nif (!${test}) { break; }\n${body}\n}` : `while (${test}) ${body}`];
+        }
+        if (this.take('do')) {
+            const body = this._body();
+            this.expect('while');
+            const [test, before] = this._apart(() => this._test('while'));
+            this.expect(';');
+            return [`loop {\n${body}\ncontinuing {\n${before.join('\n')}\nbreak if !${test};\n}\n}`];
+        }
         if (this.take('return')) {
-            if (this.take(';')) return ['return;'];
+            if (this.take(';')) return [...this.leave, 'return;'];
             const value = this._expression();
             if (!same(value.type, this.result)) this.fail('返回值的类型对不上');
             this.expect(';');
-            return [`return ${value.code};`];
+            if (this.leave.length === 0) return [`return ${value.code};`];
+            const kept = `t${this.count++}_`;
+            return [`let ${kept} = ${value.code};`, ...this.leave, `return ${kept};`];
         }
         for (const word of ['break', 'continue']) {
             if (!this.take(word)) continue;
             this.expect(';');
             return [`${word};`];
         }
-        if (this.peek() === 'const' || ['highp', 'mediump', 'lowp'].includes(this.peek()) || (this._typeOf(this.peek()) && this.peek(1) !== '(')) {
-            return this._declarators(this._type(), 'var');
-        }
+        if (this._declares()) return this._declarators(this._type(), 'var');
         const out = [];
         do out.push(this._simple()); while (this.take(','));
         this.expect(';');
-        return out;
+        return out.filter(Boolean);
     }
 
-    _if () {
+    _test (word) {
         this.expect('(');
         const test = this._expression();
         this.expect(')');
-        if (!same(test.type, BOOL)) this.fail('if 的条件要是真假值');
+        if (!same(test.type, BOOL)) this.fail(`${word} 的条件要是真假值`);
+        return `(${test.code})`;
+    }
+
+    _if () {
+        const test = this._test('if');
         const yes = this._body();
-        if (!this.take('else')) return `if (${test.code}) ${yes}`;
-        if (this.take('if')) return `if (${test.code}) ${yes} else ${this._if()}`;
-        return `if (${test.code}) ${yes} else ${this._body()}`;
+        if (!this.take('else')) return `if ${test} ${yes}`;
+        if (!this.take('if')) return `if ${test} ${yes} else ${this._body()}`;
+        const [rest, before] = this._apart(() => this._if());
+        return `if ${test} ${yes} else ${before.length > 0 ? `{\n${before.join('\n')}\n${rest}\n}` : rest}`;
     }
 
     _for () {
         this.scopes.push(new Map());
         this.expect('(');
-        const [start] = this._declarators(this._type(), 'var');
-        const test = this._expression();
+        const starts = [];
+        if (this._declares()) starts.push(...this._declarators(this._type(), 'var'));
+        else if (!this.take(';')) {
+            do starts.push(this._simple()); while (this.take(','));
+            this.expect(';');
+        }
+        const [test, first] = this._apart(() => (this.peek() === ';' ? {code: 'true'} : this._expression()));
         this.expect(';');
-        const step = this._simple();
+        const [steps, late] = this._apart(() => {
+            const list = [];
+            if (this.peek() !== ')') do list.push(this._simple()); while (this.take(','));
+            return list;
+        });
         this.expect(')');
         const body = this._body();
         this.scopes.pop();
-        return `for (${start} ${test.code}; ${step.replace(/;$/, '')}) ${body}`;
+        const plain = starts.length === 1 && steps.length === 1 && first.length + late.length === 0 && !/^{/.test(starts[0] + steps[0]) && !steps[0].startsWith('{');
+        if (plain) return `for (${starts[0]} ${test.code}; ${steps[0].replace(/;$/, '')}) ${body}`;
+        return ['{', ...starts, 'loop {', ...first, `if (!(${test.code})) { break; }`, body, 'continuing {', ...late, ...steps, '}', '}', '}'].join('\n');
+    }
+
+    /** 接下来是不是在声明变量。 */
+    _declares () {
+        return LOOSE.has(this.peek()) || Boolean(this._typeOf(this.peek()) && this.peek(1) !== '(');
     }
 
     /** 赋值、自增或一次函数调用。 */
@@ -348,15 +427,26 @@ class Translator {
         }
         const op = this.peek();
         if (!ASSIGN.includes(op)) {
+            if (target.done) return '';
             if (!target.call) this.fail('这一句什么也没做', line);
             return target.type.struct === 'void' ? `${target.code};` : `_ = ${target.code};`;
         }
+        return this._assign(target, line);
+    }
+
+    /** 从等号开始。a = b = c 先做后面的。 */
+    _assign (target, line) {
+        const op = this.next();
         if (!target.writable) this.fail('这里不能赋值', line);
-        this.at++;
         const value = this._expression();
+        if (ASSIGN.includes(this.peek())) this.before.push(this._assign(value, line));
         const plain = op === '=';
         const result = plain ? value : this._binary(op.slice(0, -1), target, value);
         if (!same(result.type, target.type)) this.fail('等号两边的类型对不上', line);
+        return this._store(target, result);
+    }
+
+    _store (target, result) {
         if (!target.parts || target.parts.length === 1) return `${target.code} = ${result.code};`;
         // c.rgb = x：WGSL 只能一个分量一个分量地写
         return `{ let swizzled = ${result.code}; ${target.parts.map((part, i) => `${target.base}.${part} = swizzled.${'xyzw'[i]};`).join(' ')} }`;
@@ -371,7 +461,11 @@ class Translator {
         this.expect(':');
         const no = this._expression();
         if (!same(test.type, BOOL) || !same(yes.type, no.type)) this.fail('? : 两边的类型对不上');
-        if (yes.type.struct || yes.type.columns) this.fail('? : 只能选数字和向量');
+        if (yes.type.struct || yes.type.columns || yes.type.array) {
+            const kept = `t${this.count++}_`;
+            this.before.push(`var ${kept} = ${no.code};`, `if (${test.code}) { ${kept} = ${yes.code}; }`);
+            return {code: kept, type: yes.type};
+        }
         return {code: `select(${no.code}, ${yes.code}, ${test.code})`, type: yes.type};
     }
 
@@ -447,7 +541,7 @@ class Translator {
         }
         for (let i = this.scopes.length - 1; i >= 0; i--) {
             const found = this.scopes[i].get(text);
-            if (found) return {code: found.code, type: found.type, writable: i > 0};
+            if (found) return {code: found.code, type: found.type, writable: i > 0 || Boolean(found.writable)};
         }
         return this.fail(`没有定义 ${text || '结尾'}`, line);
     }
@@ -480,7 +574,7 @@ class Translator {
         if (type.struct) {
             const field = this.structs[type.struct] && this.structs[type.struct][name];
             if (!field) this.fail(`${type.struct} 没有 ${name}`);
-            return {code: `${value.code}.${name}`, type: this._typeOf(field), writable: value.writable};
+            return {code: `${value.code}.${name}${STRUCTS[type.struct] ? '' : '_'}`, type: this._typeOf(field), writable: value.writable};
         }
         const parts = [...name].map(letter => COMPONENTS[letter]);
         if (type.columns || parts.length > 4 || parts.some(part => part === undefined || part >= type.size)) this.fail(`没有分量 .${name}`);
@@ -517,10 +611,33 @@ class Translator {
         if (own) {
             const match = own.find(f => f.types.length === args.length && f.types.every((t, i) => same(t, args[i].type)));
             if (!match) this.fail(`调用 ${name} 的参数类型对不上`, line);
+            if (match.outs.some(Boolean)) return this._handing(match, args, line);
             return {code: `${match.name}(${args.map(a => a.code).join(', ')})`, type: match.result, call: true};
         }
         if (this.outside[name]) return {code: `${name}(${args.map(a => a.code).join(', ')})`, type: this._typeOf(this.outside[name]), call: true};
         return {...this._builtin(name, args, line), call: true};
+    }
+
+    /** 有 out 参数的调用：每个 out 先放进一个临时变量，调用完再写回去。 */
+    _handing (match, args, line) {
+        const {before} = this;
+        const back = [];
+        const codes = args.map((arg, i) => {
+            if (!match.outs[i]) return arg.code;
+            if (!arg.writable) this.fail('out 参数要给一个能写的变量', line);
+            const kept = `t${this.count++}_`;
+            before.push(`var ${kept} = ${arg.code};`);
+            back.push(this._store(arg, {code: kept}));
+            return `&${kept}`;
+        });
+        const call = `${match.name}(${codes.join(', ')})`;
+        if (match.result.struct === 'void') {
+            before.push(`${call};`, ...back);
+            return {code: '', type: match.result, call: true, done: true};
+        }
+        const answer = `t${this.count++}_`;
+        before.push(`let ${answer} = ${call};`, ...back);
+        return {code: answer, type: match.result, call: true};
     }
 
     _texture (name, line) {
@@ -550,10 +667,17 @@ class Translator {
         const target = wgslType(type);
         const [first] = args;
         if (type.columns) {
-            if (args.length > 1) return {code: `${target}(${args.map(a => this._cast(a, 'float')).join(', ')})`, type};
+            const whole = args.every(a => a.type.size === type.size) || args.every(a => a.type.size === 1);
+            if (args.length > 1 && whole) return {code: `${target}(${args.map(a => this._cast(a, 'float')).join(', ')})`, type};
             if (first.type.columns) {
-                if (!same(first.type, type)) this.fail('不同大小的矩阵不能互相转换', line);
-                return {code: first.code, type};
+                if (same(first.type, type)) return {code: first.code, type};
+                if (first.type.columns < type.columns || first.type.size < type.size) this.fail('不同大小的矩阵不能互相转换', line);
+                return {code: `${target}(${Array.from({length: type.columns}, (_, c) => `${first.code}[${c}].${'xyzw'.slice(0, type.size)}`).join(', ')})`, type};
+            }
+            if (args.length > 1 || first.type.size > 1) {
+                const flat = args.flatMap(a => (a.type.size === 1 ? [this._cast(a, 'float')] : [...'xyzw'.slice(0, a.type.size)].map(k => `${this._cast(a, 'float')}.${k}`)));
+                if (flat.length !== type.columns * type.size) this.fail(`${target} 的分量数目不对`, line);
+                return {code: `${target}(${flat.join(', ')})`, type};
             }
             // mat3(x) 是对角线上全是 x
             const cells = [];
@@ -585,6 +709,10 @@ class Translator {
         if (name === 'atan') {
             if (!b) return {code: plain('atan'), type: a.type};
             return {code: plain('atan2'), type: a.type};
+        }
+        if (BITS[name]) {
+            const type = vec(BITS[name], a.type.size);
+            return {code: `bitcast<${wgslType(type)}>(${a.code})`, type};
         }
         if (name === 'normalize' && a.type.size === 1) return {code: plain('sign'), type: a.type};
         if (SAME.has(name)) return {code: plain(name === 'roundEven' ? 'round' : RENAMED[name] || name), type: a.type};

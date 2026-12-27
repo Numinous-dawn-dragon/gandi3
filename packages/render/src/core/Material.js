@@ -27,8 +27,9 @@ const keyOf = source => {
 const slotOf = (type, slot) => (type === 'bool' ? `(gdm[${slot}].x > 0.5)` : `gdm[${slot}]${SIZES[type]}`);
 
 /** 作者的函数、全局常量、参数各加前缀，几层叠在一起不撞名。 */
-const prefixed = (code, prefix, params) => {
-    const names = new Set();
+const prefixed = ({globals = [], ...source}, field, prefix, params) => {
+    const code = source[field];
+    const names = new Set(globals);
     for (const [, name] of code.matchAll(/\b(?:void|float|bool|int|uint|[biu]?vec[234]|mat[234]|Material)\s+(\w+)\s*\(/g)) names.add(name);
     let depth = 0;
     for (const [token, name] of code.matchAll(/[{}]|\bconst\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+(\w+)/g)) {
@@ -39,7 +40,7 @@ const prefixed = (code, prefix, params) => {
     return code
         .replace(/\btextureSize\s*\(\s*p_(\w+)\s*,\s*0\s*\)/g, (_, key) => `ivec2(gdm[${params.get(key).slot}].yz)`)
         .replace(/\btexture\s*\(\s*p_(\w+)\s*,/g, (_, key) => `readPicture(gdm[${params.get(key).slot}].x,`)
-        .replace(/\b[A-Za-z_]\w*\b/g, word => {
+        .replace(/(?<!\.)\b[A-Za-z_]\w*\b/g, word => {
             if (names.has(word)) return prefix + word;
             if (word === 'behindAt' || word === 'lightHere') return word;
             const param = word.startsWith('p_') && params.get(word.slice(2));
@@ -63,7 +64,11 @@ export class Material {
         this.deep = any('deep'); // 要读整个画面的深度、太阳影子
         this.covers = any('covers'); // 挡住人时怎么显示由它自己定，引擎不再变透
         this.mirrors = any('mirrors'); // 倒影由它自己画
-        this.raw = any('raw'); // 颜色和光照全由它自己算好，外壳不再夹、不再乘光
+        this.raw = Boolean(layers[layers.length - 1].source.raw); // 给出的颜色已经预乘好，外壳不再夹、不再乘；网格的光照也由它自己算
+        this.past = any('past'); // 要看上一帧画完的样子
+        this.wide = any('wide'); // 画得比造型大：place 的前两个数是横着、竖着放大几倍，绕造型正中
+        const sized = layers.find(layer => layer.place);
+        this.place = sized ? sized.place : null;
         this.pictures = null; // 图片参数 → 图片编号，见 Stage
         this.data = new Float32Array(BLOCK * 4);
     }
@@ -71,7 +76,7 @@ export class Material {
     /** 这两个能不能一次画完：程序一样，而且所有参数此刻都相等。 */
     matches (other) {
         if (this === other) return !this.alone;
-        if (this.alone || this.key !== other.key) return false;
+        if (this.alone || this.key !== other.key || (this.wide && String(this.place) !== String(other.place))) return false;
         return this.layers.every((a, i) => {
             const b = other.layers[i];
             if (a.source.timed && (a.time !== b.time || a.delta !== b.delta)) return false;
@@ -140,7 +145,9 @@ export class Material {
             if (wgsl) {
                 const wired = new Map([...params].map(([key, {type, slot, code: value}]) => [key, type === 'sampler2D' ?
                     {type, sample: uv => `readPicture(gdm[${slot}].x, ${uv})`, size: `gdm[${slot}].yz`} : {type, code: value}]));
-                const translated = translate(source.code, prefix, wired);
+                // 结构体的名字几层之间也会撞
+                const own = source.structs && source.structs.length > 0 ? source.code.replace(new RegExp(`\\b(?:${source.structs.join('|')})\\b`, 'g'), word => prefix + word) : source.code;
+                const translated = translate(own, prefix, wired, {loose: source.loose});
                 code.push(translated.code);
                 name = translated.entry;
                 if (source.deform) {
@@ -148,9 +155,9 @@ export class Material {
                     vertex.push(bent.code);
                     move.push(...picked([...clocks, `moved += ${bent.entry('deform')}(s);`]));
                 }
-            } else code.push(`#line 1 ${i + 1}\n${prefixed(source.code, prefix, params)}`);
+            } else code.push(`#line 1 ${i + 1}\n${prefixed(source, 'code', prefix, params)}`);
             if (!wgsl && source.deform) {
-                vertex.push(`#line 1 ${i + 1}\n${prefixed(source.deform, `d${i}_`, params)}`);
+                vertex.push(`#line 1 ${i + 1}\n${prefixed(source, 'deform', `d${i}_`, params)}`);
                 move.push(...picked([...clocks, `moved += d${i}_deform(s);`]));
             }
             run.push(...picked([...clocks, `s.color = ${name('shade')}(s);`, ...(source.material ? [`m = ${name('material')}(s, m);`] : [])]));

@@ -231,7 +231,7 @@ export class Diorama {
         if (kind === 'cloud' && !piece.cloud.extra) return null;
         const {lit} = material;
         const [vertex, build] = {
-            sprite: [actorVertex, written => richActor(written, lit)], overlay: [actorVertex, richOverlay], solid: [solidVertex, written => richSolid(written, lit)],
+            sprite: [actorVertex, written => richActor(written, lit, material.raw)], overlay: [actorVertex, richOverlay], solid: [solidVertex, written => richSolid(written, lit)],
             tile: [richTileVertex(true), written => richTile(written, material)], mesh: [richTileVertex(false), written => richTile(written, material)],
             cloud: [richCloudVertex, richCloud]
         }[kind];

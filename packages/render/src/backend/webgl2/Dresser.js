@@ -1,11 +1,11 @@
-import {footprint} from '../../core/Material';
+import {BLOCK, footprint} from '../../core/Material';
 import {flatSpace} from '../../core/Space';
 import {IMAGE_WIDTH} from '../../core/Images';
 import {
     cloudMaterial, spriteMaterial, screenMaterial, meshMaterial, overlayMaterial, rankFragment, rankMeshFragment, tileVertex
 } from './materials.glsl';
 import {screenVertex} from './lighting.glsl';
-import {meshVertex, vertex} from './sprites.glsl';
+import {meshVertex, vertex, wideVertex} from './sprites.glsl';
 import {richCloudVertex} from './clouds.glsl';
 import {UNITS} from './units';
 
@@ -18,13 +18,15 @@ export class Dresser {
         this.programs = new Map();
         this.behind = null;
         this.front = null; // 前景那一遍的两张图，见 uncover
+        this.past = null; // 上一帧画完的样子，见 Material.past
     }
 
     /** 换成这个材质的程序。编不过就什么也不换，照普通角色画。 */
     dress (material, world, id) {
         const {backend} = this;
         const {gl, brush} = backend;
-        const item = this._program(brush.lit ? 'lit' : 'sprite', material, vertex, written => spriteMaterial(written, brush.lit, material.lit));
+        const item = this._program(brush.lit ? 'lit' : 'sprite', material, material.wide ? () => wideVertex(BLOCK) : vertex,
+            written => spriteMaterial(written, brush.lit, material.lit, material.raw));
         if (!item) return false;
         if (material.behind) {
             const box = footprint(world, backend.imageTable, id, brush.through(id), brush.area);
@@ -161,19 +163,40 @@ export class Dresser {
         const {backend} = this;
         const {gl, brush} = backend;
         for (const material of view.effects) {
-            const item = this._program(material.deep ? 'deep screen' : 'screen', material, screenVertex, written => screenMaterial(written, material.deep));
+            const item = this._program(material.deep ? 'deep screen' : 'screen', material, screenVertex, written => screenMaterial(written, material.deep, material.past));
             if (!item) continue;
             const [left, bottom, width, height] = brush.area;
             this._copy([left, bottom, left + width, bottom + height]);
             gl.useProgram(item.program);
             this._fill(item, material, [width, height], 0, null);
             if (material.deep) this._reveal(item, view);
+            if (material.past) backend._bind(UNITS.foreMap, this._remembered());
             gl.bindVertexArray(this.empty || (this.empty = gl.createVertexArray()));
             gl.disable(gl.BLEND);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             gl.enable(gl.BLEND);
+            if (!material.past) continue;
+            backend._bind(UNITS.foreMap, this.past.texture);
+            gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, left, bottom, left, bottom, width, height);
+            backend._bind(UNITS.foreMap, null);
         }
         for (const unit of [UNITS.deepMap, UNITS.sunMap]) backend._bind(unit, null);
+    }
+
+    /** 和画面一样大的一张图，画完一帧抄进去。大小变了就从空的开始。 */
+    _remembered () {
+        const {backend} = this;
+        const {gl, brush} = backend;
+        const [width, height] = brush.size;
+        const old = this.past;
+        if (old && old.width === width && old.height === height) return old.texture;
+        if (old) gl.deleteTexture(old.texture);
+        const texture = gl.createTexture();
+        backend._bind(UNITS.foreMap, texture);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, brush.format, width, height);
+        for (const key of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, key, gl.LINEAR);
+        this.past = {texture, width, height};
+        return texture;
     }
 
     /** 整屏的效果要的深度和太阳影子。平着看的画面只能换算坐标。 */

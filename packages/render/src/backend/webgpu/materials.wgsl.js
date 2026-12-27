@@ -68,7 +68,38 @@ ${projectingWGSL}
 ${reachScreenWGSL}
 fn sampleMirror(place: vec3f) -> vec4f { return vec4f(0); }`;
 
-const shell = (source, front = NOTHING_IN_FRONT, light = DARK, reach = NO_SPACE, own = helpers) => `
+/** 角色特效里的形变、颜色、和放大几倍取色。只有平着看的角色有。 */
+const STILL = `
+fn bentAt(p: vec2f) -> vec2f { return p; }
+fn tonedAs(c: vec4f) -> vec4f { return c; }
+fn takeAt(p: vec2f, k: vec2f) -> vec4f { return sampleSource(p); }`;
+const MOVED = `
+fn bentAt(p: vec2f) -> vec2f {
+    let id = u32(gInfo.w);
+    if (id == 0u) { return p; }
+    return warp(p, sprites[id].warp, images[links[id].x].info.yz);
+}
+fn tonedAs(c: vec4f) -> vec4f {
+    let id = u32(gInfo.w);
+    if (id == 0u) { return c; }
+    return vec4f(tone(c.rgb, sprites[id].tone, sprites[id].extra.x), c.a);
+}
+fn takeAt(p: vec2f, k: vec2f) -> vec4f {
+    let was = gStep;
+    gStep *= k;
+    let c = sampleSource(p);
+    gStep = was;
+    return c;
+}`;
+/** 上一帧画完的样子，uv 左上角起。 */
+const PAST = `
+@group(3) @binding(0) var pastMap: texture_2d<f32>;
+fn samplePast(p: vec2f) -> vec4f {
+    let at = gdm[0].xy + vec2f(p.x, select(p.y, 1.0 - p.y, gdm[1].z > 0.0)) * gdm[0].zw;
+    return textureSampleLevel(pastMap, behindSampler, clamp(at, gdm[0].xy + 0.5, gdm[0].xy + gdm[0].zw - 0.5) / vec2f(textureDimensions(pastMap)), 0.0);
+}`;
+
+const shell = (source, front = NOTHING_IN_FRONT, light = DARK, reach = NO_SPACE, own = helpers, moved = STILL) => `
 ${light}
 var<private> across: mat2x2f; // uv 走一格，屏幕上走多远
 var<private> anchor: vec2f;
@@ -102,6 +133,7 @@ fn sampleSource(p: vec2f) -> vec4f {
     ${source}
 }
 fn samplePrevious(p: vec2f) -> vec4f { return sampleSource(p); }
+${moved}
 ${front}
 ${reach}
 fn surfaceAt(color: vec4f, at: vec2f) -> Surface {
@@ -119,14 +151,14 @@ fn surfaceAt(color: vec4f, at: vec2f) -> Surface {
 }
 `;
 
-const dressed = ({code, run}) => `
+const dressed = ({code, run}, raw = false) => `
 ${code}
 fn dressed(color: vec4f, at: vec2f) -> vec4f {
     m = Material(vec3f(0, 0, 1), vec3f(0), 0.5, 0.0, 1.0, 0.0);
     var s = surfaceAt(color, at);
     ${run}
-    let c = clamp(s.color, vec4f(0), vec4f(1));
-    return vec4f(c.rgb * c.a, c.a);
+    ${raw ? 'return s.color;' : `let c = clamp(s.color, vec4f(0), vec4f(1));
+    return vec4f(c.rgb * c.a, c.a);`}
 }`;
 
 const FROM_ATLAS = `
@@ -139,7 +171,7 @@ const FROM_SCREEN = `
 export const RELAXED = 'diagnostic(off, derivative_uniformity);\n';
 
 /** 角色。不透明度在作者的效果之后才乘。 */
-export const spriteMaterial = (written, lighting, hasMaterial) => `${shell(FROM_ATLAS)}${lighting && hasMaterial ? litMaterial : ''}${dressed(written)}
+export const spriteMaterial = (written, lighting, hasMaterial, raw = false) => `${shell(FROM_ATLAS, NOTHING_IN_FRONT, DARK, NO_SPACE, helpers, MOVED)}${lighting && hasMaterial ? litMaterial : ''}${dressed(written, raw)}
 @fragment fn dressedFragment(v: Varying) -> @location(0) vec4f {
     here = v.position.xy;
     gRect = v.rect;
@@ -153,7 +185,7 @@ export const spriteMaterial = (written, lighting, hasMaterial) => `${shell(FROM_
 }`;
 
 /** 整个画面过一遍。 */
-export const screenMaterial = (written, deep = false, many = false) => `${shell(FROM_SCREEN, NOTHING_IN_FRONT, DARK, deep ? seesAll(many) : NO_SPACE)}${dressed(written)}
+export const screenMaterial = (written, deep = false, many = false, past = false) => `${shell(FROM_SCREEN, NOTHING_IN_FRONT, DARK, deep ? seesAll(many) : NO_SPACE)}${past ? PAST : ''}${dressed(written)}
 @vertex fn cover(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
     return vec4f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0, 0, 1);
 }

@@ -78,9 +78,14 @@ void stand (uint id) {
     info = vec4(size.x, size.w + ((l.y & 192u) != 0u ? 2.0 : 0.0), shade.x, (l.y & 2u) != 0u ? float(id) : 0.0);
 }`;
 
-export const vertex = `${standing}
+const actorVertex = body => `${body}
 layout(location = 0) in uint id;
 void main () { stand(id); }`;
+export const vertex = actorVertex(standing);
+/** 画得比造型大的，见 Material.wide。 */
+export const wideVertex = rows => actorVertex(standing.replace('out vec2 uv;', `out vec2 uv;\nuniform vec4 gdm[${rows}];`)
+    .replace('vec2 local = vec2(corner.x * size.y - center.x, center.y - corner.y * size.z);', `vec2 far = (corner - 0.5) * gdm[3].xy + 0.5;
+    vec2 local = vec2(far.x * size.y - center.x, center.y - far.y * size.z);`));
 
 /**
  * 画笔层上的一笔，见 core/Ink。图章照角色画；线条的 info 是 -1、多长、半径、是不是整块方的，uv 是沿线和离线多远。

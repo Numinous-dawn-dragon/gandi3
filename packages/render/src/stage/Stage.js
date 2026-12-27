@@ -24,7 +24,7 @@ import {Solids} from './solids';
 import {Staging, TIERS, startingTier} from '../core/Staging';
 import {Space} from '../core/Space';
 import {StageMaterials} from './StageMaterials';
-import {installLegacyDrawable, installLegacyStage} from './legacy';
+import {installLegacyDrawable, installLegacySkins, installLegacyStage} from './legacy';
 
 const FENCE = 15; // 角色至少留这么多在舞台里
 const AHEAD = 2; // 显卡手里最多压几帧。再多只会让画面越来越晚，压满了整个页面都会停住
@@ -89,6 +89,9 @@ export class Stage extends EventEmitter {
         this.budget = {maxRatio: Infinity, maxPixels: Infinity, minRatio: 0.5};
         this.empty = NONE;
         this.folders = null; // 「图层管理」扩展用的图层文件夹，见 Folders
+        this.quake = null; // 「雷神」扩展的全屏特效，见 legacy/quake
+        this.recorder = null; // 给扩展用的 gl 替身，见 legacy/gl
+        this.unshaded = null; // 不受雷神特效影响的那些另画一遍，见 _divide
         this.world = this._makeWorld();
         this.worlds = new Map(); // 后台场景
         this.lighting = new StageLighting(this);
@@ -361,16 +364,22 @@ export class Stage extends EventEmitter {
         if (drawable) drawable.turn(direction);
     }
 
-    updateDrawableScale (id, [x, y]) {
+    updateDrawableScale (id, scale) {
         const drawable = this.drawables[id];
-        if (drawable) drawable.resize(x, y);
+        if (drawable) this._resize(drawable, scale[0], scale[1]);
+    }
+
+    /** 扩展会换掉某个角色的 updateScale，在里面再乘上自己的倍数，所以要从它那里过。 */
+    _resize (drawable, x, y) {
+        if (drawable.updateScale === Drawable.prototype.updateScale) drawable.resize(x, y);
+        else drawable.updateScale([x, y]);
     }
 
     updateDrawableDirectionScale (id, direction, scale) {
         const drawable = this.drawables[id];
         if (!drawable) return;
         drawable.turn(direction);
-        drawable.resize(scale[0], scale[1]);
+        this._resize(drawable, scale[0], scale[1]);
     }
 
     updateDrawableRotationCenterOffset (id, [x, y]) {
@@ -566,7 +575,7 @@ export class Stage extends EventEmitter {
             if (xs) drawable.world.move(drawable.row, xs[i], ys[i]);
             if (directions) {
                 drawable.turn(directions[i]);
-                drawable.resize(scaleX[i], scaleY[i]);
+                this._resize(drawable, scaleX[i], scaleY[i]);
             }
         }
         this.dirty = true;
@@ -879,12 +888,15 @@ export class Stage extends EventEmitter {
         this._skinAs(id, PenSkin).clear();
     }
 
-    penPoint (id, attributes, x, y) {
-        this._skinAs(id, PenSkin).line(attributes, x, y, x, y);
+    /** by：落笔的可画对象，它的裁剪框和混合方式对画出来的线也算数。 */
+    penPoint (id, attributes, x, y, by) {
+        this.penLine(id, attributes, x, y, x, y, by);
     }
 
-    penLine (id, attributes, x0, y0, x1, y1) {
-        this._skinAs(id, PenSkin).line(attributes, x0, y0, x1, y1);
+    penLine (id, attributes, x0, y0, x1, y1, by) {
+        const skin = this._skinAs(id, PenSkin);
+        skin.follow(this.drawables[by]);
+        skin.line(attributes, x0, y0, x1, y1);
     }
 
     penStamp (id, drawableId) {
@@ -907,7 +919,21 @@ export class Stage extends EventEmitter {
     }
 
     arrangeViews () {
-        this.engine.views = this.overlay.active ? [...this.frames.views, this.overlay.view] : this.frames.views;
+        const views = this.unshaded ? [this.view, this.unshaded] : this.frames.views;
+        this.engine.views = this.overlay.active ? [...views, this.overlay.view] : views;
+    }
+
+    /** 有全屏特效、又有东西不受它影响时，分界线以上的另画一遍，盖在特效上面。 */
+    _divide () {
+        const first = this.quake && this.quake.layers.length > 0 && !this.frames.active && this.folders ? this.folders.firstUnshaded : null;
+        const row = first && first.world === this.world ? first.row : 0;
+        if (Boolean(row) !== Boolean(this.unshaded)) {
+            this.unshaded = row ? Object.assign(new View(this.world, this.camera), {plain: true}) : null;
+            this.arrangeViews();
+            this.materials.arrange();
+        }
+        this.view.cut = row ? {row, above: false} : null;
+        if (row) this.unshaded.cut = {row, above: true};
     }
 
     // ---- 相机
@@ -1134,6 +1160,11 @@ export class Stage extends EventEmitter {
         this.solids.update();
         this.tilemap.update();
         this.materials.update();
+        if (this.recorder) this.recorder.replay();
+        if (this.quake) {
+            this.quake.update();
+            this._divide();
+        }
         this.lighting.update();
         // 有人说脏就真画：截图、录屏要的是「现在就有一张新画面」
         if (this.dirty) this.engine.invalidate();
@@ -1267,5 +1298,6 @@ export class Stage extends EventEmitter {
     }
 }
 
+installLegacySkins();
 installLegacyDrawable(Drawable);
 installLegacyStage(Stage);

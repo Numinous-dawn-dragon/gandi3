@@ -68,7 +68,36 @@ ${projecting}
 ${reachScreen}
 vec4 sampleMirror (vec3 place) { return vec4(0); }`;
 
-const shell = (source, front = NOTHING_IN_FRONT, light = DARK, reach = NO_SPACE) => `
+/** 角色特效里的形变、颜色、和放大几倍取色。只有平着看的角色有。 */
+const STILL = `
+vec2 bentAt (vec2 p) { return p; }
+vec4 tonedAs (vec4 c) { return c; }
+vec4 takeAt (vec2 p, vec2 k) { return sampleSource(p); }`;
+const MOVED = `
+vec2 bentAt (vec2 p) {
+    uint id = uint(info.w);
+    return id == 0u ? p : warp(p, sprite(id, 3), image(link(id).x, 1).yz);
+}
+vec4 tonedAs (vec4 c) {
+    uint id = uint(info.w);
+    return id == 0u ? c : vec4(tone(c.rgb, sprite(id, 2), sprite(id, 4).x), c.a);
+}
+vec4 takeAt (vec2 p, vec2 k) {
+    vec2 was = gStep;
+    gStep *= k;
+    vec4 c = sampleSource(p);
+    gStep = was;
+    return c;
+}`;
+/** 上一帧画完的样子，uv 左上角起。 */
+const PAST = `
+uniform sampler2D foreMap;
+vec4 samplePast (vec2 p) {
+    vec2 at = gdm[0].xy + vec2(p.x, gdm[1].z > 0.0 ? 1.0 - p.y : p.y) * gdm[0].zw;
+    return textureLod(foreMap, clamp(at, gdm[0].xy + 0.5, gdm[0].xy + gdm[0].zw - 0.5) / vec2(textureSize(foreMap, 0)), 0.0);
+}`;
+
+const shell = (source, front = NOTHING_IN_FRONT, light = DARK, reach = NO_SPACE, moved = STILL) => `
 ${light}
 mat2 across; // uv 走一格，屏幕上走多远
 vec2 anchor;
@@ -97,6 +126,7 @@ vec4 sampleSource (vec2 p) {
     ${source}
 }
 vec4 samplePrevious (vec2 p) { return sampleSource(p); }
+${moved}
 ${front}
 ${reach}
 Surface surfaceAt (vec4 color, vec2 at) {
@@ -120,14 +150,14 @@ const FROM_SCREEN = `
 const start = 'Material m = Material(vec3(0, 0, 1), vec3(0), 0.5, 0.0, 1.0, 0.0);';
 
 /** 角色。不透明度在作者的效果之后才乘。 */
-export const spriteMaterial = ({code, run}, lighting, hasMaterial) => `${paint}${lighting ? lit : ''}${shell(FROM_ATLAS)}${lighting && hasMaterial ? litMaterial : ''}
+export const spriteMaterial = ({code, run}, lighting, hasMaterial, raw = false) => `${paint}${lighting ? lit : ''}${shell(FROM_ATLAS, NOTHING_IN_FRONT, DARK, NO_SPACE, MOVED)}${lighting && hasMaterial ? litMaterial : ''}
 ${start}
 ${code}
 #line 10000 0
 vec4 dressed (vec4 color, vec2 at) {
     Surface s = surfaceAt(color, at);
     ${run}
-    ${ending}
+    ${raw ? 'return s.color;' : ending}
 }
 void main () {
     vec4 color = paint();
@@ -140,11 +170,11 @@ void main () {
 }`;
 
 /** 整个画面过一遍。 */
-export const screenMaterial = ({code, run}, deep = false) => `${common}
+export const screenMaterial = ({code, run}, deep = false, past = false) => `${common}
 uniform sampler2DArray masks;
 in vec2 uv;
 out vec4 result;
-${shell(FROM_SCREEN, NOTHING_IN_FRONT, DARK, deep ? SEES_ALL : NO_SPACE)}
+${shell(FROM_SCREEN, NOTHING_IN_FRONT, DARK, deep ? SEES_ALL : NO_SPACE)}${past ? PAST : ''}
 ${start}
 ${code}
 #line 10000 0

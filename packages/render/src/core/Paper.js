@@ -6,6 +6,7 @@ import {EFFECTS, FLAGS, LINK_WIDTH, SPRITE_WIDTH} from './World';
 const SHIFT = 6;
 const SIDE = 1 << SHIFT; // 一格见方多少个舞台单位
 const MOST = 2048; // 最多留这么多格
+const WHOLE = [0, 0, SIDE - 1, SIDE - 1];
 
 /**
  * 画笔层在 CPU 上的样子，「碰到颜色」用。显卡上的画面要等几帧才读得回来，所以照着账自己画，
@@ -65,7 +66,9 @@ export class Paper {
             cell.epoch = ink.epoch;
             cell.at = 0;
         }
-        const {marks, words, count} = ink;
+        const {marks, words, count, mixes} = ink;
+        let next = 0;
+        let room = WHOLE; // 裁剪框里剩下这一格的哪一片 [左, 下, 右, 上]
         for (let i = cell.at, at = i * MARK_WIDTH; i < count; i++, at += MARK_WIDTH) {
             const x0 = marks[at];
             const y0 = marks[at + 1];
@@ -73,6 +76,10 @@ export class Paper {
             const y1 = marks[at + 3];
             const radius = marks[at + RADIUS];
             const r = radius < 0 ? 0 : (radius > 0.5 ? radius : 0.5) + 1e-3; // 再细的线也占满一个点
+            while (next < mixes.length && mixes[next].at <= i) {
+                const {mix} = mixes[next++];
+                room = mix && mix.clip ? within(mix.clip, left, bottom) : WHOLE;
+            }
             if ((x0 < x1 ? x0 : x1) - r > right || (x0 > x1 ? x0 : x1) + r < left) continue;
             if ((y0 < y1 ? y0 : y1) - r > top || (y0 > y1 ? y0 : y1) + r < bottom) continue;
             if (radius >= 0) {
@@ -84,22 +91,22 @@ export class Paper {
                 if ((away < 0 ? -away : away) > reach * (SIDE / 2 + r)) continue;
             }
             cell.blank = false;
-            if (radius < 0) this._stamp(cell, words[at + DETAIL], left, bottom, marks, at);
-            else stroke(cell, x0 - left, y0 - bottom, x1 - left, y1 - bottom, r, words[at + DETAIL]);
+            if (radius < 0) this._stamp(cell, words[at + DETAIL], left, bottom, marks, at, room);
+            else stroke(cell, x0 - left, y0 - bottom, x1 - left, y1 - bottom, r, words[at + DETAIL], room);
         }
         cell.at = count;
     }
 
-    _stamp ({data}, id, left, bottom, marks, at) {
+    _stamp ({data}, id, left, bottom, marks, at, room) {
         const {ink, probe, color} = this;
         const pixels = this._pixelsOf(ink.sources[id], ink.infos[id * IMAGE_WIDTH + REVISION]);
         if (!pixels) return;
         const warped = (ink.links.data[id * LINK_WIDTH + FLAGS] & EFFECTS) !== 0;
         probe.fill(ink.sprites.data, id * SPRITE_WIDTH, ink.infos, id * IMAGE_WIDTH, pixels, warped);
-        const right = Math.min(SIDE - 1, Math.floor(marks[at + 2] - left));
-        const top = Math.min(SIDE - 1, Math.floor(marks[at + 3] - bottom));
-        const start = Math.max(0, Math.ceil(marks[at] - left));
-        for (let y = Math.max(0, Math.ceil(marks[at + 1] - bottom)); y <= top; y++) {
+        const right = Math.min(room[2], Math.floor(marks[at + 2] - left));
+        const top = Math.min(room[3], Math.floor(marks[at + 3] - bottom));
+        const start = Math.max(room[0], Math.ceil(marks[at] - left));
+        for (let y = Math.max(room[1], Math.ceil(marks[at + 1] - bottom)); y <= top; y++) {
             for (let x = start; x <= right; x++) {
                 const alpha = probe.sample(left + x, bottom + y, color);
                 if (alpha > 0) blend(data, (y << SHIFT | x) * 4, color[0], color[1], color[2], alpha);
@@ -131,6 +138,10 @@ export class Paper {
     }
 }
 
+const within = (clip, left, bottom) => [
+    Math.max(0, Math.ceil(clip[0] - left)), Math.max(0, Math.ceil(clip[1] - bottom)), Math.min(SIDE - 1, Math.floor(clip[2] - left)), Math.min(SIDE - 1, Math.floor(clip[3] - bottom))
+];
+
 /** 往预乘的画面上盖一点。 */
 const blend = (data, at, r, g, b, alpha) => {
     const rest = 1 - alpha;
@@ -141,15 +152,15 @@ const blend = (data, at, r, g, b, alpha) => {
 };
 
 /** 一笔圆头的线。它是凸的，所以每一行只有连着的一段：两头的圆和两条直边，最左和最右到哪。 */
-const stroke = ({data, words}, x0, y0, x1, y1, r, color) => {
+const stroke = ({data, words}, x0, y0, x1, y1, r, color, room) => {
     const dx = x1 - x0;
     const dy = y1 - y0;
     const length = Math.sqrt(dx * dx + dy * dy);
     const nx = length > 0 ? -dy / length * r : 0;
     const ny = length > 0 ? dx / length * r : 0;
     const alpha = color >>> 24;
-    const top = Math.min(SIDE - 1, Math.floor((y0 > y1 ? y0 : y1) + r));
-    for (let y = Math.max(0, Math.ceil((y0 < y1 ? y0 : y1) - r)); y <= top; y++) {
+    const top = Math.min(room[3], Math.floor((y0 > y1 ? y0 : y1) + r));
+    for (let y = Math.max(room[1], Math.ceil((y0 < y1 ? y0 : y1) - r)); y <= top; y++) {
         let left = Infinity;
         let right = -Infinity;
         const a = r * r - (y - y0) * (y - y0);
@@ -173,8 +184,8 @@ const stroke = ({data, words}, x0, y0, x1, y1, r, color) => {
                 if (x > right) right = x;
             }
         }
-        const from = Math.max(0, Math.ceil(left));
-        const to = Math.min(SIDE - 1, Math.floor(right));
+        const from = Math.max(room[0], Math.ceil(left));
+        const to = Math.min(room[2], Math.floor(right));
         if (from > to) continue;
         const row = y << SHIFT;
         if (alpha === 255) words.fill(color, row + from, row + to + 1);

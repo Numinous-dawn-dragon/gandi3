@@ -231,7 +231,7 @@ class Scratch3PenBlocks {
             const penSkinId = this._penSkinOf(target);
             if (penSkinId >= 0) {
                 const penState = this._getPenState(target);
-                this.runtime.renderer.penLine(penSkinId, penState.penAttributes, oldX, oldY, target.x, target.y);
+                this.runtime.renderer.penLine(penSkinId, penState.penAttributes, oldX, oldY, target.x, target.y, target.drawableID);
                 this.runtime.requestRedraw();
             }
         }
@@ -806,7 +806,7 @@ class Scratch3PenBlocks {
 
         const penSkinId = this._penSkinOf(target);
         if (penSkinId >= 0) {
-            this.runtime.renderer.penPoint(penSkinId, penState.penAttributes, target.x, target.y);
+            this.runtime.renderer.penPoint(penSkinId, penState.penAttributes, target.x, target.y, target.drawableID);
             this.runtime.requestRedraw();
         }
     }

@@ -156,9 +156,9 @@ export class Engine {
     _state (views, self = 0) {
         const parts = [this.images.version];
         for (const view of views) {
-            const {world, camera, rect, background, without} = view;
+            const {world, camera, rect, background, without, cut} = view;
             if (world.lighting && world.lighting.enabled) parts.push(world.lighting.version);
-            parts.push(world.version, camera.mask, camera.transform(), rect, background, without);
+            parts.push(world.version, camera.mask, camera.transform(), rect, background, without, cut && cut.row, cut && cut.above);
             if (camera.tilted) {
                 const {tilt, fov, z, blur, mist, fade, keep} = camera;
                 // 水面、正在变透的墙每帧都在动

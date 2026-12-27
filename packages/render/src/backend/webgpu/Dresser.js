@@ -5,12 +5,12 @@ import {
     RELAXED, cloudMaterial, meshMaterial, overlayMaterial, ranks, screenMaterial, spriteMaterial, tileVertex
 } from './materials.wgsl';
 import {EXTRA_WIDTH} from '../../core/Mesh';
-import {BLENDS, blendOf} from '../blends';
+import {blendOf, blendState} from '../blends';
 import {clouds} from './clouds.wgsl';
 import {Brush} from './Brush';
 import {VIEW_BYTES} from './view';
 import {lit} from './lighting.wgsl';
-import sprites from './sprites.wgsl';
+import sprites, {wide} from './sprites.wgsl';
 
 const BYTES = BLOCK * 16;
 const KEEP = 128; // 最多留这么多条管线，久不用的先扔
@@ -33,6 +33,8 @@ export class Dresser {
         ]}));
         this.frontLayout = backend.device.createBindGroupLayout({entries: [0, 1].map(binding => ({binding, visibility: FRAGMENT, texture: {}}))});
         this.extraStep = {arrayStride: EXTRA_WIDTH * 4, attributes: [0, 1, 2].map(k => ({shaderLocation: 4 + k, offset: k * 16, format: 'float32x4'}))};
+        this.pastLayout = backend.device.createBindGroupLayout({entries: [{binding: 0, visibility: FRAGMENT, texture: {}}]});
+        this.past = null; // 上一帧画完的样子，见 Material.past
         this.front = null; // 前景那一遍的两张图，见 uncover
         this.pipelines = new Map();
         this.behind = null;
@@ -48,9 +50,9 @@ export class Dresser {
     }
 
     /** 换成这个材质的管线。编不过就返回 false，照普通角色画。 */
-    dress (brush, material, world, id) {
+    dress (brush, material, world, id, blend) {
         const {backend} = this;
-        const pipeline = this._pipeline(brush.lit ? 'lit' : 'sprite', brush.texture.format, material);
+        const pipeline = this._pipeline(brush.lit ? 'lit' : 'sprite', brush.texture.format, material, blend);
         if (!pipeline) return false;
         if (material.behind) {
             const matrix = flipped(brush.camera.through(world, id));
@@ -59,13 +61,13 @@ export class Dresser {
         }
         const at = world.imageOf(id) * IMAGE_WIDTH;
         const {data} = backend.imageTable.table;
-        this._bind(brush, pipeline, material.pack(brush.area, -1, [data[at + 5], data[at + 6]], world, id));
+        this._bind(brush, pipeline, material.pack(brush.area, -1, [data[at + 5], data[at + 6]], world, id, material.place));
         return true;
     }
 
     /** 网格和瓦片。 */
-    dressMesh (brush, material, world, id, tile) {
-        const pipeline = this._pipeline(`${brush.lit ? 'lit ' : ''}${tile ? 'tile' : 'mesh'}`, brush.texture.format, material);
+    dressMesh (brush, material, world, id, tile, blend) {
+        const pipeline = this._pipeline(`${brush.lit ? 'lit ' : ''}${tile ? 'tile' : 'mesh'}`, brush.texture.format, material, blend);
         if (!pipeline) return false;
         const [left, top, width, height] = brush.area;
         if (material.behind) this._copy(brush, [left, top, left + width, top + height]);
@@ -74,7 +76,7 @@ export class Dresser {
     }
 
     dressCloud (brush, material, world, id, blend) {
-        const pipeline = this._pipeline(`${brush.lit ? 'lit ' : ''}cloud ${blendOf(blend)}`, brush.texture.format, material);
+        const pipeline = this._pipeline(`${brush.lit ? 'lit ' : ''}cloud`, brush.texture.format, material, blend);
         if (!pipeline) return false;
         const [left, top, width, height] = brush.area;
         if (material.behind) this._copy(brush, [left, top, left + width, top + height]);
@@ -165,8 +167,9 @@ export class Dresser {
                 layout, vertex: {module, entryPoint: vertex, buffers}, primitive: {topology},
                 fragment: {module, entryPoint: fragment, targets: [{format: 'rgba8unorm'}]}
             });
+            const sprite = pipe('vertex', 'rankFragment', [backend.ownerStep], 'triangle-strip');
             const mesh = pipe('meshVertex', 'rankMesh', [backend.ownerStep, backend.cornerStep], 'triangle-list');
-            pipelines = {plain: true, cloud: null, sprite: pipe('vertex', 'rankFragment', [backend.ownerStep], 'triangle-strip'), mesh: () => mesh};
+            pipelines = {plain: true, cloud: null, sprite: () => sprite, mesh: () => mesh};
         }
         this.front = {cover, ranks: rankMap, pipelines, group: backend._group(this.frontLayout, [cover.createView(), rankMap.createView()])};
         return this.front;
@@ -185,8 +188,22 @@ export class Dresser {
             brush.pass.setBindGroup(1, this.backend.worlds.get(view.world).group);
             brush.pass.setBindGroup(2, this.backend.imageGroup);
             if (material.deep) brush.pass.setBindGroup(3, this._reveal(view, stage, many));
+            const past = material.past && this._remembered(brush.texture);
+            if (past) brush.pass.setBindGroup(3, past.group);
             brush.pass.draw(3);
+            if (!past) continue;
+            const spot = {origin: [left, top]};
+            brush.pause(encoder => encoder.copyTextureToTexture({texture: brush.texture, ...spot}, {texture: past.texture, ...spot}, [width, height]));
         }
+    }
+
+    /** 和画面一样大的一张图，画完一帧抄进去。大小变了就从空的开始。 */
+    _remembered ({width, height, format}) {
+        const {backend, past: old} = this;
+        if (old && old.texture.width === width && old.texture.height === height && old.texture.format === format) return old;
+        if (old) this.retired.push(old.texture);
+        const texture = backend.device.createTexture({size: [width, height], format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
+        return (this.past = {texture, group: backend._group(this.pastLayout, [texture.createView()])});
     }
 
     /** 整屏的效果要的深度和太阳影子。平着看的画面只能换算坐标。 */
@@ -247,18 +264,18 @@ export class Dresser {
         return at;
     }
 
-    _pipeline (kind, format, material) {
-        const key = `${kind} ${format}\n${material.key}`;
+    _pipeline (kind, format, material, blend = 'alpha') {
+        const key = `${kind} ${blendOf(blend)} ${format}\n${material.key}`;
         let pipeline = this.pipelines.get(key);
         if (pipeline === undefined) {
-            pipeline = this._make(kind, format, material, key);
+            pipeline = this._make(kind, format, material, key, blend);
             if (this.pipelines.size >= KEEP) this.pipelines.delete(this.pipelines.keys().next().value);
         } else this.pipelines.delete(key);
         this.pipelines.set(key, pipeline);
         return pipeline;
     }
 
-    _make (kind, format, material, key) {
+    _make (kind, format, material, key, mode) {
         const {backend} = this;
         const {device} = backend;
         const lighting = kind.startsWith('lit');
@@ -276,20 +293,15 @@ export class Dresser {
             material.fail(error.message);
             return null;
         }
-        const over = {srcFactor: 'one', dstFactor: screen ? 'zero' : 'one-minus-src-alpha'};
-        let blend = {color: over, alpha: over};
-        if (cloud) {
-            const [color, alpha] = BLENDS[kind.split(' ').pop()].map(([srcFactor, dstFactor]) => ({srcFactor, dstFactor}));
-            blend = {color, alpha};
-        }
+        const blend = screen ? undefined : blendState(mode);
         return this._guard(key, material, () => {
             const module = device.createShaderModule({code});
             return device.createRenderPipeline({
                 layout: device.createPipelineLayout({bindGroupLayouts: [
-                    this.layout, backend.worldLayout, backend.imageLayout, ...(lighting ? [backend.glow.surfaceLayout] : []), ...(overlay ? [this.frontLayout] : []), ...(screen && material.deep ? [this.deepLayouts[Number(many)]] : [])
+                    this.layout, backend.worldLayout, backend.imageLayout, ...(lighting ? [backend.glow.surfaceLayout] : []), ...(overlay ? [this.frontLayout] : []), ...(screen && material.deep ? [this.deepLayouts[Number(many)]] : screen && material.past ? [this.pastLayout] : [])
                 ]}),
                 vertex: cloud ? {module, entryPoint: 'richCloudVertex', buffers: backend.richSteps} : mesh ? {module, entryPoint: tile ? 'tileVertex' : 'meshVertex', buffers: [backend.ownerStep, backend.cornerStep, ...(tile ? [this.extraStep] : [])]} :
-                    {module, entryPoint: screen ? 'cover' : 'vertex', buffers: screen ? [] : [backend.ownerStep]},
+                    {module, entryPoint: screen ? 'cover' : material.wide && !overlay ? 'wideVertex' : 'vertex', buffers: screen ? [] : [backend.ownerStep]},
                 fragment: {module, entryPoint: cloud ? 'dressedCloud' : screen ? 'screenFragment' : overlay ? 'overlayFragment' : mesh ? 'dressedMesh' : 'dressedFragment', targets: [{format, blend}]},
                 primitive: {topology: screen || mesh ? 'triangle-list' : 'triangle-strip'}
             });
@@ -317,10 +329,10 @@ export class Dresser {
 
     _body (written, {screen, many, overlay, mesh, tile, cloud, lighting}, material) {
         if (cloud) return clouds.replace(/@fragment fn litCloud[\s\S]*$/, '') + cloudMaterial(written, lighting);
-        if (screen) return screenMaterial(written, material.deep, many);
+        if (screen) return screenMaterial(written, material.deep, many, material.past && !material.deep);
         if (overlay) return overlayMaterial(written);
         if (mesh) return meshMaterial(written, lighting, material.lit, tile, material.raw) + (tile ? tileVertex(written) : '');
-        return spriteMaterial(written, lighting, material.lit);
+        return spriteMaterial(written, lighting, material.lit, material.raw) + (material.wide ? wide : '');
     }
 
     _makeBehind (width, height, format) {

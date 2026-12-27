@@ -5,7 +5,8 @@ import {fit} from '../fit';
 import {Glow} from './Glow';
 import {UNITS} from './units';
 import {MeshPool, quadIndices} from '../meshes';
-import {BLENDS, GL_FACTORS, blendOf} from '../blends';
+import {BLENDS, GL_FACTORS, blendOf, inkBlend} from '../blends';
+import {trimmed} from '../../core/Camera';
 import {PARTICLE_WIDTH, RICH_WIDTH} from '../../core/Cloud';
 import {MARK_WIDTH} from '../../core/Ink';
 import {vertex, fragment, meshVertex, meshFragment, inkVertex, inkFragment} from './sprites.glsl';
@@ -334,12 +335,18 @@ export class WebGL2Backend {
                 gl.uniform2f(uniforms.offset, matrix[4], -matrix[5]);
                 gl.uniform4f(uniforms.cells, box[0], box[1], gap[0], gap[1]);
             }
-            for (const {from: at, count, solo, plain} of ink.runs(from)) {
+            const whole = [0, 0, width, height];
+            for (const {from: at, count, solo, plain, mix} of ink.runs(from)) {
                 if (solo && !this.surfaces.has(solo)) continue;
+                const spot = mix && mix.clip ? trimmed(matrix.map((n, k) => (k % 2 ? -n : n)), mix.clip, whole) : whole;
+                if (!spot) continue;
+                gl.scissor(...spot);
+                this._blend(inkBlend(mix && mix.blend));
                 gl.useProgram((plain ? line : mixed).program);
                 if (!plain) this._bindArray(solo ? this.surfaces.get(solo).texture : this.atlas);
                 mirror.marks.draw(at, count);
             }
+            this._blend('alpha');
         }
         gl.bindVertexArray(null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -470,10 +477,7 @@ export class WebGL2Backend {
     _drawView (view, programs, flip, surface) {
         this._aimView(view, programs, flip);
         const mirror = this._bindWorld(view.world);
-        for (const [name, {order, runs}] of mirror.plans) {
-            if (order.count === 0 || name === view.without) continue;
-            for (const run of runs) this._drawRun(mirror.orders.get(name), run, programs, surface, view.world);
-        }
+        for (const [name, run] of view.runs(mirror.plans)) this._drawRun(mirror.orders.get(name), run, programs, surface, view.world);
         this.dresser.uncover(view, mirror, programs);
     }
 
@@ -561,14 +565,28 @@ export class WebGL2Backend {
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     }
 
-    _drawRun (owners, {from, count, solo, parts, worn, material, id}, programs, surface, world) {
+    /** 有裁剪框的，画之前收住，画完放开。 */
+    _drawRun (owners, run, programs, surface, world) {
+        const {gl, brush} = this;
+        const {clip} = run.mix || {};
+        const box = clip && trimmed(brush.through(run.id), clip, brush.area);
+        if (clip && !box) return;
+        if (box) gl.scissor(...box);
+        this._drawPieces(owners, run, programs, surface, world);
+        if (box) gl.scissor(...brush.area);
+    }
+
+    _drawPieces (owners, {from, count, solo, parts, worn, material, mix, id}, programs, surface, world) {
         const {gl} = this;
+        const mode = (mix && mix.blend) || 'alpha';
         const usable = id => this.surfaces.has(id) && !(surface && surface.id === id);
         if (!parts) {
             if (solo && !usable(solo)) return;
             this._bindArray(solo ? this.surfaces.get(solo).texture : this.atlas);
             const dressed = material && !programs.plain && this.dresser.dress(material, world, id);
+            if (mix) this._blend(mode);
             owners.draw(from, count);
+            if (mix) this._blend('alpha');
             if (dressed) gl.useProgram(programs.sprite.program);
             return;
         }
@@ -579,7 +597,7 @@ export class WebGL2Backend {
         for (const piece of parts) {
             const {mesh, image = worn, first = 0} = piece;
             if (piece.cloud) {
-                if (programs.cloud) this._drawCloud(piece, programs, usable, world, id);
+                if (programs.cloud) this._drawCloud(mix ? {...piece, blend: piece.blend || mode} : piece, programs, usable, world, id);
                 worker = null;
                 mesher = programs.mesh;
                 continue;
@@ -595,7 +613,7 @@ export class WebGL2Backend {
             gl.useProgram((!wanted && mesh.extra && programs.tile ? programs.tile : mesher).program);
             const item = this.meshes.get(mesh);
             this._bindArray(shared ? this.atlas : this.surfaces.get(image).texture);
-            this._blend(piece.blend);
+            this._blend(piece.blend || mode);
             gl.bindVertexArray(item.array);
             gl.bindBuffer(gl.ARRAY_BUFFER, owners.buffer);
             gl.vertexAttribIPointer(0, 1, gl.UNSIGNED_INT, 4, from * 4);
@@ -608,8 +626,10 @@ export class WebGL2Backend {
 
     _blend (name) {
         const {gl} = this;
-        const [color, alpha] = BLENDS[blendOf(name)].map(pair => pair.map(factor => gl[GL_FACTORS[factor]]));
+        const pairs = BLENDS[blendOf(name)];
+        const [color, alpha] = pairs.map(([from, to]) => [gl[GL_FACTORS[from]], gl[GL_FACTORS[to]]]);
         gl.blendFuncSeparate(...color, ...alpha);
+        gl.blendEquationSeparate(...pairs.map(([, , how]) => (how === 'reverse-subtract' ? gl.FUNC_REVERSE_SUBTRACT : gl.FUNC_ADD)));
     }
 
     _drawCloud ({cloud, look, image, blend, material}, programs, usable, world, id) {

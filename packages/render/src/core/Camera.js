@@ -14,6 +14,20 @@ export const invert = ([a, b, c, d, tx, ty], u, v) => {
 };
 
 /**
+ * 世界里的一片 [左, 下, 右, 上] 在目标上占哪些像素 [x, y, 宽, 高]，一个都不占是 null。
+ * @param {Array<number>} matrix 世界到裁剪空间，目标的 y 朝下时已经翻过来。
+ * @param {Array<number>} area 画面在目标上的 [x, y, 宽, 高]。
+ */
+export const trimmed = ([a, b, c, d, tx, ty], [left, bottom, right, top], [ax, ay, width, height]) => {
+    const spots = [[left, bottom], [right, bottom], [left, top], [right, top]];
+    const xs = spots.map(([x, y]) => Math.round((a * x + c * y + tx + 1) / 2 * width));
+    const ys = spots.map(([x, y]) => Math.round((b * x + d * y + ty + 1) / 2 * height));
+    const [x0, x1] = [Math.max(0, Math.min(...xs)), Math.min(width, Math.max(...xs))];
+    const [y0, y1] = [Math.max(0, Math.min(...ys)), Math.min(height, Math.max(...ys))];
+    return x1 > x0 && y1 > y0 ? [ax + x0, ay + y0, x1 - x0, y1 - y0] : null;
+};
+
+/**
  * 镜头：看世界的哪里。画面（View）：哪个镜头看哪个世界，放在屏幕的哪一块。
  * 分屏、小地图、画中画就是多几个画面，走的是同一段绘制代码。
  */
@@ -116,6 +130,30 @@ export class View {
         this.lit = false; // 画进一张图时要不要受光；直接画到屏幕上的总是受光
         this.background = null; // [r, g, b, a]，null 就叠在已有画面上
         this.without = ''; // 不画哪个图层组
+        this.cut = null; // {row, above} 只画排在 row 下面的，或者从它起往上的
+    }
+
+    /**
+     * 这个画面要画哪几段，从后到前。
+     * @param {Map} plans 图层组 → World.plan 的结果。
+     * @returns {Array<[string, object]>} [图层组, 一段]。
+     */
+    runs (plans) {
+        const {cut} = this;
+        const found = [];
+        let past = false; // 分界线过了没有
+        for (const [name, {order, runs}] of plans) {
+            if (order.count === 0 || name === this.without) continue;
+            const at = cut && !past ? order.list.indexOf(cut.row, order.head) : -1;
+            for (const run of runs) {
+                const end = run.from + run.count;
+                const split = !cut ? end : at < 0 ? (past ? run.from : end) : Math.max(run.from, Math.min(end, at));
+                const [from, to] = cut && cut.above ? [split, end] : [run.from, split];
+                if (to > from) found.push([name, from === run.from && to === end ? run : {...run, from, count: to - from}]);
+            }
+            past = past || at >= 0;
+        }
+        return found;
     }
 
     /** 在 width × height 的目标上占哪些像素 [x, y, 宽, 高]，左上角起；一个像素都没有是 null。 */

@@ -450,6 +450,15 @@ export class Query {
         return pixels.outline.map(([x, y]) => [a * x + c * y + e, b * x + d * y + f]);
     }
 
+    /** 实心部分的凸包，造型自己的坐标：左上角起，y 向下，舞台单位。没有像素就是整个外框。 */
+    hull (id, [width, height]) {
+        const image = this.world.home[id] && !this.world.shapes.has(id) ? this.world.imageOf(id) : 0;
+        const pixels = image && this._pixelsOf(image);
+        if (!pixels || pixels.empty) return [[0, 0], [width, 0], [width, height], [0, height]];
+        if (!pixels.outline) pixels.outline = outlineOf(pixels);
+        return pixels.outline.map(([x, y]) => [x * width / pixels.width, y * height / pixels.height]);
+    }
+
     /** 一张图片的像素 {data, width, height}，没预乘；只在显卡上的没有。 */
     picture (image) {
         const pixels = image && this._pixelsOf(image);

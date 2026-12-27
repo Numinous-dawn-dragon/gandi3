@@ -23,6 +23,14 @@ export class Drawable {
         this.seen = EVERY_VIEW; // 哪几个画面看得见，一位一个
         this.posture = null; // 镜头斜着看时怎么摆，见 Stage.setDrawablePosture
         this.depth = null; // 跟着镜头走几成，见 Stage.setDrawableDepth
+        this.clip = null; // 只画这一片 [左, 下, 右, 上]，世界坐标
+        this.blend = null; // 怎么混合，见 backend/blends
+    }
+
+    /** 裁剪框和混合方式变了。 */
+    mix () {
+        this.world.mix(this.row, this.clip, this.blend);
+        this._follow(d => Object.assign(d, {clip: this.clip, blend: this.blend}).mix());
     }
 
     settle () {
@@ -175,6 +183,7 @@ export class Drawable {
         if (world === old) return;
         const next = world.copy(this.group, old, row);
         if (old.materials.has(row)) world.materials.set(next, old.materials.get(row));
+        world.mix(next, this.clip, this.blend);
         old.owners[row] = null;
         old.destroy(row);
         this.world = world;
@@ -190,6 +199,7 @@ export class Drawable {
     dispose () {
         this.stage.frames.fixed.delete(this);
         this.stage.solids.set(this, null);
+        this.stage.materials.forget(this);
         this.stage.placements++;
         this.stage.tilemap.unfollow(this.id);
         if (this.followers) for (const follower of this.followers) follower.leader = null;

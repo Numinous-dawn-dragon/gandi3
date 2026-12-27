@@ -10,6 +10,7 @@ export class Brush {
         this.texture = texture;
         this.setup = () => {};
         this.lit = false;
+        this.trim = null; // 正在画的角色只许画在这一片里
         this._begin(loadOp);
     }
 
@@ -28,6 +29,7 @@ export class Brush {
         work(this.encoder);
         this._begin('load');
         this.setup(this.pass);
+        if (this.trim) this.pass.setScissorRect(...this.trim);
     }
 
     end () {

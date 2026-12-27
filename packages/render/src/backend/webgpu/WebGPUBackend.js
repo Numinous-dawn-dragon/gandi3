@@ -14,7 +14,8 @@ import {lit} from './lighting.wgsl';
 import code, {ink} from './sprites.wgsl';
 import {clouds} from './clouds.wgsl';
 import {PARTICLE_WIDTH, LOOK_WIDTH, RICH_WIDTH} from '../../core/Cloud';
-import {BLENDS, blendOf} from '../blends';
+import {blendOf, blendState, inkBlend} from '../blends';
+import {trimmed} from '../../core/Camera';
 
 const ATLAS_FORMAT = 'rgba8unorm';
 const PREMULTIPLIED = {srcFactor: 'one', dstFactor: 'one-minus-src-alpha'};
@@ -188,10 +189,7 @@ export class WebGPUBackend {
             const made = {};
             return name => {
                 const key = blendOf(name);
-                if (!made[key]) {
-                    const [color, alpha] = BLENDS[key].map(([srcFactor, dstFactor]) => ({srcFactor, dstFactor}));
-                    made[key] = pipeline(format, layouts, vertex, fragment, buffers, topology, {color, alpha});
-                }
+                if (!made[key]) made[key] = pipeline(format, layouts, vertex, fragment, buffers, topology, blendState(key));
                 return made[key];
             };
         };
@@ -199,17 +197,18 @@ export class WebGPUBackend {
         this.cloudPipelines = {};
         this.cornerStep = corners;
         for (const format of new Set([this.format, ATLAS_FORMAT])) {
-            this.spritePipelines[format] = pipeline(format,
+            this.spritePipelines[format] = byBlend(format,
                 [this.viewLayout, this.worldLayout, this.imageLayout], 'vertex', 'fragment',
                 [owner], 'triangle-strip');
             this.meshPipelines[format] = byBlend(format, [this.viewLayout, this.worldLayout, this.imageLayout],
                 'meshVertex', 'meshFragment', [owner, corners], 'triangle-list');
             this.cloudPipelines[format] = byBlend(format, [this.viewLayout, this.worldLayout, this.imageLayout],
                 'cloudVertexMain', 'cloudFragment', motes, 'triangle-strip');
+            this.spritePipelines[format]('alpha');
             this.fillPipelines[format] = pipeline(format, [this.viewLayout], 'fill', 'background', [], 'triangle-list');
         }
 
-        this.inkPipelines = ['ink', 'line'].map(kind => pipeline(ATLAS_FORMAT, [this.viewLayout, this.worldLayout, this.imageLayout], `${kind}Vertex`, `${kind}Fragment`,
+        this.inkPipelines = ['ink', 'line'].map(kind => byBlend(ATLAS_FORMAT, [this.viewLayout, this.worldLayout, this.imageLayout], `${kind}Vertex`, `${kind}Fragment`,
             [{arrayStride: MARK_WIDTH * 4, stepMode: 'instance', attributes: [
                 {shaderLocation: 0, offset: 0, format: 'float32x4'}, {shaderLocation: 1, offset: 16, format: 'float32'}, {shaderLocation: 2, offset: 20, format: 'uint32'}
             ]}], 'triangle-strip'));
@@ -221,7 +220,7 @@ export class WebGPUBackend {
             const layouts = [this.viewLayout, this.worldLayout, this.imageLayout, this.glow.surfaceLayout];
             const hdr = 'rgba16float';
             this.litPipelines = {
-                sprite: pipeline(hdr, layouts, 'vertex', 'litFragment', [owner], 'triangle-strip'),
+                sprite: byBlend(hdr, layouts, 'vertex', 'litFragment', [owner], 'triangle-strip'),
                 mesh: byBlend(hdr, layouts, 'meshVertex', 'litMesh', [owner, corners], 'triangle-list'),
                 tile: byBlend(hdr, layouts, 'litTileVertex', 'litTile', [owner, corners, this.dresser.extraStep], 'triangle-list'),
                 cloud: byBlend(hdr, layouts, 'cloudVertexMain', 'litCloud', motes, 'triangle-strip'),
@@ -401,16 +400,21 @@ export class WebGPUBackend {
         });
         device.queue.writeBuffer(this.viewBuffer, 0, this.viewData, 0, jobs.length * VIEW_STRIDE);
         const encoder = device.createCommandEncoder();
-        jobs.forEach(({surface, from, clear}, i) => {
+        jobs.forEach(({sheet, surface, from, clear}, i) => {
+            const whole = [0, 0, surface.width, surface.height];
+            const matrix = sheet.matrix.map((n, k) => (k % 2 ? -n : n)); // 图是从上往下存的
             const pass = encoder.beginRenderPass({colorAttachments: [{
                 view: this.surfaces.get(surface.id).texture.createView(), loadOp: clear ? 'clear' : 'load', storeOp: 'store', clearValue: [0, 0, 0, 0]
             }]});
             pass.setBindGroup(0, this.viewGroup, [i * VIEW_STRIDE]);
             pass.setBindGroup(1, mirror.group);
             pass.setVertexBuffer(0, mirror.marks.buffer);
-            for (const {from: at, count, solo, plain} of ink.runs(from)) {
+            for (const {from: at, count, solo, plain, mix} of ink.runs(from)) {
                 if (solo && !this.surfaces.has(solo)) continue;
-                pass.setPipeline(this.inkPipelines[plain ? 1 : 0]);
+                const box = mix && mix.clip ? trimmed(matrix, mix.clip, whole) : whole;
+                if (!box) continue;
+                pass.setScissorRect(...box);
+                pass.setPipeline(this.inkPipelines[plain ? 1 : 0](inkBlend(mix && mix.blend)));
                 pass.setBindGroup(2, solo ? this._surfaceGroup(solo) : this.imageGroup);
                 pass.draw(4, count, 0, at);
             }
@@ -469,11 +473,7 @@ export class WebGPUBackend {
             setup(pass);
             pass.setBindGroup(1, mirror.group);
         });
-        for (const [name, {order, runs}] of mirror.plans) {
-            if (order.count === 0 || name === view.without) continue;
-            const owners = mirror.orders.get(name).buffer;
-            for (const run of runs) this._drawRun(brush, run, pipelines, surface, owners, world);
-        }
+        for (const [name, run] of view.runs(mirror.plans)) this._drawRun(brush, run, pipelines, surface, mirror.orders.get(name).buffer, world);
         this.dresser.uncover(brush, view, mirror);
     }
 
@@ -570,7 +570,25 @@ export class WebGPUBackend {
         return surface.group;
     }
 
-    _drawRun (brush, {from, count, solo, parts, worn, material, id}, pipelines, surface, owners, world) {
+    /** 有裁剪框的，画之前收住，画完放开。 */
+    _drawRun (brush, run, pipelines, surface, owners, world) {
+        const {clip} = run.mix || {};
+        if (!clip) {
+            this._drawPieces(brush, run, pipelines, surface, owners, world);
+            return;
+        }
+        const matrix = brush.camera.through(world, run.id).map((n, i) => (i % 2 ? -n : n));
+        brush.trim = trimmed(matrix, clip, brush.area);
+        if (brush.trim) {
+            brush.pass.setScissorRect(...brush.trim);
+            this._drawPieces(brush, run, pipelines, surface, owners, world);
+            brush.pass.setScissorRect(...brush.area);
+        }
+        brush.trim = null;
+    }
+
+    _drawPieces (brush, {from, count, solo, parts, worn, material, mix, id}, pipelines, surface, owners, world) {
+        const mode = (mix && mix.blend) || 'alpha';
         const usable = id => this.surfaces.has(id) && !(surface && surface.id === id);
         if (parts) {
             // 图片在顶点着色器里按可见层筛，网格和粒子在这里筛
@@ -580,7 +598,7 @@ export class WebGPUBackend {
             for (const piece of parts) {
                 const {mesh, image = worn, first = 0} = piece;
                 if (piece.cloud) {
-                    if (pipelines.cloud) this._drawCloud(brush, piece, pipelines, usable, world, id);
+                    if (pipelines.cloud) this._drawCloud(brush, mix ? {...piece, blend: piece.blend || mode} : piece, pipelines, usable, world, id);
                     worker = undefined;
                     continue;
                 }
@@ -590,12 +608,12 @@ export class WebGPUBackend {
                 const wanted = pipelines.plain ? null : piece.material || material || null;
                 if (wanted !== worker) {
                     worker = wanted;
-                    dressed = Boolean(wanted) && this.dresser.dressMesh(brush, wanted, world, id, Boolean(mesh.extra));
+                    dressed = Boolean(wanted) && this.dresser.dressMesh(brush, wanted, world, id, Boolean(mesh.extra), piece.blend || mode);
                     if (!dressed) brush.pass.setBindGroup(0, this.viewGroup, [brush.offset]);
                 }
                 const {pass} = brush;
                 const item = this.meshes.get(mesh);
-                if (!dressed) pass.setPipeline((mesh.extra && pipelines.tile ? pipelines.tile : pipelines.mesh)(piece.blend));
+                if (!dressed) pass.setPipeline((mesh.extra && pipelines.tile ? pipelines.tile : pipelines.mesh)(piece.blend || mode));
                 if (item.extra) pass.setVertexBuffer(2, item.extra);
                 pass.setBindGroup(2, shared ? this.imageGroup : this._surfaceGroup(image));
                 pass.setVertexBuffer(0, owners);
@@ -606,8 +624,8 @@ export class WebGPUBackend {
             return;
         }
         if (solo && !usable(solo)) return;
-        if (!(material && !pipelines.plain && this.dresser.dress(brush, material, world, id))) {
-            brush.pass.setPipeline(pipelines.sprite);
+        if (!(material && !pipelines.plain && this.dresser.dress(brush, material, world, id, mode))) {
+            brush.pass.setPipeline(pipelines.sprite(mode));
             brush.pass.setBindGroup(0, this.viewGroup, [brush.offset]);
         }
         const {pass} = brush;

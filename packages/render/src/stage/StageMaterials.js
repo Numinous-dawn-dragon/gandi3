@@ -79,12 +79,17 @@ class Filter {
     }
 }
 
+const UNMIXED = {
+    source: {code: 'vec4 shade (Surface s) { return vec4(s.color.rgb / max(s.color.a, 0.0001), s.color.a); }', params: []}, values: {}, textures: {}, time: 0, delta: 0
+};
+
 /** 着色器扩展看到的接口：哪个角色、哪个画面叠了哪些效果。 */
 export class StageMaterials {
     constructor (stage) {
         this.stage = stage;
         this.pictures = new Pictures(stage.images);
         this.bindings = null;
+        this.worn = new Map(); // 扩展给角色加的效果：可画对象 → Map(哪个扩展的 → 一层)，排在作者的下面
         this.panels = [];
         this.filter = null;
         this.problems = new WeakMap();
@@ -100,14 +105,38 @@ export class StageMaterials {
         const {stage} = this;
         for (const world of stage.allWorlds()) world.materials.clear();
         this.bindings = bindings;
-        if (bindings) {
-            for (const [id, layers] of bindings) {
-                const drawable = typeof id === 'number' && stage.drawables[id];
-                if (drawable) drawable.world.materials.set(drawable.row, this._make(layers));
-            }
-        }
+        const ids = bindings ? [...bindings.keys()].filter(id => typeof id === 'number') : [];
+        for (const drawable of new Set([...ids.map(id => stage.drawables[id]).filter(Boolean), ...this.worn.keys()])) this._dress(drawable);
         this.arrange();
         stage.dirty = true;
+    }
+
+    /** 扩展给角色加（换、去掉）一层效果。 */
+    wear (drawable, owner, layer) {
+        const layers = this.worn.get(drawable) || new Map();
+        if (layer) layers.set(owner, layer);
+        else if (!layers.delete(owner)) return;
+        if (layers.size > 0) this.worn.set(drawable, layers);
+        else this.worn.delete(drawable);
+        this._dress(drawable);
+        this.stage.dirty = true;
+    }
+
+    forget (drawable) {
+        this.worn.delete(drawable);
+    }
+
+    _dress (drawable) {
+        const {id, world, row} = drawable;
+        const worn = this.worn.get(drawable);
+        const own = (this.bindings && this.bindings.get(id)) || [];
+        const layers = worn ? ['effects', 'program'].map(owner => worn.get(owner)).filter(Boolean) : [];
+        // 扩展的整段程序给的颜色是预乘过的，作者的效果要没预乘的
+        if (own.length > 0 && layers.some(({source}) => source.raw)) layers.push(UNMIXED);
+        layers.push(...own);
+        if (layers.length > 0) world.materials.set(row, this._make(layers));
+        else world.materials.delete(row);
+        world.version++;
     }
 
     /** 整屏的几处：世界、界面、最终画面。界面开关时也要重来一遍。 */
@@ -124,14 +153,19 @@ export class StageMaterials {
             }
             return passes.map(pass => this._make(pass));
         };
-        view.effects = stack('world');
+        const {quake, frames, unshaded} = this.stage;
+        const shaken = quake && quake.layers.length > 0 ? [this._make(quake.layers)] : [];
+        view.effects = [...(frames.active ? [] : shaken), ...stack('world')];
         // 相机的每个画面：先是整个世界的，再是它自己的
         for (const frame of this.stage.frames.list) frame.view.effects = [...stack('world'), ...stack(`view:${frame.id}`)];
         overlay.world.materials.clear();
         const ui = this.bindings && this.bindings.get('ui');
         if (ui) overlay.world.materials.set(overlay.sprite, this._make(ui));
-        const last = overlay.active ? overlay.view : this.stage.frames.active ? this.stage.frames.views.at(-1) : view;
+        const last = overlay.active ? overlay.view : frames.active ? frames.views.at(-1) : unshaded || view;
         overlay.view.effects = [];
+        if (unshaded) unshaded.effects = [];
+        // 有几块画面时，雷神的特效作用在整个屏幕上
+        if (frames.active) frames.above.effects = shaken;
         last.effects = [...last.effects, ...stack('final')];
         for (const panel of this.panels) overlay.world.materials.set(panel.sprite, panel.material);
     }

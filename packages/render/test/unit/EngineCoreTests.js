@@ -315,3 +315,37 @@ test('图层文件夹：按层级和排序值排，前移后移只在自己那�
     t.equal(front.items.length, 1);
     t.end();
 });
+
+test('裁剪和混合：一样的并成一段，画笔照落笔那一刻的裁剪框画', t => {
+    const world = new World.World(['sprite']);
+    const ids = [1, 2, 3, 4].map(() => world.create('sprite'));
+    world.mix(ids[1], [0, 0, 10, 10], 'add');
+    world.mix(ids[2], [0, 0, 10, 10], 'add');
+    const shape = () => world.plan('sprite').runs.map(({count, mix}) => [count, mix ? mix.blend : null]);
+    t.same(shape(), [[1, null], [2, 'add'], [1, null]]);
+    world.mix(ids[2], [0, 0, 20, 10], 'add');
+    t.same(shape(), [[1, null], [1, 'add'], [1, 'add'], [1, null]]);
+    world.mix(ids[1], null, null);
+    world.mix(ids[2], null, null);
+    t.same(shape(), [[4, null]]);
+    const ink = new Ink.Ink();
+    const paper = new Paper.Paper(ink);
+    ink.stroke(-50, 20, 50, 20, 4, [0, 1, 0, 1]);
+    ink.use({clip: [-10, -40, 10, 40], blend: null});
+    ink.stroke(-50, 0, 50, 0, 4, [1, 0, 0, 1]);
+    t.same(ink.runs(0).map(({from, count, mix}) => [from, count, Boolean(mix)]), [[0, 1, false], [1, 1, true]]);
+    t.same([paper.solid(0, 0), paper.solid(30, 0), paper.solid(30, 20)], [true, false, true]);
+    t.end();
+});
+
+test('旧扩展的写法：out 参数、while、可写的全局变量', t => {
+    const code = `float total;
+void turn (inout vec2 p, out float n) { p = p.yx; n = p.x; }
+vec4 shade (Surface s) { vec2 p = s.uv; float n; turn(p, n); int i = 0; while (i < 3) { i++; } total = n; return vec4(p, total, 1.0); }`;
+    t.throws(() => glsl.translate(code, 'g_', new Map()), /全局变量/);
+    const wgsl = glsl.translate(code, 'g_', new Map(), {loose: true}).code;
+    t.match(wgsl, /var<private> g_total: f32;/);
+    t.match(wgsl, /p_in: ptr<function, vec2<f32>>/);
+    t.match(wgsl, /while \(/);
+    t.end();
+});

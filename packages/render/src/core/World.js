@@ -79,6 +79,7 @@ export class World {
         this.solo = new Set(); // 穿着独立纹理（画布、场景画面）的角色，不能和别人合批
         this.parts = new Map(); // 角色编号 → 它的网格 [{mesh, image, first, count, blend}]（image 不给就用角色穿着的那张） 和粒子团 [{cloud, look, image, blend}]，按画的先后
         this.materials = new Map(); // 角色编号 → 作者写的着色器，见 Material
+        this.mixes = new Map(); // 角色编号 → {clip: 只画这一片 [左, 下, 右, 上]，世界坐标, blend: 怎么混合}
         this.shapes = new Map(); // 角色编号 → 自己回答「碰到」的东西，见 Query
         // 镜头斜着看时才用得上的，见 Staging。没写的都是一张立着的图
         this.postures = new Map(); // 角色编号 → {lie: 贴着地面, of: 跟着谁的脚下, height, mirror: 地图层的高度和倒影}
@@ -113,6 +114,7 @@ export class World {
         this.solo.delete(id);
         this.parts.delete(id);
         this.materials.delete(id);
+        this.mixes.delete(id);
         this.shapes.delete(id);
         this.postures.delete(id);
         this.solids.delete(id);
@@ -164,6 +166,13 @@ export class World {
         else this.solo.delete(id);
     }
 
+    /** 只画 clip 里的部分，用 blend 混合；都不要就是平常的样子。 */
+    mix (id, clip, blend) {
+        if (clip || blend) this.mixes.set(id, {clip, blend});
+        else if (!this.mixes.delete(id)) return;
+        this.version++;
+    }
+
     /** 照 other 世界里的 source 新建一个一模一样的。 */
     copy (layer, other, source) {
         const id = this.create(layer);
@@ -210,7 +219,7 @@ export class World {
         const planned = this.planner && this.planner(name, order);
         if (planned) return planned;
         const breaks = new Set();
-        for (const special of [this.solo, this.parts.keys(), this.materials.keys()]) {
+        for (const special of [this.solo, this.parts.keys(), this.materials.keys(), this.mixes.keys()]) {
             for (const id of special) if (this.home[id] === order && this.isVisible(id)) breaks.add(order.slot[id]);
         }
         const runs = [];
@@ -229,16 +238,24 @@ export class World {
 
     runOf (id, at) {
         const parts = this.parts.get(id) || null;
-        return {from: at, count: 1, solo: !parts && this.solo.has(id) ? this.imageOf(id) : 0, parts, worn: this.imageOf(id), material: this.materials.get(id) || null, id};
+        return {from: at, count: 1, solo: !parts && this.solo.has(id) ? this.imageOf(id) : 0, parts, worn: this.imageOf(id), material: this.materials.get(id) || null, mix: this.mixes.get(id) || null, id};
     }
 
-    /** 挨着的、着色器和参数都一样的角色并成一段。 */
+    /** 挨着的、着色器和参数、混合方式都一样的角色并成一段。 */
     extend (runs, run) {
         const last = runs[runs.length - 1];
-        const joins = last && last.material && run.material && !last.parts && !run.parts && !last.solo && !run.solo &&
-            last.from + last.count === run.from && last.material.matches(run.material);
+        const joins = last && (last.material || last.mix) && !last.parts && !run.parts && !last.solo && !run.solo &&
+            last.from + last.count === run.from && (last.material ? Boolean(run.material) && last.material.matches(run.material) : !run.material) &&
+            this._mixesAlike(last, run);
         if (joins) last.count++;
         else runs.push(run);
+    }
+
+    _mixesAlike ({mix: a, id: one}, {mix: b, id: other}) {
+        if (!a || !b) return a === b;
+        if (a.blend !== b.blend || Boolean(a.clip) !== Boolean(b.clip)) return false;
+        // 裁剪框按镜头换算，跟不跟镜头走也要一样
+        return !a.clip || (a.clip.every((n, i) => n === b.clip[i]) && this.isPinned(one) === this.isPinned(other) && this.depthOf(one) === this.depthOf(other));
     }
 
     link (id, field, value) {

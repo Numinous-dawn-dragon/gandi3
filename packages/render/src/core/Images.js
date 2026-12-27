@@ -162,6 +162,12 @@ export class Images {
         this._changed(id);
     }
 
+    setCenter (id, x, y) {
+        this.table.data[id * IMAGE_WIDTH + 8] = x;
+        this.table.data[id * IMAGE_WIDTH + 9] = y;
+        this._changed(id);
+    }
+
     /** 不要这张图了。真正释放在这一帧画完之后：已经盖下的图章还指着它。 */
     destroy (id) {
         if (id) this.doomed.add(id);

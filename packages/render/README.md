@@ -22,7 +22,9 @@
 
 ## 兼容
 
-- `src/stage/legacy.js` 把社区扩展直接读写的旧内部名字翻译成新结构。新代码不要用里面的东西。
+- `src/stage/legacy/` 把社区扩展直接读写的旧内部名字翻译成新结构。新代码不要用里面的东西。
+  `gl.js` 是给扩展用的 gl 替身，`program.js` 把扩展自带的整段片元程序改写成引擎的效果，`quake.js` 和 `spriteEffects.js`
+  对应「雷神」和「角色特效」。
 - 地址后面加 `?backend=webgpu` 或 `?backend=webgl2` 可以指定后端。
 
 ## 测试

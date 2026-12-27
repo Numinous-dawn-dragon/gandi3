@@ -376,11 +376,11 @@ export class Diorama {
         pass.setBindGroup(1, world.group);
         const steps = {mesh: [backend.ownerStep, backend.cornerStep], cloud: backend.richSteps.slice(0, 2)};
         const pipelines = {
-            plain: true, sprite: this._flatPipeline('vertex', 'fragment', [backend.ownerStep], surface, 'alpha', 'triangle-strip'),
+            plain: true, sprite: blend => this._flatPipeline('vertex', 'fragment', [backend.ownerStep], surface, blendOf(blend), 'triangle-strip'),
             mesh: blend => this._flatPipeline('meshVertex', 'meshFragment', steps.mesh, surface, blendOf(blend), 'triangle-list'),
             cloud: blend => this._flatPipeline('cloudVertexMain', 'cloudFragment', steps.cloud, surface, blendOf(blend), 'triangle-strip')
         };
-        const brush = {pass, offset, camera: view.camera, lit: false};
+        const brush = {pass, offset, area: [0, 0, ...surface.size], camera: view.camera, lit: false, trim: null};
         for (const run of order.runs) backend._drawRun(brush, run, pipelines, null, mirror.buffer, view.world);
     }
 
@@ -442,7 +442,7 @@ export class Diorama {
 
     _flatPipeline (vertex, fragment, buffers, {format, samples}, blend, topology) {
         return this._keep(['flat', vertex, format, samples, blend].join(), () => {
-            const [color, alpha] = blend === 'alpha' ? [OVER, OVER] : BLENDS[blend].map(([srcFactor, dstFactor]) => ({srcFactor, dstFactor}));
+            const {color, alpha} = blendState(blend);
             return this.backend.device.createRenderPipeline({
                 layout: this.flatLayout, vertex: {module: this.flatModule, entryPoint: vertex, buffers},
                 fragment: {module: this.flatModule, entryPoint: fragment, targets: [{format, blend: {color, alpha}}]},

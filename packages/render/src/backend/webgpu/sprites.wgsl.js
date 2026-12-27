@@ -4,7 +4,7 @@ import {pickingWGSL} from '../space.glsl';
  * 角色着色器。顶点阶段直接按编号去表里取角色和图片，CPU 不为任何角色算矩阵、填实例。
  * 和 ../webgl2/sprites.glsl.js 逐行对应，改一边必须改另一边。
  */
-const sprites = ({start, take, meshStart}) => `
+const sprites = ({start, take, meshStart}) => /* wgsl */ `
 struct View { linear: vec4f, offset: vec2f, mask: u32, unused: u32, background: vec4f, pinned: vec4f, depths: array<vec4f, 64> }
 struct Sprite { place: vec4f, shape: vec4f, tone: vec4f, warp: vec4f, extra: vec4f }
 struct Image { rect: vec4f, info: vec4f, center: vec4f }
@@ -197,6 +197,13 @@ export default sprites({
     take: 'var color = s_picked(v.rect, v.info.x, uv * v.rect.zw, gStep, v.info.y % 2.0);',
     meshStart: 'let step_ = stepOf(v.uv * image.rect.zw);'
 }) + flat;
+/** 画得比造型大的，见 Material.wide。接在外壳后面。 */
+export const wide = `
+@vertex fn wideVertex(@builtin(vertex_index) index: u32, @location(0) id: u32) -> Varying { return standWide(index, id); }
+${sprites({}).match(/fn stand\([\s\S]*?\n}/)[0].replace('fn stand(', 'fn standWide(')
+        .replace('let local = vec2f(corner.x * image.info.y - image.center.x, image.center.y - corner.y * image.info.z);', `let far = (corner - 0.5) * gdm[3].xy + 0.5;
+    let local = vec2f(far.x * image.info.y - image.center.x, image.center.y - far.y * image.info.z);`)}
+`;
 /** 立体画面取色的办法不一样，见 diorama.wgsl.js。 */
 export const spritesWith = sprites;
 

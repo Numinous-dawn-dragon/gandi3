@@ -32,6 +32,13 @@ export class Skin {
         return [this.centerX, this.centerY];
     }
 
+    /** 换旋转中心，画不变。调用方接着叫 changed。 */
+    recenter (x, y) {
+        this.centerX = x;
+        this.centerY = y;
+        for (const image of this.pictures()) this.stage.images.setCenter(image, x, y);
+    }
+
     /** 图片有没有自己的纹理（见 World.wear）。 */
     isSolo (image) {
         return this.stage.images.surfaces.has(image);

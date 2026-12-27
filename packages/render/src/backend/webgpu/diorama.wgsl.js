@@ -300,10 +300,10 @@ const beginActor = `${begin}
     var color = paint(varyingOf(v));`;
 
 const ENTRIES = {
-    sprite: (written, {lit}) => `@fragment fn rich(v: Standing) -> @location(0) vec4f {
+    sprite: (written, {lit, raw}) => `@fragment fn rich(v: Standing) -> @location(0) vec4f {
     ${beginActor}
     ${wear(written, 'color / max(v.info.z, 0.001)', 'v.uv')}
-    color = vec4f(worn.rgb * worn.a, worn.a) * v.info.z;
+    color = ${raw ? 'worn' : 'vec4f(worn.rgb * worn.a, worn.a)'} * v.info.z;
     if (color.a > 0.01) {
         let row = surfaces[links[v.id].z];
         let face = faceNow;

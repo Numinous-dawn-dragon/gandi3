@@ -218,9 +218,9 @@ export class Tilemaps {
         sequence.forEach(([id, parts], at) => {
             order.list[at] = id;
             const last = runs[runs.length - 1];
-            if (parts) runs.push({from: at, count: 1, solo: 0, parts, worn: world.imageOf(id), material: world.materials.get(id) || null, id});
-            else if (world.solo.has(id) || world.materials.has(id)) world.extend(runs, world.runOf(id, at));
-            else if (last && !last.parts && !last.solo && !last.material) last.count++;
+            if (parts) runs.push({from: at, count: 1, solo: 0, parts, worn: world.imageOf(id), material: world.materials.get(id) || null, mix: world.mixes.get(id) || null, id});
+            else if (world.solo.has(id) || world.materials.has(id) || world.mixes.has(id)) world.extend(runs, world.runOf(id, at));
+            else if (last && !last.parts && !last.solo && !last.material && !last.mix) last.count++;
             else runs.push({from: at, count: 1, solo: 0, parts: null});
         });
         order.dirtyFrom = 0;

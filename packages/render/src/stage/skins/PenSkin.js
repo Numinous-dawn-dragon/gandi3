@@ -66,7 +66,14 @@ export class PenSkin extends Skin {
         this.stage.dirty = true;
     }
 
-    stamp ({world, row}) {
+    /** 接下来的几笔照 drawable 的裁剪框和混合方式画。 */
+    follow (drawable) {
+        this.ink.use((drawable && drawable.world.mixes.get(drawable.row)) || null);
+    }
+
+    stamp (drawable) {
+        const {world, row} = drawable;
+        this.follow(drawable);
         this.stage.images.send(world.imageOf(row)); // 盖的是此刻的样子，画布后面还会变
         this.ink.stamp(world, row, this.stage.images);
         this.stage.dirty = true;

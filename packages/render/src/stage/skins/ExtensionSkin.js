@@ -5,19 +5,8 @@ import {Skin, makeCanvas} from './Skin';
  * 扩展自己写的造型（文字、艺术字这类）：它们继承旧渲染器的 Skin，自己往画布上画，再用
  * getTexture 交出来。这里给它们一个长得一样的基类，像素转交给引擎。
  *
- * 扩展里的纹理对象只是个记号：gl 上的调用落在一个什么都不做的替身上（见 inertGL）。
+ * 扩展里的纹理对象只是个记号：gl 上的调用落在一个替身上（见 legacy/gl）。
  */
-
-/** 旧代码里顺手调的那些 gl 方法：取常量返回 0，调方法返回一个空对象。 */
-export const inertGL = canvas => new Proxy({canvas}, {
-    get (target, key) {
-        if (key in target) return target[key];
-        if (key === 'isContextLost') return () => false;
-        if (key === 'getParameter') return () => 4096;
-        if (key === 'getExtension') return () => null;
-        return typeof key === 'string' && /^[A-Z0-9_]+$/.test(key) ? 0 : () => ({});
-    }
-});
 
 /** 每个舞台一份，因为扩展的构造函数不总把舞台传进来。 */
 export const extensionSkinFor = stage => {
@@ -81,6 +70,12 @@ export const extensionSkinFor = stage => {
         }
     }
     ExtensionSkin.Events = {WasAltered: 'WasAltered'};
+    // 扩展用 instanceof 分是不是普通的造型，引擎自己的都算
+    Object.defineProperty(ExtensionSkin, Symbol.hasInstance, {
+        value (skin) {
+            return (this === ExtensionSkin && skin instanceof Skin) || Function.prototype[Symbol.hasInstance].call(this, skin);
+        }
+    });
     return ExtensionSkin;
 };
 

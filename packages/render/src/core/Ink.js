@@ -47,6 +47,7 @@ export class Ink {
         this.spare = 0; // 其中别处已经不要了的，一共多少像素，见 Images.sweep
         this.solos = []; // 有自己纹理的图章 {at, image}，不能和别的一起画
         this.turns = []; // 从哪一笔起由线条变成图章、图章变成线条，第一段是线条
+        this.mixes = []; // 从第 at 笔起换成 mix（见 World.mixes）：[{at, mix}]
         this.live = []; // 内容每帧都变的图片（场景画面），画完就不能再照着重画
         this.whole = true; // 账上每一笔都能原样重画
         this.area = 0; // 上次动笔以后新添的几笔盖住多大一片，叠着的重复算
@@ -73,12 +74,19 @@ export class Ink {
         this.sources.length = 1;
         this.uses.clear();
         this.lastImage = 0;
-        this.solos.length = this.live.length = this.turns.length = this.base.length = 0;
+        this.solos.length = this.live.length = this.turns.length = this.mixes.length = this.base.length = 0;
         this.whole = true;
         this.epoch++;
         this._forgetPlaces();
         this.box = [Infinity, Infinity, -Infinity, -Infinity];
         this.onGrow();
+    }
+
+    /** 接下来的几笔只画在 mix.clip 里，按 mix.blend 混合；null 是平常的样子。 */
+    use (mix) {
+        const now = this.mixes.length > 0 ? this.mixes[this.mixes.length - 1].mix : null;
+        const same = mix && now ? mix.blend === now.blend && String(mix.clip) === String(now.clip) : mix === now;
+        if (!same) this.mixes.push({at: this.count, mix});
     }
 
     /** 颜色是 0 到 1、没预乘的 [r, g, b, a]。 */
@@ -155,7 +163,7 @@ export class Ink {
         this._touch(x - reach, y - reach, x + reach, y + reach);
     }
 
-    /** 从第 from 笔起分几段画：[{from, count, solo, plain}]，solo 是这一段用哪张单独的图，plain 是这一段只有线条。 */
+    /** 从第 from 笔起分几段画：[{from, count, solo, plain, mix}]，solo 是这一段用哪张单独的图，plain 是这一段只有线条，mix 见 use。 */
     runs (from) {
         const runs = [];
         const {turns} = this;
@@ -180,7 +188,23 @@ export class Ink {
             start = at + 1;
         }
         add(start, this.count);
-        return runs;
+        return this.mixes.length > 0 ? this._mixed(runs) : runs;
+    }
+
+    _mixed (runs) {
+        const {mixes} = this;
+        const split = [];
+        let next = 0;
+        for (const run of runs) {
+            const end = run.from + run.count;
+            for (let at = run.from; at < end;) {
+                while (next < mixes.length && mixes[next].at <= at) next++;
+                const stop = next < mixes.length ? Math.min(end, mixes[next].at) : end;
+                split.push({...run, from: at, count: stop - at, mix: next > 0 ? mixes[next - 1].mix : null});
+                at = stop;
+            }
+        }
+        return split;
     }
 
     /** 图片 image 要换内容了，原来的样子挪到了 kept。 */
@@ -243,6 +267,8 @@ export class Ink {
         const later = this.turns.filter(at => at > count);
         if ((this.turns.length - later.length) % 2 === 1) later.unshift(count);
         this.turns = later.map(at => at - count);
+        const before = this.mixes.filter(({at}) => at <= count).pop();
+        this.mixes = [...(before && before.mix ? [{at: 0, mix: before.mix}] : []), ...this.mixes.filter(({at}) => at > count).map(({at, mix}) => ({at: at - count, mix}))];
         let gone = 0;
         for (let at = 0; at < count * MARK_WIDTH; at += MARK_WIDTH) if (marks[at + RADIUS] < 0) gone = words[at + DETAIL];
         marks.copyWithin(0, count * MARK_WIDTH, this.count * MARK_WIDTH);
