@@ -134,6 +134,35 @@ function testCanConnectWithReason_Type() {
   connectionTest_tearDown();
 }
 
+function testBooleanInputAcceptsReporterValues() {
+  connectionTest_setUp();
+  input.setCheck('Boolean');
+  output.setCheck('Number');
+  assertEquals(Blockly.Connection.CAN_CONNECT,
+      input.canConnectWithReason_(output));
+  output.setCheck('String');
+  assertEquals(Blockly.Connection.CAN_CONNECT,
+      input.canConnectWithReason_(output));
+  assertEquals(Blockly.Connection.CAN_CONNECT,
+      output.canConnectWithReason_(input));
+  assertEquals(Blockly.OUTPUT_SHAPE_HEXAGONAL, input.getOutputShape());
+  output.sourceBlock_.isShadow = function() {return true;};
+  assertEquals(Blockly.Connection.REASON_CHECKS_FAILED,
+      input.canConnectWithReason_(output));
+  output.sourceBlock_.isShadow = function() {return false;};
+  output.setCheck('CustomType');
+  assertEquals(Blockly.Connection.REASON_CHECKS_FAILED,
+      input.canConnectWithReason_(output));
+  output.setCheck('Boolean');
+  assertEquals(Blockly.Connection.CAN_CONNECT,
+      input.canConnectWithReason_(output));
+  input.setCheck('Number');
+  output.setCheck('String');
+  assertEquals(Blockly.Connection.REASON_CHECKS_FAILED,
+      input.canConnectWithReason_(output));
+  connectionTest_tearDown();
+}
+
 function testCanConnectWithReason_CanConnect() {
   connectionTest_setUp();
 

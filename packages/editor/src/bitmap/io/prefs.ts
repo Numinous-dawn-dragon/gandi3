@@ -25,7 +25,7 @@ export interface Prefs {
     /** 画布上画出舞台有多大。 */
     stageFrame: boolean;
     /** 透明的地方用浅色还是深色的方格：白色的画在浅底上看不清。 */
-    backdrop: 'light' | 'dark';
+    backdrop: 'theme' | 'light' | 'dark';
     /** 直接滚滚轮是移动画布还是缩放；按住 Ctrl 是另一种。 */
     wheel: 'pan' | 'zoom';
     /** 变换时保持宽高比；按住 Shift 临时反过来。 */
@@ -41,7 +41,7 @@ const KEY = 'gandi3.bitmap';
 
 const DEFAULTS: Prefs = {
     custom: [], recent: [], favourite: [], pressure: STRAIGHT, pinned: [], params: [], quickShape: true, quickShapeDelay: 600,
-    recentColours: [], expand: false, expandPixel: false, snap: true, rulers: false, stageFrame: false, backdrop: 'light', wheel: 'pan', ratio: false,
+    recentColours: [], expand: false, expandPixel: false, snap: true, rulers: false, stageFrame: false, backdrop: 'theme', wheel: 'pan', ratio: false,
     colourMode: 'hsb', desks: {}, v: 2
 };
 

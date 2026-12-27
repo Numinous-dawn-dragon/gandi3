@@ -83,6 +83,11 @@
     margin-left: auto;
 }
 
+.controls-tools .tool > svg {
+    width: 16px;
+    height: 16px;
+}
+
 .controls-tools .tool {
     display: inline-flex;
     flex: none;

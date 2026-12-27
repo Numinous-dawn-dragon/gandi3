@@ -200,6 +200,8 @@ export const dynamicShape = (opcode: string, base: BlockSpec, keys: string[],
     }
     const spec: BlockSpec = {...base, inputs: {...base.inputs}, fields: {...base.fields},
         parameters: [...(base.parameters ?? [])]};
+    // 在普通「如果」上按一次 + 只增加「否则」，opcode 仍为 control_if，elif 仍为 0。
+    const elseOnly = opcode === 'control_if' && resolved[0] === 1 && names.includes('SUBSTACK2');
     groups.forEach((group, index) => {
         const count = resolved[index];
         const from = firstDynamic(group);
@@ -221,7 +223,7 @@ export const dynamicShape = (opcode: string, base: BlockSpec, keys: string[],
         const after = group.insertAfter ? parameters.indexOf(group.insertAfter) + 1 : 0;
         parameters.splice(after > 0 ? after : parameters.length, 0, ...added);
         const tail = group.grownTail;
-        if (tail && count >= from && !parameters.includes(tail.name)) {
+        if (tail && (count >= from || elseOnly) && !parameters.includes(tail.name)) {
             spec.inputs[tail.name] = base.inputs[tail.name] ?? base.inputs[tail.like];
             parameters.push(tail.name);
         }
@@ -242,11 +244,12 @@ export const dynamicShape = (opcode: string, base: BlockSpec, keys: string[],
     if (typedGroup && (existing ? existing.mutation?.argtypes !== undefined : argtypes !== undefined)) {
         attributes.argtypes = Array.from({length: resolved[0]}, (_, index) => letters[index] || typedGroup.types![0]).join('');
     }
+    if (elseOnly) attributes.else = 'true';
     for (const group of groups) Object.assign(attributes, group.mutation.extra);
     // omitEmpty：一个槽都没有时不写 mutation，积木和没有这个能力时一个字节都不差（带参数的广播）
     const empty = groups.every(group => group.mutation.omitEmpty || isActorGroup(group) || isShaderVector(opcode, group)) &&
         resolved.every(count => count === 0);
-    const grown = !empty && (compact || resolved.some((count, index) => count >= firstDynamic(groups[index])));
+    const grown = !empty && (elseOnly || compact || resolved.some((count, index) => count >= firstDynamic(groups[index])));
     return {spec, counts: resolved, declared: stored.some(item => item !== undefined),
         mutation: grown ? {tagName: 'mutation', children: [], ...attributes} : undefined,
         unitMutation: {tagName: 'mutation', children: [], ...attributes},

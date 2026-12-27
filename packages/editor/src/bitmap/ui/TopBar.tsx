@@ -640,7 +640,9 @@ const TopBar: React.FC<{
                     <Segmented value={String(cells)} onChange={v => session.set({cells: Number(v)})}
                         options={[{value: '0', label: t('关')}, ...(doc.pixel ? ['8', '16', '32'] : ['32', '64', '128']).map(n => ({value: n, label: n}))]} /></div>
                 <div className="p2-field" title={t('透明的地方显示的方格，不会画进造型')}><span className="p2-field-label">{t('画布背景')}</span>
-                    <Segmented value={backdrop} onChange={to => setPrefs({backdrop: to})} options={[{value: 'light', label: t('浅色')}, {value: 'dark', label: t('深色')}]} /></div>
+                    <Segmented value={backdrop} onChange={to => setPrefs({backdrop: to})} options={[
+                        {value: 'theme', label: t('跟随主题')}, {value: 'light', label: t('浅色')}, {value: 'dark', label: t('深色')}
+                    ]} /></div>
                 <div className="p2-field" title={t('按住 Ctrl 滚动是另一种')}><span className="p2-field-label">{t('滚轮')}</span>
                     <Segmented value={wheel} onChange={to => setPrefs({wheel: to})} options={[{value: 'pan', label: t('移动画布')}, {value: 'zoom', label: t('缩放')}]} /></div>
             </>}</Pop>

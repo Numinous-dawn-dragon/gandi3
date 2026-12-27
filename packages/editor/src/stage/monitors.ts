@@ -213,8 +213,26 @@ export const resizeMonitor = (id: string, width: number, height: number): void =
 export const setListValue = (monitor: MonitorView, rows: unknown[]): void => {
     const targetId = monitor.targetId ?? engine.vm.runtime.getTargetForStage()?.id;
     if (targetId) {
-        engine.vm.setVariableValue(targetId, monitor.id, rows);
+        engine.vm.setVariableValue(targetId, engine.vm.runtime.monitorBlocks.monitoredVariableId(monitor.id), rows);
     }
+};
+
+/** 监视器读数可能已经转成普通 JS 数据，或比脚本慢一帧。只改 VM 原列表中的目标行。 */
+export const editListRow = (monitor: MonitorView, edit:
+    {kind: 'add'} | {kind: 'remove'; index: number} | {kind: 'replace'; index: number; text: string}
+): number | null => {
+    const targetId = monitor.targetId ?? engine.vm.runtime.getTargetForStage()?.id;
+    if (!targetId) return null;
+    const variableId = engine.vm.runtime.monitorBlocks.monitoredVariableId(monitor.id);
+    const rows = engine.vm.getVariableValue(targetId, variableId);
+    if (!Array.isArray(rows)) return null;
+    const index = edit.kind === 'add' ? rows.length : edit.index;
+    if (edit.kind !== 'add' && (index < 0 || index >= rows.length)) return null;
+    if (edit.kind === 'replace' && String(rows[index]) === edit.text) return index;
+    const next = rows.slice();
+    if (edit.kind === 'remove') next.splice(index, 1);
+    else next[index] = edit.kind === 'add' ? '' : edit.text;
+    return engine.vm.setVariableValue(targetId, variableId, next) ? index : null;
 };
 
 /** Writing through a slider: the variable itself changes, not the readout. */
@@ -223,8 +241,7 @@ export const setMonitorValue = (monitor: MonitorView, value: number): void => {
     if (!targetId) {
         return;
     }
-    // For a variable monitor the block id is the variable id.
-    engine.vm.setVariableValue(targetId, monitor.id, value);
+    engine.vm.setVariableValue(targetId, engine.vm.runtime.monitorBlocks.monitoredVariableId(monitor.id), value);
 };
 
 /**

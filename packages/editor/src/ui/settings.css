@@ -211,6 +211,11 @@
     content: '';
 }
 
+.settings-nav-icon > svg {
+    width: 100%;
+    height: 100%;
+}
+
 .settings-nav-icon {
     display: flex;
     flex: 0 0 auto;
@@ -1196,6 +1201,11 @@
 /* 全局搜索（ui/settingsSearch.ts）---------------------------------------- */
 
 /* 左栏最上面一格：和分节项同宽，底色比左栏亮一点，看得出是能打字的地方 */
+.settings-search > svg {
+    width: 14px;
+    height: 14px;
+}
+
 .settings-search {
     display: flex;
     gap: 8px;

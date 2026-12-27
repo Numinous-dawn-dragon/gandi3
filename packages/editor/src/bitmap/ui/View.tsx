@@ -18,7 +18,7 @@ import type {OnionGhost} from '@/paint2/ui/CostumeEditor';
 import {RESOLUTION} from '../io/costume';
 import {tinted} from '@/paint/onion';
 import {onThemeApplied} from '@/themes/apply';
-import {compositeOver} from '@/themes/colour';
+import {compositeOver, inkOn, mix} from '@/themes/colour';
 import {endAsk, registerPickSource} from '@/ui/pickSource';
 import {collabActive, dragsOn, livePeers, onCollabActive, onLivePeers, registerSurface, reportDrag, surfaceMoved} from '@/collab/surfaces';
 
@@ -157,6 +157,7 @@ const View: React.FC<{
         const canvas = base.current as HTMLCanvasElement;
         const top = over.current as HTMLCanvasElement;
         const css = getComputedStyle(el);
+        let themed: {page: string; cells: HTMLCanvasElement; squares: HTMLCanvasElement} | undefined;
         const squares = {light: checker('#ffffff', '#e4e6ea', 8), dark: checker('#2b2e35', '#363a42', 8)};
         const cells = {light: checker('#ffffff', '#e9ebee', 2), dark: checker('#2b2e35', '#33373f', 2)};
         let raf = 0;
@@ -239,7 +240,20 @@ const View: React.FC<{
             spots.forEach(([x, y]) => ctx.rect(x + shown.x, y + shown.y, shown.width, shown.height));
             ctx.clip();
             const {backdrop} = prefs();
-            ctx.fillStyle = ctx.createPattern(doc.pixel ? cells[backdrop] : squares[backdrop], 'repeat') as CanvasPattern;
+            let tile: HTMLCanvasElement;
+            if (backdrop === 'theme') {
+                const page = String(ctx.fillStyle);
+                if (!themed || themed.page !== page) {
+                    const ink = inkOn(page);
+                    const a = mix(page, ink, 0.06);
+                    const b = mix(page, ink, 0.14);
+                    themed = {page, cells: checker(a, b, 2), squares: checker(a, b, 8)};
+                }
+                tile = doc.pixel ? themed.cells : themed.squares;
+            } else {
+                tile = doc.pixel ? cells[backdrop] : squares[backdrop];
+            }
+            ctx.fillStyle = ctx.createPattern(tile, 'repeat') as CanvasPattern;
             if (doc.pixel) {
                 ctx.imageSmoothingEnabled = false;
                 ctx.fillRect(-w, -h, w * 3, h * 3);
@@ -744,7 +758,7 @@ const View: React.FC<{
             }
             const radius = ringOf();
             if (radius !== null) {
-                return stylus ? 'none' : radius > RING_MOST ? cross() : ring(radius);
+                return stylus || radius > RING_MOST ? 'none' : ring(radius);
             }
             if (modal) {
                 return cross();

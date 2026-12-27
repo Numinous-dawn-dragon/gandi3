@@ -17,6 +17,7 @@
  */
 
 import {BLOCKS_MEDIA} from './loadBlockly';
+import {uiBlockScale, uiPx} from '@/ui/uiScale';
 import type {ProcedureLayout} from '../dsl/procedureLayout';
 import {blocklyColours} from './colours';
 
@@ -119,7 +120,7 @@ export const createDeclaration = (
             trashcan: false,
             media: BLOCKS_MEDIA,
             colours: blocklyColours(),
-            zoom: {controls: false, wheel: false, startScale: 0.9},
+            zoom: {controls: false, wheel: false, startScale: 0.9 * uiBlockScale()},
             frames: false,
             comments: false,
             collapse: false,
@@ -219,8 +220,8 @@ export const createDeclaration = (
         }
         const scale = ws.scale || 1;
         // 窗口矮的时候别让这块吃掉整个对话框：上限跟着视口走，放不下的积木靠拖动 / 滚轮看。
-        const cap = Math.min(340, Math.max(150, Math.round(window.innerHeight * 0.4)));
-        const wanted = Math.min(cap, Math.max(150, Math.round((root.height * scale) + 56)));
+        const cap = Math.min(uiPx(340), Math.max(uiPx(150), Math.round(window.innerHeight * 0.4)));
+        const wanted = Math.min(cap, Math.max(uiPx(150), Math.round((root.height * scale) + uiPx(56))));
         if (Math.abs(stageHeight - wanted) > 2) {
             stageHeight = wanted;
             host.style.height = `${wanted}px`;

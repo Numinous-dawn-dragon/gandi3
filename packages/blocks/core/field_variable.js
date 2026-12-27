@@ -583,7 +583,6 @@ Blockly.FieldVariable.dropdownCreate = function() {
         ' variable selected.');
   }
   var variableModelList = [];
-  var name = this.getText();
   var workspace = null;
   if (this.sourceBlock_) {
     workspace = this.sourceBlock_.workspace;
@@ -615,13 +614,9 @@ Blockly.FieldVariable.dropdownCreate = function() {
     }
   } else {
     options = Blockly.FieldVariable.groupedOptions_(variableModelList);
-    var named = Blockly.FieldVariable.splitCategory(name);
-    if (named) {
-      name = named[0] + ' / ' + named[1];
-    }
   }
   /*
-   * 功能项（新建 / 改名 / 删除）放在最上面，变量列表跟在后面。
+   * 功能项（新建 / 改名）放在最上面，删除保留在积木栏右键菜单，避免切换变量时误触。
    *
    * 作品里变量能有上百个，功能项放在末尾就得把整个列表翻到底才找得到。
    */
@@ -646,19 +641,10 @@ Blockly.FieldVariable.dropdownCreate = function() {
     // text is different.
     if (this.defaultType_ == Blockly.LIST_VARIABLE_TYPE) {
       var renameText = Blockly.Msg.RENAME_LIST;
-      var deleteText = Blockly.Msg.DELETE_LIST;
     } else {
       var renameText = Blockly.Msg.RENAME_VARIABLE;
-      var deleteText = Blockly.Msg.DELETE_VARIABLE;
     }
     actions.push([renameText, Blockly.RENAME_VARIABLE_ID]);
-    if (deleteText) {
-      actions.push(
-          [
-            deleteText.replace('%1', name),
-            Blockly.DELETE_VARIABLE_ID
-          ]);
-    }
   }
   options = actions.concat(options);
 

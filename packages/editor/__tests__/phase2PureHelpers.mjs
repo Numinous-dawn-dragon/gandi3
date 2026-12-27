@@ -43,6 +43,25 @@ const track = (extra = {}) => ({id: 't', name: 'fixture', instrument: gm(), regi
     volume: 0.8, pan: 0, effects: defaultTrackEffects(), ...extra});
 const score = (...tracks) => ({bpm: 120, tempoMap: [], meter: [], key: [], tracks,
     master: {volume: 1, limiter: true, effects: []}});
+
+test('audio tracks place and repeat samples for playback and rendering without MIDI notes', () => {
+    const {addTrack, addAudioRegion, setRegionRepeat, audioRegions, flattenTrack, regionEnd} =
+        load('../src/sound2/model/score.ts');
+    const blank = addTrack(score(), {regions: [], effects: []});
+    const sample = {soundId: 's', name: 'sample', offset: 0, gain: 1, fadeIn: 0, fadeOut: 0};
+    const placed = addAudioRegion(blank, blank.tracks[0].id, 3, sample, 1);
+    const clip = placed.tracks[0].regions[0];
+    const repeated = setRegionRepeat(placed, clip.id, 3);
+    const lane = repeated.tracks[0];
+    const spans = audioRegions(lane);
+    // 放下时补齐到小节线：从第 3 拍起、2 拍长的占到第 8 拍
+    assert.deepEqual(spans.map(r => r.at), [3, 8, 13]);
+    assert.equal(new Set(spans.map(r => r.id)).size, 3);
+    assert.equal(regionEnd(lane.regions[0]), 18);
+    assert.deepEqual(flattenTrack(lane), []);
+    assert.ok(midiLosses(repeated).length);
+    assert.equal(audioRegions(placed.tracks[0]).length, 1);
+});
 const curve = kind => ({kind, points: [{at: 0, value: 0.5}, {at: 0.5, value: 0.75}]});
 const mixLoss = '混音、效果和自动化不能写入 MIDI';
 

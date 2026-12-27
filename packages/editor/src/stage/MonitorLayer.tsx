@@ -1,6 +1,7 @@
 import React, {createContext, useCallback, useContext, useLayoutEffect, useRef, useState} from 'react';
 import {useStageSize} from '@/vm/engine';
 import {
+    editListRow,
     hideMonitor,
     moveMonitor,
     resizeMonitor,
@@ -506,22 +507,21 @@ const ListMonitor: React.FC<{
     });
 
     const commit = (index: number, text: string): void => {
-        const next = [...rows];
-        next[index] = text;
-        setListValue(monitor, next);
+        editListRow(monitor, {kind: 'replace', index, text});
         setEditing(null);
     };
 
     const remove = (index: number): void => {
-        setListValue(monitor, rows.filter((_, i) => i !== index));
+        editListRow(monitor, {kind: 'remove', index});
         setEditing(null);
     };
 
     const add = (): void => {
-        setListValue(monitor, [...rows, '']);
-        setEditing(rows.length);
+        const index = editListRow(monitor, {kind: 'add'});
+        if (index === null) return;
+        setEditing(index);
         setDraft('');
-        revealing.current = rows.length;
+        revealing.current = index;
     };
 
     /*

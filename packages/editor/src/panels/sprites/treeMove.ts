@@ -192,7 +192,7 @@ export const duplicateRows = async (keys: RowKey[]): Promise<void> => {
 
 type AssetKind = 'costume' | 'sound';
 
-const assetsOf = (targetId: string, kind: AssetKind): Any[] => {
+export const assetsOf = (targetId: string, kind: AssetKind): Any[] => {
     const target = targetById(targetId);
     return ((kind === 'costume' ? target?.sprite?.costumes : target?.sprite?.sounds) ?? []) as Any[];
 };

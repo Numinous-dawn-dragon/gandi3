@@ -305,7 +305,7 @@ export const install = async (entry: ExtensionEntry, url?: string, options: {gua
          * 官方扩展服务只带一部分，集市上的社区扩展不在其中。部署配置了集市
          * 就去问一次（见 marketplace），没配置或查不到就把原来的错抛回去，那才是用户该看到的。
          */
-        if (/^https?:\/\//i.test(target) || target.startsWith('/')) {
+        if (/^(?:https?:\/\/|data:)/i.test(target) || target.startsWith('/')) {
             throw err;
         }
         const found = await marketplaceURL(target);

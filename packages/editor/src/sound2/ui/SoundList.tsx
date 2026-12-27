@@ -46,6 +46,7 @@ import {listPlaceOf, onListPlaceChanged, setListPlace} from './listPlace';
 import {useSoundClipboard} from '../clipboard';
 import './css/list.css';
 import {t, tm} from '@/i18n';
+import {folderLabel} from '@/i18n/folderLabel';
 import {addToBackpack, cloudBackpack} from '@/apps/backpack/service';
 import {soundUpload} from '@/apps/backpack/payloads';
 
@@ -799,7 +800,7 @@ const SoundList: React.FC<SoundListProps> = ({
                 style={stagger(at)}
                 role="button"
                 tabIndex={-1}
-                title={folderBase(folder)}
+                title={folderLabel(folderBase(folder))}
                 draggable={folderRenaming !== folder}
                 onDragStart={e => {
                     e.dataTransfer.setData(DRAG_FOLDER, folder);
@@ -844,7 +845,7 @@ const SoundList: React.FC<SoundListProps> = ({
                             }}
                         />
                     ) : (
-                        <span className="s2-sl-name">{folderBase(folder)}</span>
+                        <span className="s2-sl-name">{folderLabel(folderBase(folder))}</span>
                     )}
                     {view === 'list' ? (
                         <span className="s2-sl-meta">
@@ -1007,7 +1008,7 @@ const SoundList: React.FC<SoundListProps> = ({
             let sofar = '';
             for (const part of path.split(SEP)) {
                 sofar = sofar ? `${sofar}${SEP}${part}` : part;
-                out.push({label: part, at: sofar});
+                out.push({label: folderLabel(part), at: sofar});
             }
         }
         return out;

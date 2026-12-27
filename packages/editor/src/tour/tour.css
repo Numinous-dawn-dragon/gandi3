@@ -316,6 +316,9 @@
     gap: 20px;
     margin-top: 16px;
 }
+.tour-show.no-captures { grid-template-columns: 1fr; }
+.tour-show.no-captures .tour-show-list { flex-direction: column; }
+.tour-show.no-captures .tour-show-item span { display: block; }
 .tour-show-list { display: flex; flex-direction: column; gap: 2px; }
 .tour-show-item {
     position: relative;

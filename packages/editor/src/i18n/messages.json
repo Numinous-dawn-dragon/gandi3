@@ -315,6 +315,9 @@
     "src/agent/LocalMcpStatus.tsx:104",
     "src/agent/LocalMcpStatus.tsx:159"
   ],
+  "CLI 拒绝了当前编辑器来源，请检查可信来源设置后重试": [
+    "src/agent/localMcp.ts:93"
+  ],
   "CLI 授权超时，请重新连接": [
     "src/agent/localMcp.ts:95"
   ],
@@ -2931,6 +2934,21 @@
   ],
   "主按钮的字": [
     "src/themes/ThemePanel.tsx:74"
+  ],
+  "麦克风已可用": [
+    "src/ui/SettingsDialog.tsx:299"
+  ],
+  "无法使用麦克风，请检查设备和 Windows 麦克风隐私设置。": [
+    "src/ui/SettingsDialog.tsx:301"
+  ],
+  "麦克风权限": [
+    "src/ui/SettingsDialog.tsx:988"
+  ],
+  "曾拒绝访问麦克风时，可在这里重新申请响度积木所需的权限。": [
+    "src/ui/SettingsDialog.tsx:988"
+  ],
+  "重新请求麦克风权限": [
+    "src/ui/SettingsDialog.tsx:991"
   ],
   "主窗口标题栏": [
     "src/ui/SettingsDialog.tsx:952"
@@ -6448,6 +6466,7 @@
     "src/animation/Timeline.tsx:891",
     "src/animation/Timeline.tsx:900"
   ],
+  "连同里面的 {n} 个角色一起删除": ["src/panels/sprites/menus.tsx:969"],
   "删除文件夹": [
     "src/engine/CostumeTree.tsx:213",
     "src/paint/Timeline.tsx:1503",
@@ -6955,6 +6974,10 @@
   ],
   "加粗电钢琴": [
     "src/sound2/audio/soundfont.ts:135"
+  ],
+  "加音效轨": [
+    "src/sound2/ui/ArrangeView.tsx:2224",
+    "src/sound2/ui/ArrangeView.tsx:2268"
   ],
   "加轨道": [
     "src/sound2/ui/ArrangeView.tsx:2216",
@@ -11356,6 +11379,8 @@
   "导入调色板文件…": [
     "src/bitmap/ui/ColourPanel.tsx:213"
   ],
+  "导出压缩包": ["src/paint/Timeline.tsx:1331"],
+  "逐条导出": ["src/paint/Timeline.tsx:1331"],
   "导出": [
     "src/bitmap/ui/BrushPanels.tsx:248",
     "src/blocks/contextMenuLayout.ts:35",
@@ -21049,6 +21074,9 @@
   ],
   "每行": [
     "src/tilemap/editor/Inspector.tsx:771"
+  ],
+  "每列一个": [
+    "src/animation/ImportDialog.tsx:354"
   ],
   "每行一个": [
     "src/animation/ImportDialog.tsx:353"

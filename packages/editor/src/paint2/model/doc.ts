@@ -723,6 +723,8 @@ export const localBounds = (node: SceneNode): Rect | null => {
 
 /** 一个文字节点排好版之后的样子，画布、SVG 导出、文字转路径共用这一份。 */
 export interface TextLayout {
+    /** 字形越出排版框的距离，只用于绘制边界。 */
+    overhang: number;
     /** 最宽一行的推进宽度。 */
     width: number;
     /** 包围盒的高度：首行升部的顶到末行降部的底。 */
@@ -794,6 +796,7 @@ export const textLayout = (node: TextNode): TextLayout => {
     const lineHeight = node.size * (node.lineHeight ?? 1.2);
     const ctx = textCanvas;
     const baselines: number[] = [];
+    let overhang = 0;
     let width = 0;
     let top = 0;
     let bottom = 0;
@@ -808,6 +811,10 @@ export const textLayout = (node: TextNode): TextLayout => {
             const ascent = finiteOr(m.fontBoundingBoxAscent, node.size * 0.8);
             const descent = finiteOr(m.fontBoundingBoxDescent, node.size * 0.2);
             const baseline = (i * lineHeight) + (lineHeight / 2) + ((ascent - descent) / 2);
+            overhang = Math.max(overhang, finiteOr(m.actualBoundingBoxLeft, 0),
+                finiteOr(m.actualBoundingBoxRight, m.width) - m.width,
+                finiteOr(m.actualBoundingBoxAscent, ascent) - ascent,
+                finiteOr(m.actualBoundingBoxDescent, descent) - descent);
             width = Math.max(width, m.width);
             baselines.push(baseline);
             top = i === 0 ? baseline - ascent : Math.min(top, baseline - ascent);
@@ -819,7 +826,7 @@ export const textLayout = (node: TextNode): TextLayout => {
         bottom = lineHeight * lines.length;
     }
     const layout: TextLayout = {
-        width, top, height: Math.max(0, bottom - top), lineHeight, baselines
+        width, top, height: Math.max(0, bottom - top), lineHeight, baselines, overhang
     };
     if (textCache.size > 5000) {
         textCache.clear();
@@ -851,7 +858,7 @@ export const boundsIn = (node: SceneNode): Rect | null => {
      * viewBox 正好从字边上切过，舞台上那圈描边缺一半。
      */
     const reach = effectReach(node) +
-        (node.kind === 'text' ? widestStroke(node) / 2 : 0);
+        (node.kind === 'text' ? widestStroke(node) / 2 + textLayout(node).overhang : 0);
     const grown = reach > 0
         ? {
             x: local.x - reach, y: local.y - reach,

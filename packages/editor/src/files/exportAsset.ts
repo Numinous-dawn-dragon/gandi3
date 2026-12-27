@@ -5,6 +5,7 @@ import {makeZip} from '@/library/zip';
 import {getFileById, readFileBytes} from './gandiFiles';
 import {flushSession} from './fileSession';
 import {allowTakeOut} from '@/client/sourcePolicy';
+import {download} from './download';
 
 /**
  * 把一张造型、一段声音存成文件。
@@ -19,28 +20,6 @@ import {allowTakeOut} from '@/client/sourcePolicy';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
-
-/**
- * 交给浏览器存。
- *
- * 锚点和 blob URL 都多留一会儿再收：在下载真正开始之前撤掉的话，Chrome 会把这次下载
- * 取消掉（和 library/exportAssets 里那个是同一份做法）。
- */
-const download = (blob: Blob, name: string): void => {
-    if (!allowTakeOut()) {
-        return;
-    }
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = name;
-    document.body.appendChild(link);
-    link.click();
-    window.setTimeout(() => {
-        link.remove();
-        URL.revokeObjectURL(url);
-    }, 10000);
-};
 
 /** 文件名里不能有的字符换成下划线。 */
 const safe = (text: string): string =>
@@ -87,12 +66,10 @@ export const exportFiles = async (ids: readonly string[]): Promise<boolean> => {
         return false;
     }
     if (files.length === 1) {
-        download(new Blob([files[0].bytes as BlobPart]), files[0].path);
-        return true;
+        return download(new Blob([files[0].bytes as BlobPart]), files[0].path);
     }
     const first = files[0].path.replace(/\.[^.]*$/, '');
-    download(await makeZip(files), `${safe(t('{p} 等 {length} 项', {p: first, length: files.length}))}.zip`);
-    return true;
+    return download(await makeZip(files), `${safe(t('{p} 等 {length} 项', {p: first, length: files.length}))}.zip`);
 };
 
 /**
@@ -103,23 +80,41 @@ export const exportFiles = async (ids: readonly string[]): Promise<boolean> => {
  * @param index 它在角色里的序号。
  * @returns 真的存出去了没有。
  */
-export const exportAsset = (
+export const exportAsset = async (
     targetId: string, kind: 'costume' | 'sound', index: number
-): boolean => {
-    const target = targetById(targetId) as Any;
-    if (!target) {
-        return false;
+): Promise<boolean> => exportAssets([{targetId, kind, index}], false);
+
+export const exportAssets = async (
+    items: readonly {targetId: string; kind: 'costume' | 'sound'; index: number}[], zipped: boolean
+): Promise<boolean> => {
+    if (!items.length || !allowTakeOut()) return false;
+    const files: {path: string; bytes: Uint8Array}[] = [];
+    const used = new Set<string>();
+    for (const {targetId, kind, index} of items) {
+        const target = targetById(targetId) as Any;
+        const item = (kind === 'costume' ? target?.getCostumes?.() : target?.getSounds?.())?.[index];
+        const bytes: Uint8Array | undefined = item?.asset?.data;
+        if (!bytes?.length) {
+            toast.warn(t('素材文件不存在，无法保存'));
+            return false;
+        }
+        const stem = safe(base(item.name));
+        const ext = safe(String(item.dataFormat || item.asset?.dataFormat || 'dat'));
+        let path = `${stem}.${ext}`;
+        for (let n = 2; used.has(path.toLowerCase()); n++) path = `${stem} (${n}).${ext}`;
+        used.add(path.toLowerCase());
+        files.push({path, bytes});
     }
-    const list: Any[] = kind === 'costume' ?
-        (target.getCostumes?.() ?? []) : (target.getSounds?.() ?? []);
-    const item = list[index];
-    const bytes: Uint8Array | undefined = item?.asset?.data;
-    if (!item || !bytes || !bytes.length) {
-        // 素材还在下载、或者这份作品的文件缺了一块：两种都没有字节可存。
-        toast.warn(t('素材文件不存在，无法保存'));
-        return false;
+    if (zipped) {
+        try {
+            return await download(await makeZip(files), `${files[0].path}.zip`);
+        } catch {
+            toast.error(t('保存失败'));
+            return false;
+        }
     }
-    const format = String(item.dataFormat || item.asset?.dataFormat || 'dat');
-    download(new Blob([bytes as BlobPart]), `${safe(base(item.name))}.${format}`);
+    for (const file of files) {
+        if (!await download(new Blob([file.bytes as BlobPart]), file.path)) return false;
+    }
     return true;
 };

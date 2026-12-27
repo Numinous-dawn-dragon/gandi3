@@ -7,15 +7,13 @@ import {targetById} from '@/vm/engine';
 import FileIcon from '@/files/FileIcon';
 import soundIcon from '@/ui/icons/sound.svg';
 import type {Peer} from '@/collab/presence';
-import {t, tm} from '@/i18n';
+import {t} from '@/i18n';
+import {folderLabel} from '@/i18n/folderLabel';
 import {pendingCodeDocs, useCodeStateRevision} from '@/codemode/editorState';
 import Presence, {presenceOn, type PresenceMap} from './Presence';
 import RenameInput, {type RenameView} from './RenameInput';
 import Highlight from './Highlight';
 
-/** VM 建的默认文件夹名是作品数据，不随语言变；只有名字正好是这三个时显示译文，用户起的名字原样。 */
-const DEFAULT_FOLDER_LABELS: Record<string, string> = {造型: tm('造型'), 声音: tm('声音'), 背景: tm('背景')};
-const folderLabel = (name: string): string => (DEFAULT_FOLDER_LABELS[name] ? t(DEFAULT_FOLDER_LABELS[name]) : name);
 import PageIcon from './PageIcon';
 import {keyOf, type RowKey, type SelView} from './treeSelection';
 import {AssetThumb} from '@/vm/assetThumbs';

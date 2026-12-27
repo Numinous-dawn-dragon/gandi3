@@ -701,6 +701,13 @@ gandiScene.whenSceneStartsWithParams({PARAM1: "level", PARAM2: "难度"}, () => 
     assert.equal(ifElse.code, 'E_UNKNOWN_ARG');
     assert.match(ifElse.fix, /control\.if_else/);
     assert.match(ifElse.fix, /several branches/);
+    // #855 在普通「如果」上按一次 +，只有「否则」，没有「否则如果」。
+    const expanded = roundTripSource(`control.if({CONDITION: sensing.mousedown(),
+        SUBSTACK: () => { looks.say("yes"); }, SUBSTACK2: () => { looks.say("no"); }});`);
+    const expandedIf = one(expanded.blocks, 'control_if');
+    assert.equal(expandedIf.mutation.else, 'true');
+    assert.equal(expandedIf.mutation.elif, '0');
+    assert.equal(expanded.blocks[expandedIf.inputs.SUBSTACK2.block].opcode, 'looks_say');
     const named = codes('looks.say(operator.add({NUM1: 1, NUM2: 2, NUM3: 3}));')[0];
     assert.equal(named.code, 'E_UNKNOWN_ARG');
     assert.match(named.fix, /operator\.arithmetic/);

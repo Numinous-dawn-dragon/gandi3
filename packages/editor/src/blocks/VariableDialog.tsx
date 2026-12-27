@@ -417,11 +417,15 @@ const ScopePrompt: React.FC<{request: ScopeRequest; onDone: () => void}> = ({req
     const canRename = typeof request.rename === 'function';
     const [name, setName] = useState(shortNameOf(request.name));
     const [category, setCategory] = useState(categoryOfName(request.name));
+    const [renameGroup, setRenameGroup] = useState(false);
+    const oldCategory = categoryOfName(request.name);
+    const peers = request.peers ?? [];
     const [error, setError] = useState<string | null>(null);
     const input = useRef<HTMLInputElement>(null);
     const folder = category.trim().replace(/^\/+|\/+$/g, '');
     const wanted = folder ? `${folder}//${name.trim()}` : name.trim();
     const renamed = canRename && wanted !== request.name;
+    const canRenameGroup = canRename && peers.length > 0 && folder !== oldCategory && scope === current;
 
     useEffect(() => {
         if (canRename) {
@@ -479,19 +483,25 @@ const ScopePrompt: React.FC<{request: ScopeRequest; onDone: () => void}> = ({req
         if (unchanged || blocked) {
             return;
         }
+        const others = canRenameGroup && renameGroup ? peers.map(peer => ({
+            id: peer.id,
+            next: folder ? `${folder}//${shortNameOf(peer.name)}` : shortNameOf(peer.name)
+        })) : [];
         if (renamed) {
             if (!name.trim()) {
                 setError(t('为此{noun}命名', {noun}));
                 return;
             }
-            if (taken.has(wanted)) {
-                setError(t('已存在名为「{wanted}」的{noun}', {wanted, noun}));
+            const conflict = others.find(({next}) => next === wanted || taken.has(next));
+            if (taken.has(wanted) || conflict) {
+                setError(t('已存在名为「{wanted}」的{noun}', {wanted: conflict?.next ?? wanted, noun}));
                 return;
             }
         }
         dismiss(() => {
             if (renamed) {
                 request.rename?.(wanted);
+                for (const other of others) request.rename?.(other.next, other.id);
             }
             if (scope !== current) {
                 switchVariableScope(request.varId, scope, request.varType, target?.id ?? null);
@@ -640,6 +650,12 @@ const ScopePrompt: React.FC<{request: ScopeRequest; onDone: () => void}> = ({req
                     </div>
                 ) : null}
 
+                {canRenameGroup ? (
+                    <label className="vd-group-rename">
+                        <input type="checkbox" checked={renameGroup} onChange={e => setRenameGroup(e.target.checked)} />
+                        <span>{t('重命名「{p}」', {p: oldCategory})} ({peers.length + 1})</span>
+                    </label>
+                ) : null}
                 <footer className="vd-foot">
                     {error ? (
                         <span className="vd-error is-shown">{error}</span>

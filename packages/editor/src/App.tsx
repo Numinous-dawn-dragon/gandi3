@@ -918,27 +918,31 @@ const App: React.FC = () => {
                             {
                                 label: i18nT('新作品'),
                                 onClick: () => {
-                                    const host = clientBridge();
-                                    if (host?.newProject) {
-                                        host.newProject();
-                                        return;
-                                    }
-                                    // eslint-disable-next-line no-alert
-                                    if (!window.confirm(i18nT('新建作品将放弃当前作品，是否继续？'))) {
-                                        return;
-                                    }
-                                    setLoading({
-                                        title: i18nT('正在新建作品'),
-                                        progress: null
-                                    });
-                                    engine.newProject()
-                                        .then(() => {
-                                            dirty.reset();
-                                            setTitle(i18nT('未命名作品'));
-                                            clientBridge()?.onDocumentReset?.();
-                                        })
-                                        .catch((err: Error) => { toast.error(i18nT('新建失败：{message}', {message: err.message})); })
-                                        .finally(() => setLoading(null));
+                                    void (async () => {
+                                        const ok = await ask({
+                                            title: i18nT('新建作品'),
+                                            body: i18nT('新建作品将放弃当前作品，是否继续？'),
+                                            okLabel: i18nT('新建作品')
+                                        });
+                                        if (!ok) return;
+                                        const host = clientBridge();
+                                        if (host?.newProject) {
+                                            host.newProject();
+                                            return;
+                                        }
+                                        setLoading({
+                                            title: i18nT('正在新建作品'),
+                                            progress: null
+                                        });
+                                        engine.newProject()
+                                            .then(() => {
+                                                dirty.reset();
+                                                setTitle(i18nT('未命名作品'));
+                                                clientBridge()?.onDocumentReset?.();
+                                            })
+                                            .catch((err: Error) => { toast.error(i18nT('新建失败：{message}', {message: err.message})); })
+                                            .finally(() => setLoading(null));
+                                    })();
                                 }
                             },
                             {

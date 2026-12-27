@@ -3056,6 +3056,7 @@ export const useEditor = (initial?: Doc) => {
                 setDocState(d => removeNodes(d, [active.id]));
                 setSelection([]);
             } else {
+                if (latest.current.tool === 'rect') setTool('select');
                 undoStack.current.push({
                     doc: removeNodes(active.base, [active.id]),
                     selection: []

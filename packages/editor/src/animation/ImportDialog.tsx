@@ -12,7 +12,7 @@ import {aseDocOf, parseAseFile, renderAseSheet} from './aseFile';
 import {
     asepriteCanvas, asepriteClips, baseNameOf, blankCells, cleanName, gifClip, importAseprite, importGif, importSheet,
     loadAseprite, loadGif, loadImage, sheetClips, sheetGrid, placeAseFrame,
-    type AseDoc, type ClipPlan, type GridSpec, type ImportContext, type ImportKind, type Pivot
+    type AseDoc, type ClipPlan, type GridSpec, type ImportContext, type ImportKind, type Pivot, type SheetGrouping
 } from './importers';
 import '@/paint2/ui/paint2.css';
 import './import.css';
@@ -194,7 +194,7 @@ const ImportDialog: React.FC<{
         {by: 'count', cols: 1, rows: 1, frameW: 1, frameH: 1, margin: 0, spacing: 0}));
     const [fps, setFps] = useState(8);
     const [loop, setLoop] = useState<LoopMode>('loop');
-    const [byRow, setByRow] = useState(false);
+    const [grouping, setGrouping] = useState<SheetGrouping>('one');
     const [skipBlank, setSkipBlank] = useState(true);
     const cut = useMemo(() => (sheetImage ? sheetGrid(sheetImage.width, sheetImage.height, grid) : null), [sheetImage, grid]);
     const keep = useMemo(() => (sheetImage && cut && skipBlank ? blankCells(sheetImage, cut.cells) : null), [sheetImage, cut, skipBlank]);
@@ -211,13 +211,13 @@ const ImportDialog: React.FC<{
     const clipName = cleanName(name, t('动画'));
     const clips: ClipPlan[] = useMemo(() => {
         if (source.kind === 'sheet') {
-            return cut ? sheetClips(cut, {name: clipName, fps, loop, byRow, keep}) : [];
+            return cut ? sheetClips(cut, {name: clipName, fps, loop, grouping, keep}) : [];
         }
         if (source.kind === 'aseprite') {
             return asepriteClips(source.doc, clipName);
         }
         return [gifClip(source.gif.frames.map(f => f.delayMs), source.gif.repeat, clipName)];
-    }, [source, cut, clipName, fps, loop, byRow, keep]);
+    }, [source, cut, clipName, fps, loop, grouping, keep]);
     const frameCount = clips.reduce((n, c) => n + c.frames.length, 0);
     const frameSize = source.kind === 'sheet' ? (cut ? {w: cut.frameW, h: cut.frameH} : {w: 0, h: 0}) :
         source.kind === 'aseprite' ? asepriteCanvas(source.doc) : {w: source.gif.width, h: source.gif.height};
@@ -250,7 +250,7 @@ const ImportDialog: React.FC<{
         try {
             let names: string[] = [];
             if (source.kind === 'sheet') {
-                names = await importSheet(ctx, source.image, {...grid, ...common, name: clipName, fps, loop, byRow, skipBlank});
+                names = await importSheet(ctx, source.image, {...grid, ...common, name: clipName, fps, loop, grouping, skipBlank});
             } else if (source.kind === 'aseprite' && source.image) {
                 names = await importAseprite(ctx, source.doc, source.image, {...common, name: clipName});
             } else if (source.kind === 'gif') {
@@ -348,16 +348,17 @@ const ImportDialog: React.FC<{
                                 </Row>
                                 <Row label={t('跳过空白格')}><Switch on={skipBlank} onChange={setSkipBlank} /></Row>
                                 <Row label={t('片段', {_: '动画'})}>
-                                    <Segmented<'one' | 'rows'>
-                                        value={byRow ? 'rows' : 'one'}
-                                        options={[{value: 'one', label: t('整张一个')}, {value: 'rows', label: t('每行一个')}]}
-                                        onChange={v => setByRow(v === 'rows')}
+                                    <Segmented<SheetGrouping>
+                                        value={grouping}
+                                        options={[{value: 'one', label: t('整张一个')}, {value: 'rows', label: t('每行一个')},
+                                            {value: 'columns', label: t('每列一个')}]}
+                                        onChange={setGrouping}
                                     />
                                 </Row>
                             </>
                         ) : null}
                         {showName ? (
-                            <Row label={source.kind === 'sheet' && byRow ? t('片段名前缀') : t('片段名')}>
+                            <Row label={source.kind === 'sheet' && grouping !== 'one' ? t('片段名前缀') : t('片段名')}>
                                 <NameInput value={name} onChange={setName} />
                             </Row>
                         ) : (

@@ -565,8 +565,21 @@ export const trackInstruments = (track: Track): Instrument[] => {
  * 摊平音符那条路（`flattenTrack`）**跳过**它们 —— 音频片段没有音符，走的是
  * 另一条排程：直接在它开始的那一刻放一个 AudioBufferSourceNode。
  */
-export const audioRegions = (track: Track): Region[] =>
-    track.regions.filter(r => r.audio).sort(byAt);
+export const audioRegions = (track: Track): Region[] => {
+    const out: Region[] = [];
+    for (const region of track.regions) {
+        if (!region.audio) continue;
+        const repeats = Math.min(512, regionRepeat(region));
+        // Transport indexes active voices by id. Each occurrence needs its own
+        // key so the tail of the previous one cannot suppress the next start.
+        for (let i = 0; i < repeats; i++) {
+            out.push(i === 0 ? region : {
+                ...region, id: `${region.id}:loop:${i}`, at: region.at + region.length * i, repeat: 1
+            });
+        }
+    }
+    return out.sort(byAt);
+};
 
 export const flattenTrack = (track: Track): FlatNote[] => {
     const out: FlatNote[] = [];

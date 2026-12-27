@@ -19,6 +19,7 @@ import {
     listFolders,
     hasManualOrder,
     listItems,
+    isInside,
     moveItem,
     parentOf,
     resetLayerOrder,
@@ -52,7 +53,7 @@ import {
 } from '@/files/assets';
 import {canPasteInto, copyTo, cutTo, Held, heldName} from '@/files/clipboard';
 import {toast} from '@/ui/toast';
-import {exportAsset, exportFiles} from '@/files/exportAsset';
+import {exportAsset, exportAssets, exportFiles} from '@/files/exportAsset';
 import {listEditors} from '@/engine/registry';
 import {editorTitle, enginePanelId} from '@/engine/editorIds';
 import {getLibrarySnapshot} from '@/library/useLibrary';
@@ -64,7 +65,7 @@ import {mediaKindOf} from '@/files/mediaTypes';
 import {openMediaInEditor} from '@/files/mediaOpen';
 import {keyOf, parseKey, type RowKey} from './treeSelection';
 import {duplicateCodes} from './treeOps';
-import {containerOf, duplicateRows, moveItemOf, transfer, type MoveItem} from './treeMove';
+import {assetsOf, containerOf, duplicateRows, moveItemOf, transfer, type MoveItem} from './treeMove';
 import {batch} from './treeUndo';
 import {t as i18nT} from '@/i18n';
 import type {Any, AssetSpot, CodeApi, PastePlace} from './treeTypes';
@@ -407,6 +408,9 @@ export const createMenus = (ctx: MenuCtx) => {
     };
 
     const assetMenu = (targetId: string, asset: AssetItem): ContextMenuItem[] => {
+        const selected = keysFor(keyOf.asset(targetId, asset.kind, asset.id)).map(moveItemOf)
+            .filter((item): item is MoveItem & {kind: 'costume' | 'sound'} =>
+                item?.kind === 'costume' || item?.kind === 'sound');
         return [
             {label: i18nT('打开'), hint: 'Enter', onClick: () => openAsset(targetId, asset)},
             ...clipboardItems(
@@ -468,13 +472,20 @@ export const createMenus = (ctx: MenuCtx) => {
                     },
                     i18nT('留空则移至最外层'))
             },
-            {
+            ...(selected.length > 1 ? [true, false].map(zipped => ({
+                label: zipped ? i18nT('导出压缩包') : i18nT('逐条导出'),
+                onClick: () => {
+                    void exportAssets(selected.map(({targetId, kind, id}) => ({
+                        targetId, kind, index: assetsOf(targetId, kind).findIndex(one => one.id === id)
+                    })), zipped);
+                }
+            })) : [{
                 // 原文件原格式：SVG 造型出来是 .svg，位图是 .png，声音是 .wav，不转码。
                 label: i18nT('导出'),
                 onClick: () => {
                     exportAsset(targetId, asset.kind, asset.index);
                 }
-            },
+            }]),
             {
                 label: i18nT('删除'),
                 dangerous: true,
@@ -951,7 +962,18 @@ export const createMenus = (ctx: MenuCtx) => {
             hint: 'Delete',
             disabled: !canEditFolder(),
             onClick: () => deleteKeys(keysFor(keyOf.folder(containerId, path)))
-        }
+        },
+        ...(() => {
+            if (!isStageId(containerId) || !path) return [];
+            const children = listItems(containerId).filter(item => item.kind === 'sprite' &&
+                (item.folder === path || isInside(item.folder, path)));
+            return children.length ? [{
+                label: i18nT('连同里面的 {n} 个角色一起删除', {n: children.length}),
+                dangerous: true,
+                disabled: !canEditFolder() || !canEdit('edit.sprites'),
+                onClick: () => deleteKeys([keyOf.folder(containerId, path), ...children.map(item => keyOf.sprite(item.id))])
+            }] : [];
+        })()
     ];
 
     /** 建一个空造型的角色并选中，随后进入行内重命名（反馈 #685）。 */

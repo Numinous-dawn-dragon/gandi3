@@ -411,6 +411,15 @@ export const installVariableFieldFix = (blockly: Any): void => {
         const choice = menuItem?.getValue?.();
         const renaming = choice === blockly.RENAME_VARIABLE_ID;
         const deleting = choice === blockly.DELETE_VARIABLE_ID;
+        if (renaming && workspace) {
+            const home = workspace.isFlyout ? paletteSourceWorkspace(workspace.targetWorkspace) : workspace;
+            const variable = home?.getVariableById?.(this.variable_?.getId?.());
+            if (variable && !variable.isCloud && ['', 'list'].includes(variable.type) &&
+                variableScopeOf(variable.getId())) {
+                editVariable(home, variable);
+                return undefined;
+            }
+        }
         if (workspace?.isFlyout && (renaming || deleting)) {
             const home = paletteSourceWorkspace(workspace.targetWorkspace);
             const id = this.variable_?.getId?.();
@@ -809,6 +818,30 @@ export const labelVariableGroups = (xmlList: Any[]): Any[] => {
     return out;
 };
 
+/** 下拉菜单和右键菜单都打开这一张表单。 */
+const editVariable = (from: Any, variable: Any): void => {
+    const varId = variable.getId();
+    const varType = variable.type ?? '';
+    const name = variable.name ?? '';
+    const category = categoryOfName(name);
+    const scope = variableScopeOf(varId);
+    const peers = category ? (from?.getVariablesOfType?.(varType) ?? [])
+        .filter((other: Any) => !other.isCloud && other.getId() !== varId &&
+            categoryOfName(other.name) === category && variableScopeOf(other.getId()) === scope)
+        .map((other: Any) => ({id: other.getId(), name: other.name})) : [];
+    askVariableScope({
+        varId, varType, name, peers,
+        targetId: targetIdOfWorkspace(from),
+        rename: (next, id = varId) => {
+            try {
+                from?.renameVariableById?.(id, next);
+            } catch (err) {
+                console.warn('[blocks] 变量改名没成功', err);
+            }
+        }
+    });
+};
+
 /**
  * 菜单里那一条：开那个作用域对话框。
  *
@@ -840,19 +873,7 @@ const addScopeOption = (block: Any, fieldName: string, options: Any[]): void => 
     const merged = {
         enabled: true,
         text: t('修改{p}…', {p: nounOf(varType)}),
-        callback: () => askVariableScope({
-            varId,
-            varType,
-            name: variable.name ?? '',
-            targetId: targetIdOfWorkspace(from),
-            rename: name => {
-                try {
-                    from?.renameVariableById?.(varId, name);
-                } catch (err) {
-                    console.warn('[blocks] 变量改名没成功', err);
-                }
-            }
-        })
+        callback: () => editVariable(from, variable)
     };
     const Msg = (window as Any).Blockly?.Msg;
     const renameAt = options.findIndex(one =>

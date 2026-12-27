@@ -262,7 +262,11 @@ export const installMenus = (blockly: Any, vm: Any): void => {
     };
     if (blockly.Blocks.motion_follow_menu) {
         blockly.Blocks.motion_follow_menu.init = function (this: Any) {
-            this.jsonInit(menuBlock('TO', spriteMenu, motion, []));
+            this.jsonInit(menuBlock('TO', field => {
+                // 只有自己时也要给下拉框一个初值，否则整个跟随积木无法初始化。
+                const others = spriteMenu(field);
+                return others.length ? others : EMPTY;
+            }, motion, []));
         };
     }
     blockly.Blocks.motion_glideto_menu.init = function (this: Any) {
@@ -414,7 +418,8 @@ export const installMenus = (blockly: Any, vm: Any): void => {
     // Whether the tick beside a reporter in the palette is on: the monitor
     // says so, not the flyout.
     blockly.VerticalFlyout.getCheckboxState = (blockId: string): boolean => {
-        const monitored = vm.runtime.monitorBlocks._blocks[blockId];
+        const blocks = vm.runtime.monitorBlocks;
+        const monitored = blocks._blocks[blocks.variableMonitorId(blockId, vm.runtime.getPaletteTarget())];
         return monitored ? monitored.isMonitored : false;
     };
 

@@ -180,7 +180,15 @@
 }
 
 /* 放大镜嵌在输入框里，不单占一格。 */
+.toolbox-quickadd-button > svg,
+.toolbox-settings-button > svg {
+    width: 16px;
+    height: 16px;
+}
+
 .toolbox-search > svg {
+    width: 14px;
+    height: 14px;
     position: absolute;
     left: 17px;
     top: 50%;

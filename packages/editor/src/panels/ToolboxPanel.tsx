@@ -122,14 +122,16 @@ export interface EmbeddedToolbox {
  * 弹掉"。
  *
  * 拼法必须和 VM 那份逐字一致(含 CURRENTMENU 要转小写那条),否则算出来的 id 对不
- * 上、症状照旧。变量和列表是 VM 明确排除掉的,直接用积木 id。
+ * 上、症状照旧。私有变量和列表按当前角色查监视器。
  * @param block 积木栏里的那块积木。
  * @param id 它的积木 id(拿不到 block 时的兜底)。
  * @return 该去监视器表里查的 id。
  */
 const monitorIdOf = (block: Any, id: string): string => {
-    if (!block || block.type === 'data_variable' || block.type === 'data_listcontents') {
-        return id;
+    if (!block) return id;
+    if (block.type === 'data_variable' || block.type === 'data_listcontents') {
+        const runtime = engine.vm.runtime;
+        return runtime.monitorBlocks.variableMonitorId(id, runtime.getPaletteTarget());
     }
     let suffix = '';
     for (const input of (block.inputList ?? []) as Any[]) {
@@ -1392,11 +1394,7 @@ const ToolboxPanel: React.FC<{
                 }}
             >
                 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                    {/* 放大镜里加一个 +：网格摆法里它紧挨着积木搜索框，两颗都是纯放大镜会分不清 */}
-                    <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2" />
-                    <path d="M15.4 15.4L21 21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                    {/* 原来注释写了「加一个 +」，图上却没有，看着就是搜索（#820） */}
-                    <path d="M10.5 7.8v5.4M7.8 10.5h5.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                    <path d="M12 4v16M4 12h16" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
                 </svg>
             </button>
             <button

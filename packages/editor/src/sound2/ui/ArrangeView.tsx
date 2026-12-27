@@ -173,7 +173,7 @@ interface MoveDrag {
 }
 
 interface SizeDrag {
-    /** `'resize'` 改长度，`'repeat'` 改重复次数（Alt + 拖右边缘）。 */
+    /** 拖右边缘改重复次数，Alt + 拖右边缘改长度。 */
     kind: 'resize' | 'repeat';
     regionId: string;
     at: Beats;
@@ -1142,13 +1142,12 @@ const ArrangeView: React.FC<ArrangeViewProps> = ({
 
             if (hit.edge === 'right') {
                 setDrag({
-                    // Alt 拖右边缘 = 拉出循环（Ableton 的手感），否则改长度。
-                    kind: e.altKey ? 'repeat' : 'resize',
+                    kind: e.altKey ? 'resize' : 'repeat',
                     regionId: hit.region.id,
                     at: hit.region.at,
                     length: hit.region.length,
                     fromBeat: beatAtX(x, view),
-                    value: e.altKey ? regionRepeat(hit.region) : hit.region.length
+                    value: e.altKey ? hit.region.length : regionRepeat(hit.region)
                 });
                 return;
             }
@@ -2011,6 +2010,13 @@ const ArrangeView: React.FC<ArrangeViewProps> = ({
         onSelectTrack(next.tracks[next.tracks.length - 1].id);
     };
 
+    const addAudioTrack = (): void => {
+        const next = addTrack(score, {name: i18nT('音效'), regions: [], effects: []});
+        onScore(next);
+        onSelectTrack(next.tracks[next.tracks.length - 1].id);
+        setBrowsing(true);
+    };
+
     /*
      * 轨道头用 useMemo 包住：播放时 `usePlayhead` 会让这个组件按帧重渲染，没有
      * 这一层的话每一帧都要把整列轨道头重新 diff 一遍，只为了移动一条竖线。
@@ -2213,7 +2219,10 @@ const ArrangeView: React.FC<ArrangeViewProps> = ({
             <div className="s2 s2-arr">
                 <Empty
                     icon="notes"
-                    action={<Btn icon="plus" variant="primary" onClick={addOne}>{i18nT('加轨道')}</Btn>}
+                    action={<>
+                        <Btn icon="plus" variant="primary" onClick={addOne}>{i18nT('加轨道')}</Btn>
+                        <Btn icon="wave" onClick={addAudioTrack}>{i18nT('加音效轨')}</Btn>
+                    </>}
                 >
                     {i18nT('暂无轨道。请添加轨道，然后在右侧空白处双击放置第一个片段。')}
                 </Empty>
@@ -2256,6 +2265,7 @@ const ArrangeView: React.FC<ArrangeViewProps> = ({
                       */}
                     <div className="s2-arr-heads-foot">
                         <Btn icon="plus" size="sm" onClick={addOne}>{i18nT('加轨道')}</Btn>
+                        <Btn icon="wave" size="sm" onClick={addAudioTrack}>{i18nT('加音效轨')}</Btn>
                     </div>
                 </div>
 

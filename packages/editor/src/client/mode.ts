@@ -617,6 +617,8 @@ export interface GandiClientBridge {
     collabIdentity?: HostCollabIdentity;
     // 桌面版自动更新（检查、下载、安装）。不给就没有更新相关的界面。
     desktopUpdate?: HostDesktopUpdate;
+    /** 清除当前 WebView2 页面麦克风拒绝状态，随后由编辑器重新请求权限。 */
+    resetMicrophonePermission?: () => Promise<void>;
     // 桌面宿主原生独立子窗口（把悬浮窗拖出主窗口成为真正的系统窗口，拖回自动合并）。
     tearOffWindow?: HostTearOffWindow;
 }

@@ -5,7 +5,7 @@ import {PRESETS} from '@/dock/presets';
 import {applyToolboxState, readToolboxState} from '@/dock/toolboxState';
 import {applyTheme} from '@/themes/apply';
 import {currentTheme, findTheme} from '@/themes/store';
-import {t, tm} from '@/i18n';
+import {getLocale, SOURCE_LOCALE, t, tm} from '@/i18n';
 import cargsImg from './media/cargs.webp';
 import cblockImg from './media/cblock.webp';
 import commentsImg from './media/comments.webp';
@@ -175,8 +175,10 @@ const LiveDemo: React.FC<{kind: LiveKind; origin: TourOrigin}> = ({kind, origin}
 
     const gallery = isGalleryKind(kind) ? GALLERIES[kind] : null;
     if (gallery) {
+        // 中文截图没有其它语言的版本，非中文界面直接列出各项操作。
+        const showCaptures = getLocale() === SOURCE_LOCALE;
         return (
-            <div className="tour-show">
+            <div className={`tour-show${showCaptures ? '' : ' no-captures'}`}>
                 <div className="tour-show-list" role="tablist">
                     {gallery.map((g, i) => (
                         <button
@@ -199,11 +201,11 @@ const LiveDemo: React.FC<{kind: LiveKind; origin: TourOrigin}> = ({kind, origin}
                         </button>
                     ))}
                 </div>
-                <div className="tour-show-view" aria-hidden="true">
+                {showCaptures ? <div className="tour-show-view" aria-hidden="true">
                     {gallery.map((g, i) => (
                         <img key={g.src} src={g.src} alt="" className={i === at ? 'is-on' : ''} />
                     ))}
-                </div>
+                </div> : null}
             </div>
         );
     }

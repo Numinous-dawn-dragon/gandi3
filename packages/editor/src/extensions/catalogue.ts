@@ -390,9 +390,8 @@ export const BUILTIN: ExtensionEntry[] = [
 export const FROM_URL: ExtensionEntry = {
     id: '',
     name: tm('自定义扩展'),
-    description: tm('按网址加载扩展。'),
+    description: tm('通过网址、文件或源码加载扩展。'),
     iconURL: customCover,
-    internetConnectionRequired: true,
     promptForUrl: true,
     tag: 'custom'
 };

@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import {webpackLoaderCompat, webpackLoaderCompatEsbuild} from './vite-plugin-webpack-loaders';
 import {engineStaleWarning} from './vite-plugin-engine-stale';
 import {uiScale} from './vite-plugin-ui-scale';
+import {asyncVorbis} from './vite-plugin-vorbis';
 import path from 'node:path';
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -270,7 +271,7 @@ export const createEditorViteConfig = (options: EditorViteOptions = {}) => defin
             ...(options.hostBootstrapPath ? [replaceHostBootstrap(options.hostBootstrapPath)] : []),
             ...(options.extraHtmlEntries ? [virtualHtmlEntries(options.extraHtmlEntries)] : []),
             ...(options.earlyScripts?.length ? [injectEarlyScripts(options.earlyScripts)] : []),
-            webpackLoaderCompat(), react(), copyBlocks(resolvedOutDir),
+            asyncVorbis(), webpackLoaderCompat(), react(), copyBlocks(resolvedOutDir),
             ...(mode === 'embed' ? [copyPublic(EMBED_OUT, EMBED_PUBLIC)] : []),
             ...(options.extraPlugins ?? []),
             serveModels(),
@@ -323,6 +324,8 @@ export const createEditorViteConfig = (options: EditorViteOptions = {}) => defin
             __BUILD_DATE__: JSON.stringify(command === 'build' ? new Date().toISOString().slice(0, 10) : '')
         },
         optimizeDeps: {
+            // Let the Vorbis compatibility transform see the original module in dev.
+            exclude: ['spessasynth_core', 'spessasynth_lib', 'stb-vorbis'],
             // The engine is CommonJS.  In a build the commonjs plugin handles
             // that, but the dev server does not transform files outside
             // node_modules, so these are pre-bundled by name -- the aliases above

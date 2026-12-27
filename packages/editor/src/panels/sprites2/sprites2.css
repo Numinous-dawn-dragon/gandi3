@@ -438,6 +438,24 @@
     color: var(--g-text-dim);
 }
 
+.sp2-tool > svg {
+    width: 15px;
+    height: 15px;
+}
+
+.sp2-search-clear > svg,
+.sp2-new > svg:last-child {
+    width: 13px;
+    height: 13px;
+}
+
+.sp2-search > svg,
+.sp2-twist > svg,
+.sp2-act > svg {
+    width: 14px;
+    height: 14px;
+}
+
 .sp2-twist svg {
     transition: transform calc(120ms * var(--g-motion));
 }

@@ -257,6 +257,8 @@ const CustomBlockDialog: React.FC<{
         });
         block.current = made;
         if (made) {
+            // domToMutation 只恢复返回类型，预览积木还需要按类型切换连接和外形。
+            if (shape !== 'stack') made.setShape(shape);
             made.setColour(colour, shades);
             /*
              * 新积木带着一个占位名字进来，那名字只配被打掉重写，所以一开始就把光标放

@@ -94,17 +94,31 @@ test('sheetGrid：切不出就是空', () => {
     assert.equal(m.sheetGrid(10, 10, {by: 'size', cols: 0, rows: 0, frameW: 32, frameH: 32, margin: 0, spacing: 0}).cells.length, 0);
 });
 test('sheetClips：整张一个片段，跳过空白格', () => {
-    const c = m.sheetClips({cols: 3, rows: 2}, {name: '跑', fps: 12, loop: 'loop', byRow: false, keep: [true, true, true, true, false, false]});
+    const c = m.sheetClips({cols: 3, rows: 2}, {name: '跑', fps: 12, loop: 'loop', grouping: 'one', keep: [true, true, true, true, false, false]});
     assert.equal(c.length, 1);
     assert.equal(c[0].name, '跑');
     assert.equal(c[0].fps, 12);
     assert.deepEqual(c[0].frames.map(f => f.src), [0, 1, 2, 3]);
 });
 test('sheetClips：每行一个，后缀按行号，空行不出片段', () => {
-    const c = m.sheetClips({cols: 2, rows: 3}, {name: 'hero', fps: 8, loop: 'pingpong', byRow: true, keep: [true, true, false, false, true, false]});
+    const c = m.sheetClips({cols: 2, rows: 3}, {name: 'hero', fps: 8, loop: 'pingpong', grouping: 'rows', keep: [true, true, false, false, true, false]});
     assert.deepEqual(c.map(x => x.name), ['hero1', 'hero3']);
     assert.deepEqual(c.map(x => x.frames.map(f => f.src)), [[0, 1], [4]]);
     assert.equal(c[1].loop, 'pingpong');
+});
+test('sheetClips：7 列 16 行，每列从上到下播放 16 帧', () => {
+    const clips = m.sheetClips({cols: 7, rows: 16}, {name: 'col', fps: 8, loop: 'loop', grouping: 'columns'});
+    assert.equal(clips.length, 7);
+    clips.forEach((clip, col) => {
+        assert.equal(clip.name, `col${col + 1}`);
+        assert.deepEqual(clip.frames.map(f => f.src), Array.from({length: 16}, (_, row) => row * 7 + col));
+    });
+});
+test('sheetClips：跳过空白格和整列空白，保留原列号', () => {
+    const clips = m.sheetClips({cols: 3, rows: 2}, {name: 'col', fps: 8, loop: 'loop', grouping: 'columns',
+        keep: [true, false, false, true, false, true]});
+    assert.deepEqual(clips.map(x => x.name), ['col1', 'col3']);
+    assert.deepEqual(clips.map(x => x.frames.map(f => f.src)), [[0, 3], [5]]);
 });
 
 /* ---------------- Aseprite ---------------- */

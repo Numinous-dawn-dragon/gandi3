@@ -4,7 +4,7 @@ import {SEP, folderBase, normalizeFolder} from './folders';
 import {getLibrarySnapshot, libraryOf, type EntryView} from './useLibrary';
 import {makeZip, type ZipFile} from './zip';
 import {t} from '@/i18n';
-import {allowTakeOut} from '@/client/sourcePolicy';
+import {download} from '@/files/download';
 
 /**
  * 把库里的素材存回本地。
@@ -117,34 +117,6 @@ export const bytesOf = (entry: EntryView): Uint8Array | null => {
     }
 };
 
-/* ---- 下载 ------------------------------------------------------------------ */
-
-/**
- * 交给浏览器存。
- *
- * 一个临时的 `<a download>`：浏览器里唯一不用服务端配合、也不会被弹窗拦截的存文件
- * 方式。链接和 blob URL 都多留一会儿再收 —— 锚点在下载真正开始之前被撤掉的话，
- * Chrome 会把这次下载取消掉。
- *
- * @param blob 要存的字节。
- * @param name 存成什么名字。
- */
-const download = (blob: Blob, name: string): void => {
-    if (!allowTakeOut()) {
-        return;
-    }
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = name;
-    document.body.appendChild(link);
-    link.click();
-    window.setTimeout(() => {
-        link.remove();
-        URL.revokeObjectURL(url);
-    }, 10000);
-};
-
 /* ---- 一条 ------------------------------------------------------------------ */
 
 /**
@@ -153,15 +125,14 @@ const download = (blob: Blob, name: string): void => {
  * @param entry 要导出的条目。
  * @return 真的存出去了没有。
  */
-export const exportEntry = (entry: EntryView): boolean => {
+export const exportEntry = async (entry: EntryView): Promise<boolean> => {
     const bytes = bytesOf(entry);
     if (!bytes) {
         // 跟「用这张图新建角色」说同一句话：这两处遇到的是同一件事。
         toast.warn(entry.pending ? t('素材尚未下载') : t('素材文件缺失'));
         return false;
     }
-    download(new Blob([bytes as BlobPart]), fileNameOf(entry));
-    return true;
+    return download(new Blob([bytes as BlobPart]), fileNameOf(entry));
 };
 
 /* ---- 一批 ------------------------------------------------------------------ */
@@ -229,7 +200,7 @@ const shipZip = async (got: Gathered, zipName: string): Promise<boolean> => {
     // 只剩一条就没必要包一层：包出来只是让人多解压一次。
     if (got.files.length === 1 && !got.pending && !got.missing) {
         const only = got.files[0];
-        download(new Blob([only.bytes as BlobPart]), only.path.split('/').pop() ?? only.path);
+        if (!await download(new Blob([only.bytes as BlobPart]), only.path.split('/').pop() ?? only.path)) return false;
         toast.success(t('已导出 1 项'));
         return true;
     }
@@ -240,7 +211,10 @@ const shipZip = async (got: Gathered, zipName: string): Promise<boolean> => {
     const loading = got.files.length > 6 ? toast.loading(t('正在打包…')) : 0;
     const at = loading ? {id: loading} : undefined;
     try {
-        download(await makeZip(got.files), `${safeName(zipName)}.zip`);
+        if (!await download(await makeZip(got.files), `${safeName(zipName)}.zip`)) {
+            if (loading) toast.dismiss(loading);
+            return false;
+        }
         toast.success(reportOf(got), at);
         return true;
     } catch (err) {

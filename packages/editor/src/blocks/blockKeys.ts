@@ -97,6 +97,17 @@ export const installBlockKeys = (): void => {
     };
     document.addEventListener('pointerdown', take, true);
     document.addEventListener('focusin', take, true);
+    // The middle button pans the workspace. A palette block is a drag source,
+    // so letting Blockly start a middle-button drag there creates a block in
+    // the target workspace even though the user intended to pan.
+    const stopPaletteMiddleDrag = (e: PointerEvent): void => {
+        if (e.button !== 1) return;
+        const el = e.target as Element | null;
+        if (!el?.closest?.('.blocklyToolboxDiv, .blocklyFlyout')) return;
+        e.preventDefault();
+        e.stopPropagation();
+    };
+    document.addEventListener('pointerdown', stopPaletteMiddleDrag, true);
     blockly().Keys.canHandleEvent = (): boolean => ownsKeyboard;
     onKeymapChanged(apply);
 };

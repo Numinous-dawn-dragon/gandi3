@@ -134,17 +134,16 @@ export const sheetGrid = (imageW: number, imageH: number, spec: GridSpec): Grid 
     return {cols, rows, frameW, frameH, cells};
 };
 
-/**
- * 精灵图的片段：整张一个片段，或每行一个（名字后缀 1、2…）。`keep[i]` 为假的格子（空白格）不要；
- * 一行全空的那一行不出片段，后缀照样按行号排，和图上看到的第几行对得上。
- */
+export type SheetGrouping = 'one' | 'rows' | 'columns';
+
+/** 空行或空列不生成片段，名字后缀保留原图中的行号或列号。 */
 export const sheetClips = (
     grid: Pick<Grid, 'cols' | 'rows'>,
-    opts: {name: string; fps: number; loop: LoopMode; byRow: boolean; keep?: readonly boolean[] | null}
+    opts: {name: string; fps: number; loop: LoopMode; grouping: SheetGrouping; keep?: readonly boolean[] | null}
 ): ClipPlan[] => {
     const fps = clamp(Number(opts.fps) || 8, 1, 60);
     const kept = (i: number): boolean => !opts.keep || opts.keep[i] !== false;
-    if (!opts.byRow) {
+    if (opts.grouping === 'one') {
         const frames: ClipPlan['frames'] = [];
         for (let i = 0; i < grid.cols * grid.rows; i++) {
             if (kept(i)) {
@@ -154,16 +153,19 @@ export const sheetClips = (
         return frames.length ? [{name: opts.name, fps, loop: opts.loop, frames}] : [];
     }
     const out: ClipPlan[] = [];
-    for (let r = 0; r < grid.rows; r++) {
+    const vertical = opts.grouping === 'columns';
+    const groups = vertical ? grid.cols : grid.rows;
+    const length = vertical ? grid.rows : grid.cols;
+    for (let group = 0; group < groups; group++) {
         const frames: ClipPlan['frames'] = [];
-        for (let c = 0; c < grid.cols; c++) {
-            const i = (r * grid.cols) + c;
+        for (let pos = 0; pos < length; pos++) {
+            const i = vertical ? (pos * grid.cols) + group : (group * grid.cols) + pos;
             if (kept(i)) {
                 frames.push({src: i, d: 1});
             }
         }
         if (frames.length) {
-            out.push({name: `${opts.name}${r + 1}`, fps, loop: opts.loop, frames});
+            out.push({name: `${opts.name}${group + 1}`, fps, loop: opts.loop, frames});
         }
     }
     return out;
@@ -677,12 +679,11 @@ const commit = async (ctx: ImportContext, prep: Prepared, opts: CommonOptions): 
 };
 
 export interface SheetOptions extends CommonOptions, GridSpec {
-    /** 片段名；按行分时是前缀（后缀 1、2…）。 */
+    /** 按行或按列分组时用作片段名前缀。 */
     name: string;
     fps: number;
     loop?: LoopMode;
-    /** 每行一个片段。 */
-    byRow?: boolean;
+    grouping?: SheetGrouping;
     /** 跳过全透明的格子，默认跳过。 */
     skipBlank?: boolean;
 }
@@ -696,7 +697,7 @@ export const importSheet = async (ctx: ImportContext, image: ImageInput, opts: S
     }
     const keep = opts.skipBlank === false ? null : blankCells(bitmap, grid.cells);
     const clips = sheetClips(grid, {name: cleanName(opts.name, t('动画')), fps: opts.fps, loop: opts.loop ?? 'loop',
-        byRow: Boolean(opts.byRow), keep});
+        grouping: opts.grouping ?? 'one', keep});
     return commit(ctx, {
         width: grid.frameW,
         height: grid.frameH,

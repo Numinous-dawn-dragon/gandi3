@@ -7,7 +7,7 @@ import {
 } from 'react-icons/lu';
 import {LuGrid3X3, LuPenTool} from 'react-icons/lu';
 import {engine, targetById} from '@/vm/engine';
-import {exportAsset} from '@/files/exportAsset';
+import {exportAsset, exportAssets} from '@/files/exportAsset';
 import {canPasteInto, copyTo, pasteInto} from '@/files/clipboard';
 import {CostumeItem} from '@/vm/useAssets';
 import {NumberField} from '@/paint2/ui/bits';
@@ -62,6 +62,7 @@ import {writeSVG} from '@/paint2/io/svgOut';
 import {emptyDoc} from '@/paint2/model/doc';
 import {topColours} from '@/paint2/model/replaceColour';
 import {t} from '@/i18n';
+import {folderLabel} from '@/i18n/folderLabel';
 import {FrameTimelineShell, FrameThumbnail} from './FrameTimeline';
 import {costumeKey, displayName} from '@/vm/displayName';
 import {
@@ -449,7 +450,7 @@ const Timeline: React.FC<Props> = ({
         let sofar = '';
         for (const part of path ? path.split(SEP) : []) {
             sofar = sofar ? `${sofar}${SEP}${part}` : part;
-            out.push({label: part, at: sofar});
+            out.push({label: folderLabel(part), at: sofar});
         }
         return out;
     }, [path]);
@@ -1327,6 +1328,11 @@ const Timeline: React.FC<Props> = ({
         const ids = items.map(item => item.id).filter((id): id is string => id !== null);
         const n = ids.length;
         return [
+            ...[true, false].map(zipped => ({
+                label: zipped ? t('导出压缩包') : t('逐条导出'),
+                icon: <LuDownload size={14} />,
+                onClick: () => { void exportAssets(items.map(({index}) => ({targetId, kind: 'costume', index})), zipped); }
+            })),
             {
                 label: t('创建副本'),
                 icon: <LuCopy size={14} />,
@@ -2096,7 +2102,7 @@ const Timeline: React.FC<Props> = ({
                 style={stagger(at)}
                 role="button"
                 tabIndex={-1}
-                title={t('{p}（{n} 张）', {p: folderBase(folder), n})}
+                title={t('{p}（{n} 张）', {p: folderLabel(folderBase(folder)), n})}
                 draggable
                 onClick={() => enter(folder)}
                 onContextMenu={e => openMenu(e, folderMenu(folder))}
@@ -2113,7 +2119,7 @@ const Timeline: React.FC<Props> = ({
                     <FileIcon folder="closed" />
                     <em>{n}</em>
                 </span>
-                <span className="p2-tl-num"><b>{folderBase(folder)}</b></span>
+                <span className="p2-tl-num"><b>{folderLabel(folderBase(folder))}</b></span>
             </div>
         );
     };

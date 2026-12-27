@@ -3137,6 +3137,12 @@ Blockly.FieldTextInput.prototype.bindEvents_ = function(
       Blockly.bindEvent_(htmlInput, 'transitionend', this, this.resizeEditor_);
   htmlInput.onWorkspaceChangeWrapper_ = this.resizeEditor_.bind(this);
   this.workspace_.addChangeListener(htmlInput.onWorkspaceChangeWrapper_);
+  // Android Chrome 弹出键盘时只调整 visualViewport，还会滚动视口以露出光标。
+  // 这两步都不一定触发 window.resize。只在正在编辑时跟着重定位，不关闭输入框。
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', htmlInput.onWorkspaceChangeWrapper_);
+    window.visualViewport.addEventListener('scroll', htmlInput.onWorkspaceChangeWrapper_);
+  }
 
   if (bindGlobalKeypress) {
     htmlInput.onDocumentKeyDownWrapper_ =
@@ -3161,6 +3167,10 @@ Blockly.FieldTextInput.prototype.unbindEvents_ = function(htmlInput) {
   }
   this.workspace_.removeChangeListener(
       htmlInput.onWorkspaceChangeWrapper_);
+  if (window.visualViewport) {
+    window.visualViewport.removeEventListener('resize', htmlInput.onWorkspaceChangeWrapper_);
+    window.visualViewport.removeEventListener('scroll', htmlInput.onWorkspaceChangeWrapper_);
+  }
 
   // Remove document handler only if it was added (e.g. in quiet mode)
   if (htmlInput.onDocumentKeyDownWrapper_) {

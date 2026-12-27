@@ -1332,6 +1332,9 @@
 
 .extlib-prompt {
     width: min(440px, 100%);
+    max-height: 90vh;
+    overflow-y: auto;
+    box-sizing: border-box;
     padding: 24px;
     color: var(--g-text);
     background: var(--g-panel);
@@ -1367,6 +1370,49 @@
 .extlib-prompt input:focus {
     outline: 2px solid color-mix(in srgb, var(--g-accent) 65%, transparent);
     outline-offset: 2px;
+}
+
+.extlib-prompt-or {
+    margin: 14px 0 6px;
+    color: var(--g-text-dim);
+    font-size: 12px;
+}
+
+.extlib-prompt-source {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 8px 10px;
+    color: var(--g-text);
+    font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+    background: var(--g-page);
+    border: 1px solid var(--g-line);
+    border-radius: calc(8px * var(--g-radius));
+    resize: vertical;
+}
+
+.extlib-prompt-file {
+    display: inline-block;
+    margin-top: 9px;
+    color: var(--g-accent);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.extlib-prompt-file:focus-within {
+    outline: 2px solid var(--g-accent);
+}
+
+.extlib-prompt-submit:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.extlib-prompt-file input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
 }
 
 .extlib-prompt-actions {

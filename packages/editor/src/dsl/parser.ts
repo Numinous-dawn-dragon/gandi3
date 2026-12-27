@@ -45,7 +45,7 @@ export interface Call extends SourceSpan {
     /** 位置参数各自在源文里的范围（和 positions 对齐；语法糖造出来的调用没有） */
     argumentSpans?: Array<{start: number; end: number}>;
     /**
-     * 写成了 Boolean(expr)：圆形积木硬放进布尔槽。编辑器里拖不出这种形状，但作品里有（生成器写的、老版本留下的），
+     * 写成了 Boolean(expr)：圆形积木放进布尔槽。编辑器允许直接拖入，源码里用显式转换表达意图，
      * 运行时按 Scratch 的规则转成真假。不写 Boolean(...) 时编译器照旧报 E_SLOT_TYPE。
      */
     forced?: boolean;

@@ -30,6 +30,8 @@ import {useDismissBlocklyChaff} from './blocklyChaff';
 import {exportSettingsFile, importSettingsFile} from './settingsFile';
 import {noticeSoundEnabled, setNoticeSoundEnabled, unlockNoticeSound} from '@/collab/comments/noticeSound';
 import {clientBridge} from '@/client/mode';
+import {engine} from '@/vm/engine';
+import {toast} from './toast';
 
 /**
  * The settings, laid out as 2.0 lays them out.
@@ -282,6 +284,25 @@ const SettingsDialog: React.FC<{onClose: () => void; initialSection?: Section}> 
     const [section, setSection] = useState<Section>(initialSection ?? 'general');
     const pluginPages = usePluginPages();
     const isDesktopClient = Boolean(clientBridge());
+    const resetMicrophone = clientBridge()?.resetMicrophonePermission;
+    const [requestingMic, setRequestingMic] = useState(false);
+    const requestMicrophone = async (): Promise<void> => {
+        if (!resetMicrophone || requestingMic) return;
+        setRequestingMic(true);
+        try {
+            await resetMicrophone();
+            const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+            for (const track of stream.getTracks()) track.stop();
+            // scratch-audio keeps the connection guard set after a denied request.
+            const loudness = engine.vm.runtime.audioEngine?.loudness;
+            if (loudness && !loudness.mic) loudness.connectingToMic = false;
+            toast.success(t('麦克风已可用'));
+        } catch {
+            toast.error(t('无法使用麦克风，请检查设备和 Windows 麦克风隐私设置。'));
+        } finally {
+            setRequestingMic(false);
+        }
+    };
     const visibleSections = isDesktopClient
         ? SECTIONS
         : SECTIONS.filter(item => item.id !== 'client');
@@ -963,6 +984,14 @@ const SettingsDialog: React.FC<{onClose: () => void; initialSection?: Section}> 
                                     </Row>
                                 ) : null}
                                 {clientBridge()?.desktopUpdate ? <DesktopUpdateSettings /> : null}
+                                {resetMicrophone ? (
+                                    <Row label={t('麦克风权限')} hint={t('曾拒绝访问麦克风时，可在这里重新申请响度积木所需的权限。')}>
+                                        <button type="button" className="settings-button" disabled={requestingMic}
+                                            onClick={requestMicrophone}>
+                                            {t('重新请求麦克风权限')}
+                                        </button>
+                                    </Row>
+                                ) : null}
                                 {clientBridge()?.tearOffWindow ? (
                                     <>
                                         <div className="settings-group">{t('多窗口')}</div>

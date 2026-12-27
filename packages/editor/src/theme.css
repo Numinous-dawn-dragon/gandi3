@@ -459,6 +459,8 @@ html .blocklyDropDownDiv .blocklyDropdownInput {
 
 /* 字标跟文字色走 —— 深色纯白，浅色近黑，自定义主题按它的文字色；图形颜色定死。 */
 .app-brand-logo {
+    width: 75px;
+    height: 24px;
     display: block;
     /* 辉光要越出圆底一点 */
     overflow: visible;
@@ -466,6 +468,8 @@ html .blocklyDropDownDiv .blocklyDropdownInput {
 }
 
 .app-brand-ver {
+    width: 24.38px;
+    height: 24px;
     display: block;
     margin-left: -2px;
     color: #12E8E0;

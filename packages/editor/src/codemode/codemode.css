@@ -45,6 +45,11 @@
     box-shadow: 0 2px 8px rgb(0 0 0 / calc(18% * var(--g-shadow)));
 }
 
+.ws-switch-item > svg {
+    width: 14px;
+    height: 14px;
+}
+
 .ws-switch-item {
     display: inline-flex;
     gap: 5px;

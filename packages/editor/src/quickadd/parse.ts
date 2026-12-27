@@ -659,10 +659,10 @@ const assign = (
     let filled = 0;
     let used = 0;
     let end = 0;
-    // 条件槽只认布尔积木：整段吃得下就塞进去。
+    // 条件槽优先认布尔积木，再尝试由运行时转成真假的普通报告积木。
     for (const {index, slot} of slots) {
         if (slot.kind === 'boolean') {
-            const inner = wholeBlock(rest, ctx.booleans, ctx);
+            const inner = wholeBlock(rest, ctx.booleans, ctx) ?? wholeBlock(rest, ctx.reporters, ctx);
             if (inner) {
                 blocks.set(index, inner);
                 used += inner.end - inner.start;
@@ -951,7 +951,8 @@ const matchAt = (tpl: Template, input: string, p: number, ctx: Ctx): Candidate |
             while (input[start] === ' ') {
                 start++;
             }
-            const inner = solo && pool ? bestBlockAt(input, start, pool, ctx) : null;
+            const inner = solo && pool ? bestBlockAt(input, start, pool, ctx) ??
+                (kind === 'boolean' ? bestBlockAt(input, start, ctx.reporters, ctx) : null) : null;
             if (solo && inner && inner.end > start) {
                 blocks.set(solo.index, inner);
                 valueSpan += inner.end - start;

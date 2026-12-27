@@ -672,8 +672,15 @@ Blockly.Connection.prototype.checkType_ = function(otherConnection) {
       return true;
     }
   }
-  // No intersection.
-  return false;
+  // Scratch casts reporter values to booleans at runtime. Keep the socket's
+  // Boolean check (and hexagonal outline) intact. Only relax the input side,
+  // for real reporters, not menu shadows or statement connections.
+  var input = this.type == Blockly.INPUT_VALUE ? this : otherConnection;
+  var output = input == this ? otherConnection : this;
+  return input.type == Blockly.INPUT_VALUE && output.type == Blockly.OUTPUT_VALUE &&
+      input.check_.indexOf('Boolean') != -1 &&
+      (output.check_.indexOf('Number') != -1 || output.check_.indexOf('String') != -1) &&
+      !output.sourceBlock_.isShadow();
 };
 
 /**

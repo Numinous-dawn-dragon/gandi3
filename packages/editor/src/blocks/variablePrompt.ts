@@ -59,7 +59,9 @@ export interface ScopeRequest {
     /** 改成「仅本角色」时归给谁；不知道就交给积木栏当前描述的那个角色。 */
     targetId: string | null;
     /** 名字改了就调它（改名在积木库的工作区里做，历史、积木上的显示都走那条路）。 */
-    rename?: (name: string) => void;
+    rename?: (name: string, id?: string) => void;
+    /** 同一个分类、作用域和种类的其他变量，供用户选择整组改名。 */
+    peers?: Array<{id: string; name: string}>;
 }
 
 export type AnyRequest = Request | ScopeRequest;
