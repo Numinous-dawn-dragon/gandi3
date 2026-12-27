@@ -207,4 +207,29 @@ for (const type of ['dynamic', 'character']) {
         c.dispose();
     }
 }
+// 「角色」类型：脚本转多少就是多少，不会被物理改回去；贴着墙转不会嵌进墙里（反馈 #907）
+{
+    const {c,runtime,make,start,world} = fixture();
+    try {
+        const hero = make('hero',{on:true,type:'character'}).target;
+        const wall = make('wall',{on:true,type:'static'}).target;
+        hero.extensionStorage['gandi3.engine'].objects[''].items.hull = [{id:'box',source:'box',width:40,height:8}];
+        wall.extensionStorage['gandi3.engine'].objects[''].items.hull = [{id:'box',source:'box',width:200,height:20}];
+        wall.y = 16;
+        start();
+        runtime.emit('AFTER_EXECUTE');
+        for (const direction of [65,120,-45,180]) {
+            hero.setDirection(direction);
+            for (let i=0; i<3; i++) runtime.emit('AFTER_EXECUTE');
+            const off = (hero.direction-direction+540)%360-180;
+            assert.ok(Math.abs(off)<1e-6,`转到 ${direction}，读到 ${hero.direction}`);
+        }
+        const {record} = c.targets.get('hero');
+        assert.equal(c.characters.overlaps(world,record,hero.x/100,hero.y/100,record.native.getAngle()),false);
+        assert.ok(hero.y<-10 && hero.y>-20,`竖过来以后让到墙外面：${hero.y}`);
+        assert.deepEqual(c.currentErrors(),[]);
+    } finally {
+        c.dispose();
+    }
+}
 console.log('Physics startup and input: controller handoff, jump edges, dash directions and restart passed.');

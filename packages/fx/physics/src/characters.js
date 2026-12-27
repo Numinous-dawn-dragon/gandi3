@@ -93,6 +93,8 @@ export const CHARACTER_MODES = ['auto', 'platformer', 'topdown', 'grid'];
  * 换了界面语言读到的还是同一个数；能直接放进「面向 ( ) 方向」，也能拿来比、拿来拼造型名。
  */
 const FACE_DIRECTIONS = {up: 0, right: 90, down: 180, left: -90};
+/** 转身后嵌进墙里时，往哪几个方向找地方让。先试往上：横版里站在地上的不会被挤下去。 */
+const WAYS_OUT = [[0, 1], [1, 0], [-1, 0], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
 // 事件：主语这一侧 → 对方那一侧
 export const CHARACTER_EVENTS = {stomp: 'stomped', head: 'headed', side: 'sided', interact: 'interacted'};
 const SKIN = 0.2 / UNIT_SCALE; // 离障碍留 0.2 像素，下一步不会一开始就贴死
@@ -768,49 +770,72 @@ export class Characters {
      * 地形合并成轮廓链以后，里面的实心部分由「体积块」表示，重叠检测看它们，不看链。
      */
     unstuck(world, record, x, y, angle) {
-        const overlaps = (px, py) => {
-            const xf = Transform(Vec2(px, py), angle);
-            for (const f of record.fixtures) {
-                if (f.isSensor()) continue;
-                const shape = f.getShape(),
-                    box = this.queryBox || (this.queryBox = new AABB());
-                shape.computeAABB(box, xf, 0);
-                let hit = false;
-                world.engine.queryAABB(box, other => {
-                    const body = other.getBody();
-                    if (body === record.native || other.isSensor()) return true;
-                    const type = other.getShape().getType();
-                    if (type === 'chain' || type === 'edge') return true;
-                    const r = world.bodies.get(other.getUserData()?.bodyId);
-                    if (r && world.passes(record.id, r.id)) return true;
-                    if (!r || r.config.type === 'character' || r.config.oneWay || body.getType() === 'dynamic')
-                        return true;
-                    if (record.elevation?.kind === 'actor' && r.elevation && !blocksAt(record.elevation, r, px, py))
-                        return true;
-                    // 只看形状的内核（不算 planck 多边形 1 像素的外皮）：贴着墙站着不算卡住，
-                    // 不然贴墙走的角色每一步被往上挪一点，会顺着墙爬上去
-                    const input = this.distanceInput || (this.distanceInput = new DistanceInput()),
-                        output = this.distanceOutput || (this.distanceOutput = new DistanceOutput());
-                    input.proxyA.set(shape, 0);
-                    input.proxyB.set(other.getShape(), 0);
-                    input.transformA.set(xf);
-                    input.transformB.set(body.getTransform());
-                    input.useRadii = false;
-                    Distance(output, new SimplexCache(), input);
-                    if (output.distance < 1e-4) {
-                        this.stuckIn = other.getUserData()?.bodyId ?? null;
-                        hit = true;
-                        return false;
-                    }
-                    return true;
-                });
-                if (hit) return true;
-            }
-            return false;
-        };
-        if (!overlaps(x, y)) return 0;
-        for (let lift = 2; lift <= 48; lift += 2) if (!overlaps(x, y + lift / UNIT_SCALE)) return lift / UNIT_SCALE;
+        if (!this.overlaps(world, record, x, y, angle)) return 0;
+        for (let lift = 2; lift <= 48; lift += 2) if (!this.overlaps(world, record, x, y + lift / UNIT_SCALE, angle)) return lift / UNIT_SCALE;
         return 0;
+    }
+    /**
+     * 脚本让角色转了方向：碰撞体跟着转。贴着墙、站在地上转会嵌进去一点，就近挪到不重叠的地方。
+     * 本来就卡着的只转不挪，交给 unstuck。返回转完以后的位置（舞台单位）。
+     */
+    rotate(world, record, direction) {
+        const {p, q} = record.native.getTransform(),
+            angle = ((90 - direction) * Math.PI) / 180;
+        let {x, y} = p;
+        if (this.overlaps(world, record, x, y, angle) && !this.overlaps(world, record, x, y, Math.atan2(q.s, q.c))) {
+            search: for (let far = 0.25; far <= 64; far += far < 4 ? 0.25 : 2)
+                for (const [dx, dy] of WAYS_OUT) {
+                    const px = p.x + (dx * far) / UNIT_SCALE,
+                        py = p.y + (dy * far) / UNIT_SCALE;
+                    if (this.overlaps(world, record, px, py, angle)) continue;
+                    [x, y] = [px, py];
+                    break search;
+                }
+        }
+        const spot = {x: x * UNIT_SCALE, y: y * UNIT_SCALE};
+        world.teleport(record.id, spot.x, spot.y, direction);
+        return spot;
+    }
+    /** 站在 (x, y)、转到 angle 时，和不能进去的东西叠不叠。叠着谁记在 stuckIn。 */
+    overlaps(world, record, px, py, angle) {
+        const xf = Transform(Vec2(px, py), angle);
+        for (const f of record.fixtures) {
+            if (f.isSensor()) continue;
+            const shape = f.getShape(),
+                box = this.queryBox || (this.queryBox = new AABB());
+            shape.computeAABB(box, xf, 0);
+            let hit = false;
+            world.engine.queryAABB(box, other => {
+                const body = other.getBody();
+                if (body === record.native || other.isSensor()) return true;
+                const type = other.getShape().getType();
+                if (type === 'chain' || type === 'edge') return true;
+                const r = world.bodies.get(other.getUserData()?.bodyId);
+                if (r && world.passes(record.id, r.id)) return true;
+                if (!r || r.config.type === 'character' || r.config.oneWay || body.getType() === 'dynamic')
+                    return true;
+                if (record.elevation?.kind === 'actor' && r.elevation && !blocksAt(record.elevation, r, px, py))
+                    return true;
+                // 只看形状的内核（不算 planck 多边形 1 像素的外皮）：贴着墙站着不算卡住，
+                // 不然贴墙走的角色每一步被往上挪一点，会顺着墙爬上去
+                const input = this.distanceInput || (this.distanceInput = new DistanceInput()),
+                    output = this.distanceOutput || (this.distanceOutput = new DistanceOutput());
+                input.proxyA.set(shape, 0);
+                input.proxyB.set(other.getShape(), 0);
+                input.transformA.set(xf);
+                input.transformB.set(body.getTransform());
+                input.useRadii = false;
+                Distance(output, new SimplexCache(), input);
+                if (output.distance < 1e-4) {
+                    this.stuckIn = other.getUserData()?.bodyId ?? null;
+                    hit = true;
+                    return false;
+                }
+                return true;
+            });
+            if (hit) return true;
+        }
+        return false;
     }
     land(world, s, hit, hits, c, snapped = false) {
         s.grounded = true;

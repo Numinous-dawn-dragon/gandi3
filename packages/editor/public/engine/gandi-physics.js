@@ -1,4 +1,4 @@
-globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-27T00:20:56.832Z';
+globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-27T01:17:43.431Z';
 (() => {
   var __create = Object.create;
   var __defProp = Object.defineProperty;
@@ -27234,6 +27234,7 @@ vec4 shade (Surface s) {
   };
   var CHARACTER_MODES = ["auto", "platformer", "topdown", "grid"];
   var FACE_DIRECTIONS = { up: 0, right: 90, down: 180, left: -90 };
+  var WAYS_OUT = [[0, 1], [1, 0], [-1, 0], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
   var SKIN = 0.2 / UNIT_SCALE;
   var WALKABLE = 0.65;
   var WALL_GRACE = 0.1;
@@ -27812,45 +27813,66 @@ vec4 shade (Surface s) {
      * 地形合并成轮廓链以后，里面的实心部分由「体积块」表示，重叠检测看它们，不看链。
      */
     unstuck(world, record, x2, y, angle) {
-      const overlaps2 = (px, py) => {
-        const xf2 = Transform(Vec2(px, py), angle);
-        for (const f of record.fixtures) {
-          if (f.isSensor()) continue;
-          const shape = f.getShape(), box = this.queryBox || (this.queryBox = new AABB());
-          shape.computeAABB(box, xf2, 0);
-          let hit = false;
-          world.engine.queryAABB(box, (other) => {
-            const body = other.getBody();
-            if (body === record.native || other.isSensor()) return true;
-            const type = other.getShape().getType();
-            if (type === "chain" || type === "edge") return true;
-            const r = world.bodies.get(other.getUserData()?.bodyId);
-            if (r && world.passes(record.id, r.id)) return true;
-            if (!r || r.config.type === "character" || r.config.oneWay || body.getType() === "dynamic")
-              return true;
-            if (record.elevation?.kind === "actor" && r.elevation && !blocksAt(record.elevation, r, px, py))
-              return true;
-            const input2 = this.distanceInput || (this.distanceInput = new DistanceInput()), output2 = this.distanceOutput || (this.distanceOutput = new DistanceOutput());
-            input2.proxyA.set(shape, 0);
-            input2.proxyB.set(other.getShape(), 0);
-            input2.transformA.set(xf2);
-            input2.transformB.set(body.getTransform());
-            input2.useRadii = false;
-            Distance(output2, new SimplexCache(), input2);
-            if (output2.distance < 1e-4) {
-              this.stuckIn = other.getUserData()?.bodyId ?? null;
-              hit = true;
-              return false;
-            }
-            return true;
-          });
-          if (hit) return true;
-        }
-        return false;
-      };
-      if (!overlaps2(x2, y)) return 0;
-      for (let lift = 2; lift <= 48; lift += 2) if (!overlaps2(x2, y + lift / UNIT_SCALE)) return lift / UNIT_SCALE;
+      if (!this.overlaps(world, record, x2, y, angle)) return 0;
+      for (let lift = 2; lift <= 48; lift += 2) if (!this.overlaps(world, record, x2, y + lift / UNIT_SCALE, angle)) return lift / UNIT_SCALE;
       return 0;
+    }
+    /**
+     * 脚本让角色转了方向：碰撞体跟着转。贴着墙、站在地上转会嵌进去一点，就近挪到不重叠的地方。
+     * 本来就卡着的只转不挪，交给 unstuck。返回转完以后的位置（舞台单位）。
+     */
+    rotate(world, record, direction2) {
+      const { p, q } = record.native.getTransform(), angle = (90 - direction2) * Math.PI / 180;
+      let { x: x2, y } = p;
+      if (this.overlaps(world, record, x2, y, angle) && !this.overlaps(world, record, x2, y, Math.atan2(q.s, q.c))) {
+        search: for (let far = 0.25; far <= 64; far += far < 4 ? 0.25 : 2)
+          for (const [dx, dy] of WAYS_OUT) {
+            const px = p.x + dx * far / UNIT_SCALE, py = p.y + dy * far / UNIT_SCALE;
+            if (this.overlaps(world, record, px, py, angle)) continue;
+            [x2, y] = [px, py];
+            break search;
+          }
+      }
+      const spot = { x: x2 * UNIT_SCALE, y: y * UNIT_SCALE };
+      world.teleport(record.id, spot.x, spot.y, direction2);
+      return spot;
+    }
+    /** 站在 (x, y)、转到 angle 时，和不能进去的东西叠不叠。叠着谁记在 stuckIn。 */
+    overlaps(world, record, px, py, angle) {
+      const xf2 = Transform(Vec2(px, py), angle);
+      for (const f of record.fixtures) {
+        if (f.isSensor()) continue;
+        const shape = f.getShape(), box = this.queryBox || (this.queryBox = new AABB());
+        shape.computeAABB(box, xf2, 0);
+        let hit = false;
+        world.engine.queryAABB(box, (other) => {
+          const body = other.getBody();
+          if (body === record.native || other.isSensor()) return true;
+          const type = other.getShape().getType();
+          if (type === "chain" || type === "edge") return true;
+          const r = world.bodies.get(other.getUserData()?.bodyId);
+          if (r && world.passes(record.id, r.id)) return true;
+          if (!r || r.config.type === "character" || r.config.oneWay || body.getType() === "dynamic")
+            return true;
+          if (record.elevation?.kind === "actor" && r.elevation && !blocksAt(record.elevation, r, px, py))
+            return true;
+          const input2 = this.distanceInput || (this.distanceInput = new DistanceInput()), output2 = this.distanceOutput || (this.distanceOutput = new DistanceOutput());
+          input2.proxyA.set(shape, 0);
+          input2.proxyB.set(other.getShape(), 0);
+          input2.transformA.set(xf2);
+          input2.transformB.set(body.getTransform());
+          input2.useRadii = false;
+          Distance(output2, new SimplexCache(), input2);
+          if (output2.distance < 1e-4) {
+            this.stuckIn = other.getUserData()?.bodyId ?? null;
+            hit = true;
+            return false;
+          }
+          return true;
+        });
+        if (hit) return true;
+      }
+      return false;
     }
     land(world, s2, hit, hits, c2, snapped = false) {
       s2.grounded = true;
@@ -39003,8 +39025,8 @@ vec4 shade (Surface s) {
               entry.kinematicPending = pending;
               entry.kinematicExternal = true;
             } else {
-              if (turn && config.type !== "character")
-                entry.world.teleport(entry.id, body.x, body.y, body.direction + turn);
+              if (turn && config.type === "character") Object.assign(body, this.characters.rotate(entry.world, entry.record, body.direction + turn));
+              else if (turn) entry.world.teleport(entry.id, body.x, body.y, body.direction + turn);
               if (dx || dy) {
                 if (config.type === "dynamic" && config.scriptMove === "slide")
                   entry.world.moveAndSlide(entry.id, dx, dy);

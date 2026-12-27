@@ -59,6 +59,7 @@ const checkLayout = (t, blocks, choices, english) => {
         if (!b.layout) continue;
         const {summary, rows} = b.layout;
         t.equal(/[\u4e00-\u9fff]/.test(summary), !english, b.opcode);
+        if (!rows) continue; // 只写摘要，不分行
         const text = choices.get(b.opcode)?.find(item => item.opcode === b.opcode).text || b.text;
         let last = -1;
         actual[b.opcode] = rows.map(({before, repeat, label}) => {

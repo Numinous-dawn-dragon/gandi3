@@ -933,9 +933,9 @@ export class PhysicsController {
                         entry.kinematicPending = pending;
                         entry.kinematicExternal = true;
                     } else {
-                        // 角色不跟着造型转：朝左朝右只是换个样子
-                        if (turn && config.type !== 'character')
-                            entry.world.teleport(entry.id, body.x, body.y, body.direction + turn);
+                        // 「左右翻转」「不旋转」的 poseOf 一直是 90，朝左朝右不会走到这里
+                        if (turn && config.type === 'character') Object.assign(body, this.characters.rotate(entry.world, entry.record, body.direction + turn));
+                        else if (turn) entry.world.teleport(entry.id, body.x, body.y, body.direction + turn);
                         if (dx || dy) {
                             if (config.type === 'dynamic' && config.scriptMove === 'slide')
                                 entry.world.moveAndSlide(entry.id, dx, dy);
