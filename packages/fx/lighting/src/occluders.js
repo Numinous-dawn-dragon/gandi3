@@ -3,9 +3,7 @@ import {objectItemsOf, objectDataOf, localOnStage} from '@gandi-engine/fx-core/s
 /**
  * 挡光的形状：一个角色 → 舞台坐标下的一组闭合多边形。
  *
- * 默认按物体上的碰撞体（物理扩展装配的那一列 `hull`），读的是物体数据本身，所以不装物理
- * 扩展、或者物理没在跑，碰撞体照样挡光。没有碰撞体的物体可以在材质里把形状选成「造型轮廓」，
- * 用造型的凸包挡光。怎么挡（墙体还是物体）见 castOf。
+ * 自动投影仍由碰撞体启用，默认轮廓取造型凸包。手动选择碰撞体时直接读物体上的 hull。
  *
  * 碰撞体的坐标约定和物理扩展一致（physics/src/rig.js）：本地坐标 y 向下，角度顺时针为正，
  * 圆的 ry 不等于 radius 时是椭圆，多边形的点相对碰撞体中心。
@@ -151,8 +149,9 @@ export const castOf = (target, material, view = 'side') => {
     const stand = material?.stand || 'auto';
     const upright = view === 'oblique' && cast === 'object' && stand !== 'flat';
     if (shape === 'auto') {
-        // 立着的东西按剪影投影：碰撞体在斜俯视里一般只包着脚下那一块
-        shape = upright || !hasHulls ? 'costume' : 'hull';
+        // Lighting follows the visible costume. Physics continues to use the
+        // collision hull independently, so helper colliders do not cast shadows.
+        shape = 'costume';
     }
     const depth = Math.max(0, num(material?.lift));
     const height = Math.max(0, num(material?.height));

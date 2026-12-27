@@ -71,7 +71,7 @@ export const MATERIAL_DEFAULTS = {
     normalFlipY: false,     // 绿通道朝下的法线贴图（DirectX 习惯）
     shadow: 'pixel',        // 受阴影：pixel 逐像素 | whole 整个角色取一个值 | none 不受阴影
     cast: 'auto',           // 挡光：auto 自动 | wall 墙体 | object 物体 | none 不挡（见 occluders.js 的 castOf）
-    shape: 'auto',          // 挡光的形状：auto 有碰撞体用碰撞体 | hull 碰撞体 | costume 造型轮廓
+    shape: 'auto',          // 挡光的形状：auto 造型轮廓 | hull 碰撞体 | costume 造型轮廓
     lift: 0,                // 离地（俯视）或离后墙（横版）多远：0 贴着；越远，影子越大越偏越柔
     height: 0,              // 自己多高（俯视）或多厚（横版、斜俯视里立着的）：0 按默认
     stand: 'auto'           // 斜俯视里立着还是躺着：auto 挡光的算立着 | upright | flat

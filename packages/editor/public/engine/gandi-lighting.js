@@ -1,4 +1,4 @@
-globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-25T10:37:34.718Z';
+globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-27T00:20:56.832Z';
 (() => {
   // core/src/l10n.js
   function uiText(text2, params) {
@@ -1182,7 +1182,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-25T10:37:34.718Z';
     cast: "auto",
     // 挡光：auto 自动 | wall 墙体 | object 物体 | none 不挡（见 occluders.js 的 castOf）
     shape: "auto",
-    // 挡光的形状：auto 有碰撞体用碰撞体 | hull 碰撞体 | costume 造型轮廓
+    // 挡光的形状：auto 造型轮廓 | hull 碰撞体 | costume 造型轮廓
     lift: 0,
     // 离地（俯视）或离后墙（横版）多远：0 贴着；越远，影子越大越偏越柔
     height: 0,
@@ -1703,7 +1703,7 @@ globalThis.__GANDI_ENGINE_BUILD__ = '2026-12-25T10:37:34.718Z';
     const stand = material?.stand || "auto";
     const upright = view === "oblique" && cast === "object" && stand !== "flat";
     if (shape === "auto") {
-      shape = upright || !hasHulls ? "costume" : "hull";
+      shape = "costume";
     }
     const depth = Math.max(0, num(material?.lift));
     const height = Math.max(0, num(material?.height));
