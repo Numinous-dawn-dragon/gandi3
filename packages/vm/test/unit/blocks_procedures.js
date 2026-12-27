@@ -3,6 +3,16 @@ const Procedures = require('../../src/blocks/scratch3_procedures');
 
 const blocks = new Procedures(null);
 
+test('Boolean procedure arguments use Scratch truthiness like the compiler', t => {
+    for (const [value, expected] of [[0, false], ['0', false], ['FaLsE', false], ['', false],
+        [2, true], ['hello', true], [true, true]]) {
+        const util = {getParam: () => value};
+        t.equal(blocks.argumentReporterBoolean({VALUE: 'x'}, util), expected);
+        t.equal(blocks.argumentReporterStringNumber({VALUE: 'x'}, util), value);
+    }
+    t.end();
+});
+
 test('getPrimitives', t => {
     t.type(blocks.getPrimitives(), 'object');
     t.end();

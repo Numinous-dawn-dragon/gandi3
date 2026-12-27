@@ -1,4 +1,5 @@
 const {branchLayoutOf} = require('../util/procedure-branches');
+const Cast = require('../util/cast');
 
 /**
  * 调用处那一层的参数作用域。
@@ -360,9 +361,11 @@ class Scratch3ProcedureBlocks {
             return 0;
         }
         if (value !== null && typeof value === 'object' && value[LAZY_MARKER] === true) {
-            return this._readLazy(value, util);
+            // The deferred result is converted when execute resumes this reporter.
+            const result = this._readLazy(value, util);
+            return typeof result === 'undefined' ? result : Cast.toBoolean(result);
         }
-        return value;
+        return Cast.toBoolean(value);
     }
 
     /**

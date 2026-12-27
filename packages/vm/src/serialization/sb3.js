@@ -1035,7 +1035,8 @@ const serializeMonitors = function (monitors, runtime, extensions) {
         })
         .map(monitorData => {
             const serializedMonitor = {
-                id: monitorData.id,
+                id: monitorData.opcode === 'data_variable' || monitorData.opcode === 'data_listcontents' ?
+                    runtime.monitorBlocks.monitoredVariableId(monitorData.id) : monitorData.id,
                 mode: monitorData.mode,
                 opcode: monitorData.opcode,
                 params: monitorData.params,
@@ -2374,6 +2375,12 @@ const deserializeMonitor = function (monitorData, runtime, targets, extensions) 
         monitorData.id = StringUtil.replaceUnsafeChars(monitorData.id);
     }
 
+    // 存档用变量 id 和 spriteName；运行时再按当前角色分配监视器 id。
+    const variableId = monitorData.id;
+    if (monitorData.targetId && (monitorData.opcode === 'data_variable' || monitorData.opcode === 'data_listcontents')) {
+        monitorData.id = runtime.monitorBlocks.variableMonitorId(variableId,
+            targets.find(t => t.id === monitorData.targetId));
+    }
     // If the runtime already has a monitor block for this monitor's id,
     // update the existing block with the relevant monitor information.
     const existingMonitorBlock = runtime.monitorBlocks._blocks[monitorData.id];
@@ -2405,11 +2412,11 @@ const deserializeMonitor = function (monitorData, runtime, targets, extensions) 
         // monitor block fields
         if (monitorData.opcode === 'data_variable') {
             const field = monitorBlock.fields.VARIABLE;
-            field.id = monitorData.id;
+            field.id = variableId;
             field.variableType = Variable.SCALAR_TYPE;
         } else if (monitorData.opcode === 'data_listcontents') {
             const field = monitorBlock.fields.LIST;
-            field.id = monitorData.id;
+            field.id = variableId;
             field.variableType = Variable.LIST_TYPE;
         }
 

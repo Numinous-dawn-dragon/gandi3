@@ -1274,7 +1274,9 @@ class ExtensionManager {
             const parsedURL = new URL(extensionURL);
             return (
                 parsedURL.protocol === 'https:' ||
-                parsedURL.protocol === 'http:'
+                parsedURL.protocol === 'http:' ||
+                // Only the script format emitted by the local extension dialog.
+                extensionURL.startsWith('data:text/javascript;charset=utf-8,')
             );
         } catch (e) {
             return false;

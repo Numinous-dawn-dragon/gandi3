@@ -264,7 +264,11 @@ const prepareExtensionScript = async (url, {guard = () => {}, signal, timeout = 
         context.guard();
         if (!url) throw loadError('E_EXTENSION', 'Remote extension URL is null');
         const downloadURL = new URL(url);
-        downloadURL.searchParams.set('t', String(Date.now()));
+        // Data URLs contain the complete source after the comma. Adding a
+        // cache-busting query there would become part of the script text.
+        if (downloadURL.protocol === 'http:' || downloadURL.protocol === 'https:') {
+            downloadURL.searchParams.set('t', String(Date.now()));
+        }
         const response = await context.wait(fetch(downloadURL.href, {signal: context.signal}));
         if (!response.ok) throw loadError('E_EXTENSION', `Extension download failed: HTTP ${response.status}`);
         const source = await context.wait(response.text());

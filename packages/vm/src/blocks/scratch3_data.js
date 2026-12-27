@@ -77,12 +77,13 @@ class Scratch3DataBlocks {
         }
     }
 
-    changeMonitorVisibility(id, visible) {
+    changeMonitorVisibility(id, visible, util) {
         // Send the monitor blocks an event like the flyout checkbox event.
         // This both updates the monitor state and changes the isMonitored block flag.
         this.runtime.monitorBlocks.changeBlock(
             {
-                id: id, // Monitor blocks for variables are the variable ID.
+                id,
+                target: util && util.target,
                 element: "checkbox", // Mimic checkbox event from flyout.
                 value: visible,
             },
@@ -90,20 +91,20 @@ class Scratch3DataBlocks {
         );
     }
 
-    showVariable(args) {
-        this.changeMonitorVisibility(args.VARIABLE.id, true);
+    showVariable(args, util) {
+        this.changeMonitorVisibility(args.VARIABLE.id, true, util);
     }
 
-    hideVariable(args) {
-        this.changeMonitorVisibility(args.VARIABLE.id, false);
+    hideVariable(args, util) {
+        this.changeMonitorVisibility(args.VARIABLE.id, false, util);
     }
 
-    showList(args) {
-        this.changeMonitorVisibility(args.LIST.id, true);
+    showList(args, util) {
+        this.changeMonitorVisibility(args.LIST.id, true, util);
     }
 
-    hideList(args) {
-        this.changeMonitorVisibility(args.LIST.id, false);
+    hideList(args, util) {
+        this.changeMonitorVisibility(args.LIST.id, false, util);
     }
 
     getListContents(args, util) {

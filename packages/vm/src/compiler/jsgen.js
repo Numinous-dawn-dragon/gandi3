@@ -2020,7 +2020,7 @@ class JSGenerator {
             break;
         }
         case 'list.hide':
-            this.source += `runtime.monitorBlocks.changeBlock({ id: "${sanitize(node.list.id)}", element: "checkbox", value: false }, runtime);\n`;
+            this.source += `runtime.monitorBlocks.changeBlock({ target, id: "${sanitize(node.list.id)}", element: "checkbox", value: false }, runtime);\n`;
             break;
         case 'list.insert': {
             const list = this.referenceVariable(node.list);
@@ -2049,7 +2049,7 @@ class JSGenerator {
         }
 
         case 'list.show':
-            this.source += `runtime.monitorBlocks.changeBlock({ id: "${sanitize(node.list.id)}", element: "checkbox", value: true }, runtime);\n`;
+            this.source += `runtime.monitorBlocks.changeBlock({ target, id: "${sanitize(node.list.id)}", element: "checkbox", value: true }, runtime);\n`;
             break;
 
         case 'looks.backwardLayers':
@@ -2393,7 +2393,7 @@ class JSGenerator {
             break;
 
         case 'var.hide':
-            this.source += `runtime.monitorBlocks.changeBlock({ id: "${sanitize(node.variable.id)}", element: "checkbox", value: false }, runtime);\n`;
+            this.source += `runtime.monitorBlocks.changeBlock({ target, id: "${sanitize(node.variable.id)}", element: "checkbox", value: false }, runtime);\n`;
             break;
         case 'var.set': {
             const variable = this.descendVariable(node.variable);
@@ -2411,7 +2411,7 @@ class JSGenerator {
             break;
         }
         case 'var.show':
-            this.source += `runtime.monitorBlocks.changeBlock({ id: "${sanitize(node.variable.id)}", element: "checkbox", value: true }, runtime);\n`;
+            this.source += `runtime.monitorBlocks.changeBlock({ target, id: "${sanitize(node.variable.id)}", element: "checkbox", value: true }, runtime);\n`;
             break;
 
         case 'visualReport': {

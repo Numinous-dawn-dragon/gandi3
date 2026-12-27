@@ -1036,6 +1036,22 @@ class Blocks {
         return true;
     }
 
+    // 全局积木在不同角色上创建的私有变量共用变量 id。第一份沿用旧监视器 id，
+    // 后来的按角色区分。删除第一份以后，已有的独立监视器仍沿用原来的 id。
+    variableMonitorId (id, target) {
+        if (!target || target.isStage) return id;
+        const scoped = `${target.id}&${id}`;
+        const base = this._blocks[id];
+        if (base && base.opcode !== 'data_variable' && base.opcode !== 'data_listcontents') return id;
+        return this._blocks[scoped] || (base && base.targetId && base.targetId !== target.id) ? scoped : id;
+    }
+
+    monitoredVariableId (id) {
+        const block = this._blocks[id];
+        const field = block && block.fields && (block.fields.VARIABLE || block.fields.LIST);
+        return field ? field.id : id;
+    }
+
     /**
      * Block management: change block field values
      * @param {!object} args Blockly change event to be processed
@@ -1045,6 +1061,30 @@ class Blocks {
         // Validate
         if (['field', 'mutation', 'checkbox'].indexOf(args.element) === -1) return;
         let block = this._blocks[args.id];
+        // 积木栏和监视器都会收到同一事件，前者不能再用未区分角色的 id 改一次状态。
+        if (args.element === 'checkbox' && args.source === 'flyout' && block &&
+            (block.opcode === 'data_variable' || block.opcode === 'data_listcontents')) return;
+        if (args.element === 'checkbox' && args.target && this === this.runtime.monitorBlocks &&
+            (!block || block.opcode === 'data_variable' || block.opcode === 'data_listcontents')) {
+            const owner = args.target.isOriginal === false ? args.target.sprite.clones[0] : args.target;
+            const variable = owner && owner.variables && owner.variables[args.id];
+            if (!variable && block && block.targetId && (!owner || block.targetId !== owner.id)) return;
+            if (variable && !owner.isStage) {
+                const id = this.variableMonitorId(args.id, owner);
+                block = this._blocks[id];
+                if (!block && args.value) {
+                    // 从脚本直接显示时，这个角色可能还没打开过积木栏。
+                    const list = variable.type === Variable.LIST_TYPE;
+                    const name = list ? 'LIST' : 'VARIABLE';
+                    block = {
+                        id, targetId: owner.id, opcode: list ? 'data_listcontents' : 'data_variable',
+                        fields: {[name]: {name, id: args.id, value: variable.name, variableType: variable.type}},
+                        inputs: {}, next: null, parent: null, topLevel: true, shadow: false, x: 0, y: 0
+                    };
+                    this.createBlock(block);
+                }
+            }
+        }
         if (typeof block === 'undefined') return;
         switch (args.element) {
         case 'field': {

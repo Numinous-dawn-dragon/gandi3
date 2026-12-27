@@ -131,15 +131,13 @@ const handlePromiseResolution = (resolvedValue, sequencer, thread, blockCached, 
         do {
             // In the case that the promise is the last block in the current thread stack
             // We need to pop out repeatedly until we find the next block.
+            // 先记下这一帧的积木归属。弹出全局积木的帧后，栈顶已是调用者。
+            globalTarget = thread.getCurrentGlobalTarget();
             const popped = thread.popStack();
             if (popped === null) {
                 return;
             }
-            nextBlockId = thread.target.blocks.getNextBlock(popped);
-            globalTarget = thread.getCurrentGlobalTarget();
-            if (!nextBlockId && globalTarget) {
-                nextBlockId = globalTarget.blocks.getNextBlock(popped);
-            }
+            nextBlockId = (globalTarget || thread.target).blocks.getNextBlock(popped);
             if (nextBlockId !== null) {
                 // A next block exists so break out this loop
                 break;
@@ -547,7 +545,9 @@ const execute = function (sequencer, thread) {
         currentStackFrame.lazyReported = false;
         if ((thread.justReported !== null || lazyReported) && ops[i] && ops[i].id === currentStackFrame.reporting) {
             const opCached = ops[i];
-            const inputValue = thread.justReported === null ? '' : thread.justReported;
+            const result = thread.justReported === null ? '' : thread.justReported;
+            const inputValue = lazyReported && opCached.opcode === 'argument_reporter_boolean' ?
+                cast.toBoolean(result) : result;
 
             thread.justReported = null;
 

@@ -497,16 +497,18 @@ class Target extends EventEmitter {
                     }
 
                     const blocks = this.runtime.monitorBlocks;
+                    const monitorId = blocks.variableMonitorId(id, this);
                     blocks.changeBlock({
-                        id: id,
+                        id: monitorId,
+                        target: this,
                         element: 'field',
                         name: variable.type === Variable.LIST_TYPE ? 'LIST' : 'VARIABLE',
                         value: id
                     }, this.runtime);
-                    const monitorBlock = blocks.getBlock(variable.id);
+                    const monitorBlock = blocks.getBlock(monitorId);
                     if (monitorBlock) {
                         this.runtime.requestUpdateMonitor(Map({
-                            id: id,
+                            id: monitorId,
                             params: blocks._getBlockParams(monitorBlock)
                         }));
                     }
@@ -593,8 +595,9 @@ class Target extends EventEmitter {
                     this.runtime.ioDevices.cloud.requestDeleteVariable(deletedVariableName);
                     this.runtime.removeCloudVariable();
                 }
-                this.runtime.monitorBlocks.deleteBlock(id);
-                this.runtime.requestRemoveMonitor(id, isRemoteOperation);
+                const monitorId = this.runtime.monitorBlocks.variableMonitorId(id, this);
+                this.runtime.monitorBlocks.deleteBlock(monitorId);
+                this.runtime.requestRemoveMonitor(monitorId, isRemoteOperation);
             }
         }
     }
