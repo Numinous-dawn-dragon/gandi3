@@ -3,7 +3,7 @@ import {SOLID_WIDTH} from '../../core/Solid';
 import {BLOCK} from '../../core/Material';
 import {IMAGE_WIDTH} from '../../core/Images';
 import {MeshPool} from '../meshes';
-import {BLENDS, blendOf} from '../blends';
+import {blendOf, blendState} from '../blends';
 import {skyTint} from '../mood';
 import code, {dressed, screens} from './diorama.wgsl';
 import flatCode from './sprites.wgsl';
@@ -269,7 +269,7 @@ export class Diorama {
             }
             const module = this.modules.get(name);
             const [vertex, , , buffers, topology] = this.kinds[{mesh: 'richMesh', tile: 'richTile', cloud: 'richCloud'}[kind] || kind];
-            const [color, alpha] = BLENDS[blend].map(([srcFactor, dstFactor]) => ({srcFactor, dstFactor}));
+            const {color, alpha} = blendState(blend);
             return backend.device.createRenderPipeline({
                 layout: this.richSceneLayout, vertex: {module, entryPoint: vertex, buffers},
                 fragment: {module, entryPoint: 'rich', targets: [{format, blend: {color, alpha}, writeMask: how === 'mask' ? 0 : GPUColorWrite.ALL}]},
@@ -428,7 +428,7 @@ export class Diorama {
             const shadow = how === 'cast' || how === 'before';
             const mixing = {
                 add: both(ADD), veil: {color: {srcFactor: 'one', dstFactor: 'constant'}, alpha: {srcFactor: 'zero', dstFactor: 'one'}}
-            }[blend] || (([color, alpha]) => ({color, alpha}))(BLENDS[blend].map(([srcFactor, dstFactor]) => ({srcFactor, dstFactor})));
+            }[blend] || blendState(blend);
             return this.backend.device.createRenderPipeline({
                 layout: this.sceneLayout, vertex: {module, entryPoint: vertex, buffers},
                 fragment: {module, entryPoint: shadow ? cast : fragment, targets: how === 'cast' ? [] : how === 'before' ? [{format, writeMask: 0}] : [{format, blend: mixing, writeMask: how === 'mask' ? 0 : GPUColorWrite.ALL}]},
